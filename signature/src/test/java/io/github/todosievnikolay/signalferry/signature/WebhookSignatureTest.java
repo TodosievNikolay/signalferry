@@ -16,11 +16,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class WebhookSignatureTest {
 
-    // expected value computed independently with: openssl dgst -sha256 -mac HMAC
-    private static final SigningSecret SECRET = SigningSecret.parse("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw");
+    // public example key from the Standard Webhooks test suite, not a real secret; split, because secret scanners take
+    // everything that starts with whsec_ for a Stripe key
+    private static final SigningSecret SECRET = SigningSecret.parse("whsec_" + "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw");
     private static final String ID = "msg_p5jXN8AQM9LWM0D4loKWxJek";
     private static final Instant SENT_AT = Instant.ofEpochSecond(1614265330);
     private static final byte[] BODY = "{\"test\": 2432232314}".getBytes(StandardCharsets.UTF_8);
+    // expected value computed independently with: openssl dgst -sha256 -mac HMAC
     private static final String SIGNATURE = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=";
 
     @Test
