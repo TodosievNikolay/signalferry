@@ -1,19 +1,25 @@
 package io.github.todosievnikolay.signalferry.tenant;
 
+import io.github.todosievnikolay.signalferry.web.Page;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -21,10 +27,14 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Tenants and API keys")
 class TenantController {
 
-    private final TenantService tenants;
+    private static final int MAX_RETENTION_DAYS = 3650;
 
-    TenantController(TenantService tenants) {
+    private final TenantService tenants;
+    private final LimitService limits;
+
+    TenantController(TenantService tenants, LimitService limits) {
         this.tenants = tenants;
+        this.limits = limits;
     }
 
     /** PostgreSQL cannot store the NUL character, so it is rejected here instead of failing in the database. */
@@ -35,6 +45,33 @@ class TenantController {
     @ResponseStatus(HttpStatus.CREATED)
     TenantService.NewTenant createTenant(@Valid @RequestBody NameRequest request) {
         return tenants.createTenant(request.name());
+    }
+
+    @GetMapping("/admin/tenants")
+    Page<TenantService.Listed> listTenants(@RequestParam(required = false) UUID cursor,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(Page.MAX_LIMIT) int limit) {
+        return tenants.list(cursor, limit);
+    }
+
+    record LimitsRequest(@Min(1) @Nullable Integer messagesPerSecond, @Min(1) @Nullable Integer endpoints,
+            @Min(1) @Nullable Integer payloadBytes, @Min(1) @Max(MAX_RETENTION_DAYS) @Nullable Integer retentionDays) {
+    }
+
+    /**
+     * Sets all limits of one tenant and returns what applies now. A value that is missing goes back to the default of
+     * the installation. A shorter {@code retentionDays} deletes older messages within minutes, and they cannot be
+     * restored. New limits for messages count from the next request.
+     */
+    @PutMapping("/admin/tenants/{id}/limits")
+    TenantLimits changeLimits(@PathVariable UUID id, @Valid @RequestBody LimitsRequest request) {
+        return limits.change(id, new LimitService.Overrides(request.messagesPerSecond(), request.endpoints(),
+                request.payloadBytes(), request.retentionDays()));
+    }
+
+    /** What your account may use. The answer to a message over the limit is 429; send it again a second later. */
+    @GetMapping("/v1/limits")
+    TenantLimits limits(@AuthenticationPrincipal TenantPrincipal caller) {
+        return caller.limits();
     }
 
     @PostMapping("/v1/api-keys")

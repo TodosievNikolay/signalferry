@@ -4,9 +4,13 @@ import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
+import io.github.todosievnikolay.signalferry.tenant.LimitService;
+import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
+import io.github.todosievnikolay.signalferry.web.ContentTooLargeException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -19,7 +23,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -38,12 +42,19 @@ public class MessageService {
     private final ConsumerService consumers;
     private final JsonMapper json;
     private final ApplicationEventPublisher events;
+    private final MessageAllowance allowance;
+    private final LimitService limits;
+    private final TransactionTemplate transactions;
 
-    MessageService(JdbcClient jdbc, ConsumerService consumers, JsonMapper json, ApplicationEventPublisher events) {
+    MessageService(JdbcClient jdbc, ConsumerService consumers, JsonMapper json, ApplicationEventPublisher events,
+            MessageAllowance allowance, LimitService limits, TransactionTemplate transactions) {
         this.jdbc = jdbc;
         this.consumers = consumers;
         this.json = json;
         this.events = events;
+        this.allowance = allowance;
+        this.limits = limits;
+        this.transactions = transactions;
     }
 
     /**
@@ -57,12 +68,21 @@ public class MessageService {
      * Stores the message and one delivery per matching endpoint in a single transaction. When the caller gets an
      * answer, the work is on disk: a crash right after it loses nothing.
      */
-    @Transactional
-    public Accepted accept(UUID tenantId, String consumerKey, String eventType, JsonNode payload,
+    Accepted accept(TenantPrincipal caller, String consumerKey, String eventType, JsonNode payload,
+            @Nullable String idempotencyKey) {
+        String data = json.writeValueAsString(payload);
+        if (data.getBytes(StandardCharsets.UTF_8).length > caller.limits().payloadBytes()) {
+            throw new ContentTooLargeException("the payload is larger than " + caller.limits().payloadBytes() + " bytes");
+        }
+        allowance.take(caller.tenantId(), caller.limits());
+        return transactions.execute(status ->
+                store(caller.tenantId(), consumerKey, eventType, payload, data, idempotencyKey));
+    }
+
+    private Accepted store(UUID tenantId, String consumerKey, String eventType, JsonNode payload, String data,
             @Nullable String idempotencyKey) {
         Consumer consumer = consumers.get(tenantId, consumerKey);
         UUID id = Ids.next();
-        String data = json.writeValueAsString(payload);
         byte[] requestHash = Hashing.sha256(eventType + "\n" + data);
 
         if (!insert(id, tenantId, consumer.id(), eventType, payload, idempotencyKey, requestHash)) {
@@ -76,8 +96,12 @@ public class MessageService {
     }
 
     /** Sends a sample event to one endpoint only, whatever its event types are, so a new URL can be tried out. */
-    @Transactional
     public TestEvent sendTest(UUID tenantId, String consumerKey, UUID endpointId) {
+        allowance.take(tenantId, limits.of(tenantId));
+        return transactions.execute(status -> storeTest(tenantId, consumerKey, endpointId));
+    }
+
+    private TestEvent storeTest(UUID tenantId, String consumerKey, UUID endpointId) {
         Consumer consumer = consumers.get(tenantId, consumerKey);
         String status = jdbc.sql("""
                         select status from endpoint where id = :id and consumer_id = :consumerId for key share""")

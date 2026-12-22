@@ -63,8 +63,8 @@ class Dispatcher implements SmartLifecycle {
         // platform threads on purpose, see "No virtual threads for now" in docs/ARCHITECTURE.md
         workers = Executors.newCachedThreadPool(Thread.ofPlatform().name("delivery-", 0).factory());
         loop = Thread.ofPlatform().name("dispatcher").start(this::run);
-        log.info("Dispatcher started: up to {} requests at once, {} per endpoint", settings.maxInFlight(),
-                settings.maxInFlightPerEndpoint());
+        log.info("Dispatcher started: up to {} requests at once, {} per tenant, {} per endpoint", settings.maxInFlight(),
+                settings.maxInFlightPerTenant(), settings.maxInFlightPerEndpoint());
     }
 
     private void run() {

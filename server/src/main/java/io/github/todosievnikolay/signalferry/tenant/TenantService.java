@@ -4,12 +4,15 @@ import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
+import io.github.todosievnikolay.signalferry.web.Page;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,12 +25,17 @@ public class TenantService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final JdbcClient jdbc;
+    private final LimitService limits;
 
-    TenantService(JdbcClient jdbc) {
+    TenantService(JdbcClient jdbc, LimitService limits) {
         this.jdbc = jdbc;
+        this.limits = limits;
     }
 
     public record NewTenant(UUID id, String name, String apiKey) {
+    }
+
+    public record Listed(UUID id, String name, Instant createdAt, TenantLimits limits) {
     }
 
     /** @param key the full key; this is the only time it is shown */
@@ -51,6 +59,15 @@ public class TenantService {
     public String name(UUID id) {
         return jdbc.sql("select name from tenant where id = :id").param("id", id).query(String.class)
                 .optional().orElseThrow(() -> new NotFoundException("tenant"));
+    }
+
+    Page<Listed> list(@Nullable UUID cursor, int limit) {
+        return Page.of(jdbc.sql("select t.id, t.name, t.created_at, " + LimitService.COLUMNS
+                        + " from tenant t where t.id < :cursor order by t.id desc limit :limit")
+                .param("cursor", cursor == null ? Page.START : cursor).param("limit", limit + 1)
+                .query((rs, row) -> new Listed(rs.getObject("id", UUID.class), rs.getString("name"),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(), limits.read(rs)))
+                .list(), limit, Listed::id);
     }
 
     /**
@@ -106,10 +123,12 @@ public class TenantService {
     }
 
     public Optional<TenantPrincipal> authenticate(String key) {
-        return jdbc.sql("select tenant_id, id from api_key where key_hash = :hash and revoked_at is null")
+        return jdbc.sql("select k.tenant_id, k.id, " + LimitService.COLUMNS + """
+                         from api_key k join tenant t on t.id = k.tenant_id
+                        where k.key_hash = :hash and k.revoked_at is null""")
                 .param("hash", Hashing.sha256(key))
                 .query((rs, row) -> new TenantPrincipal(rs.getObject("tenant_id", UUID.class),
-                        rs.getObject("id", UUID.class)))
+                        rs.getObject("id", UUID.class), limits.read(rs)))
                 .optional();
     }
 }

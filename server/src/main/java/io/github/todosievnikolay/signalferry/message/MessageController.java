@@ -45,14 +45,15 @@ class MessageController {
 
     /**
      * Accepts an event for delivery. Send an {@code Idempotency-Key} header to make retries of this call safe: the
-     * same key with the same message returns the first result and does not send the webhook twice.
+     * same key with the same message returns the first result and does not send the webhook twice. A key is
+     * remembered as long as its message is kept, see {@code GET /v1/limits}.
      */
     @PostMapping("/v1/consumers/{consumer}/messages")
     ResponseEntity<SendMessageResponse> send(@AuthenticationPrincipal TenantPrincipal caller,
             @PathVariable String consumer,
             @RequestHeader(name = "Idempotency-Key", required = false) @Size(min = 1, max = 200) String idempotencyKey,
             @Valid @RequestBody SendMessageRequest request) {
-        MessageService.Accepted accepted = messages.accept(caller.tenantId(), consumer, request.eventType(),
+        MessageService.Accepted accepted = messages.accept(caller, consumer, request.eventType(),
                 request.payload(), idempotencyKey);
         return ResponseEntity.accepted()
                 .header(REPLAYED_HEADER, Boolean.toString(accepted.replayed()))

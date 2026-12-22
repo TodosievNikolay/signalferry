@@ -57,11 +57,38 @@ has to be understood.
 Taking the oldest due deliveries is simpler, but then one dead endpoint with a long backlog fills every batch. The
 query picks ready endpoints, and each of them gives only as many deliveries as it has free slots.
 
+Tenants take turns in the same way: first the endpoint of every tenant that has waited longest, then everybody's second
+one. One tenant gets at most half of the slots of a node (`max-in-flight-per-tenant`), so there is always room for the
+others. **Price:** an installation with a single tenant and slow receivers uses only half of its slots until this
+setting is raised.
+
 ### Circuit breaker in the database
 
 After 5 failures in a row an endpoint rests for 30 s, then 1 min, up to 15 min, and gets one trial request each time.
 After 5 days with nothing but failures it is switched off. The state is in the endpoint row, so all nodes share it.
 Failures of requests that were already running when the circuit opened are not counted.
+
+### Old messages are deleted row by row, without partitions
+
+Dropping a partition is cheaper than deleting rows. But partitions by time would take away two guarantees: an
+idempotency key could only be unique within one partition, and every tenant would have to keep its history for the same
+time. So it was measured first. On the desktop computer of the benchmark, 16,000 to 27,000
+messages per second were deleted while nothing else ran, and 8,000 to 12,000 while new messages kept coming, whose
+deliveries did not get slower. A node delivers about 3,000 per second, so the clean-up is far ahead.
+
+The job runs every ten minutes on one node at a time and deletes 500 messages per transaction. If it meets somebody
+else's lock, it gives way after 200 ms and continues with the next run. A message stays while one of its deliveries is
+still being tried. What waits for a paused or disabled endpoint is deleted, otherwise it would stay forever.
+**Price:** an idempotency key is forgotten together with its message, and the files of the database do not shrink; the
+space is used again for new messages.
+
+### The limit of messages per second is shared, but not exact
+
+One counter in the database, written for every message, would make all messages of a tenant wait for the same row. A
+counter in every node would multiply the limit by the number of nodes. So there is a bucket of tokens in the database,
+and a node takes enough for a tenth of a second at once. The table is not logged: after a crash of the database
+everybody starts with a full bucket. **Price:** a node that has taken tokens and gets no more messages keeps them, and
+until it uses them the tenant has up to a tenth of a second's worth less.
 
 ### Only the clock of the database
 
@@ -135,7 +162,6 @@ stored nowhere as text.
 
 ## Known limits
 
-- Old messages are never deleted, so the database grows.
 - The order of messages is not guaranteed.
 - The master key cannot be rotated yet.
 - SignalFerry sends no email: invitation links are passed on by hand, and a forgotten password needs a new invitation

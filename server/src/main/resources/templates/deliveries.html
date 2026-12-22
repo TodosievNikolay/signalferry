@@ -19,6 +19,7 @@
     <p class="soft" th:if="${page.data().isEmpty()}">No deliveries match.</p>
     <th:block th:unless="${page.data().isEmpty()}" th:replace="~{parts :: deliveries(${page.data()}, true)}"></th:block>
     <nav th:replace="~{parts :: pager(${page.nextCursor()}, ${firstPage}, @{/app/deliveries(status=${status},consumer=${consumer},endpoint=${endpoint})})}"></nav>
+    <p class="soft" th:text="|Messages and their deliveries are kept for ${@ui.plural(keptDays, 'day', 'days')}.|">Messages and their deliveries are kept for 30 days.</p>
 </article>
 </body>
 </html>

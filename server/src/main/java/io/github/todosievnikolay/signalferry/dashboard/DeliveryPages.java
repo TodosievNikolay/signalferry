@@ -5,6 +5,7 @@ import io.github.todosievnikolay.signalferry.delivery.Delivery;
 import io.github.todosievnikolay.signalferry.delivery.DeliveryService;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
 import io.github.todosievnikolay.signalferry.message.MessageService;
+import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
 import java.util.UUID;
@@ -26,13 +27,15 @@ class DeliveryPages {
     private final DeliveryService deliveries;
     private final MessageService messages;
     private final EndpointService endpoints;
+    private final LimitService limits;
 
     DeliveryPages(DashboardQueries queries, DeliveryService deliveries, MessageService messages,
-            EndpointService endpoints) {
+            EndpointService endpoints, LimitService limits) {
         this.queries = queries;
         this.deliveries = deliveries;
         this.messages = messages;
         this.endpoints = endpoints;
+        this.limits = limits;
     }
 
     @GetMapping("/app/deliveries")
@@ -50,6 +53,7 @@ class DeliveryPages {
                 : endpoints.get(member.tenantId(), key, endpoint).url());
         model.addAttribute("status", status);
         model.addAttribute("firstPage", cursor == null);
+        model.addAttribute("keptDays", limits.of(member.tenantId()).retentionDays());
         return "deliveries";
     }
 

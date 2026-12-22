@@ -17,10 +17,12 @@ public final class TestProperties {
         return new SignalFerryProperties("test-admin-token-0123456789", masterKey, DataSize.ofKilobytes(256),
                 new SignalFerryProperties.Targets(allowHttp, allowPrivateNetworks),
                 new SignalFerryProperties.Http(Duration.ofMillis(500), Duration.ofMillis(700)),
-                new SignalFerryProperties.Dispatcher(true, 16, 4, 10, Duration.ofMillis(50), Duration.ofSeconds(2),
+                new SignalFerryProperties.Dispatcher(true, 16, 4, 8, 10, Duration.ofMillis(50), Duration.ofSeconds(2),
                         Duration.ofSeconds(1)),
                 new SignalFerryProperties.Retry(List.of(Duration.ofSeconds(5), Duration.ofMinutes(5)), 0.2,
                         Duration.ofHours(1)),
-                new SignalFerryProperties.Circuit(5, Duration.ofSeconds(30), Duration.ofMinutes(15), Duration.ofDays(5)));
+                new SignalFerryProperties.Circuit(5, Duration.ofSeconds(30), Duration.ofMinutes(15), Duration.ofDays(5)),
+                new SignalFerryProperties.Limits(100, 1000, DataSize.ofKilobytes(256), 30),
+                new SignalFerryProperties.CleanUp(Duration.ofMinutes(10), 500));
     }
 }

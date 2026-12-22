@@ -6,10 +6,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.IntPredicate;
 
 /**
  * Measures one server node. Clients, server, PostgreSQL and receiver share one computer, so the numbers are a lower
- * bound for the software and say nothing about a network. Takes about a minute.
+ * bound for the software and say nothing about a network. Takes about a minute and a half.
  */
 public final class Benchmark {
 
@@ -19,6 +21,7 @@ public final class Benchmark {
     private static final Duration PHASE = Duration.ofSeconds(15);
     private static final int STEADY_RATE = 200;
     private static final Duration DRAIN_LIMIT = Duration.ofSeconds(45);
+    private static final int OLD_MESSAGES = 150_000;
 
     private final Cluster cluster;
     private final CountingReceiver receiver;
@@ -28,7 +31,8 @@ public final class Benchmark {
     private Benchmark(Cluster cluster, CountingReceiver receiver) throws Exception {
         this.cluster = cluster;
         this.receiver = receiver;
-        this.node = cluster.startNode();
+        // one tenant sends everything here, and the clean-up has to notice old messages quickly
+        this.node = cluster.startNode("--signalferry.limits.messages-per-second=1000000", "--signalferry.clean-up.every=1s");
         this.key = node.createTenant();
         for (int i = 0; i < ENDPOINTS; i++) {
             String name = "shop-" + i;
@@ -44,8 +48,9 @@ public final class Benchmark {
                     cluster.query("show fsync"), cluster.query("show synchronous_commit"), ENDPOINTS, RECEIVER_WORK.toMillis());
             Benchmark benchmark = new Benchmark(cluster, receiver);
             benchmark.warmUp();
-            benchmark.steadyLoad();
+            benchmark.steadyLoad("steady", sent -> sent < STEADY_RATE * PHASE.toSeconds());
             benchmark.fullSpeed();
+            benchmark.cleanUp();
             System.out.println("failed attempts: " + benchmark.failures());
         }
     }
@@ -57,24 +62,24 @@ public final class Benchmark {
     }
 
     /** What a customer notices on a normal day: the time from the API call to the arrival of the webhook. */
-    private void steadyLoad() throws Exception {
-        int messages = (int) (STEADY_RATE * PHASE.toSeconds());
+    private void steadyLoad(String name, IntPredicate goOn) throws Exception {
+        int messages = 0;
         try (ExecutorService clients = Executors.newCachedThreadPool()) {
             long start = System.nanoTime();
-            for (int i = 0; i < messages; i++) {
-                long sleep = start + i * 1_000_000_000L / STEADY_RATE - System.nanoTime();
+            for (; goOn.test(messages); messages++) {
+                long sleep = start + messages * 1_000_000_000L / STEADY_RATE - System.nanoTime();
                 if (sleep > 0) {
                     Thread.sleep(Duration.ofNanos(sleep));
                 }
-                int number = i;
+                int number = messages;
                 clients.submit(() -> send(number));
             }
         }
         drain();
         check(messages);
         long[] latencies = receiver.latencies();
-        System.out.printf("steady %d/s: %d messages, latency p50 %d ms, p95 %d ms, p99 %d ms, max %d ms%n",
-                STEADY_RATE, messages, percentile(latencies, 50), percentile(latencies, 95), percentile(latencies, 99),
+        System.out.printf("%s %d/s: %d messages, latency p50 %d ms, p95 %d ms, p99 %d ms, max %d ms%n",
+                name, STEADY_RATE, messages, percentile(latencies, 50), percentile(latencies, 95), percentile(latencies, 99),
                 latencies[latencies.length - 1]);
         receiver.reset();
     }
@@ -90,6 +95,43 @@ public final class Benchmark {
         System.out.printf("full speed: %.0f messages/s accepted, %.0f/s delivered meanwhile, %.0f/s delivered overall, "
                 + "backlog of %d worked off in %.1f s%n", messages / sending, arrivedMeanwhile / sending, messages / total,
                 messages - arrivedMeanwhile, total - sending);
+        receiver.reset();
+    }
+
+    /** Deletes a pile of old messages while new ones keep coming. */
+    private void cleanUp() throws Exception {
+        cluster.execute("""
+                create temp table old as
+                    select n, uuidv7(interval '-40 days' + n * interval '1 second') as message, uuidv7() as delivery
+                    from generate_series(1, %d) n;
+                create temp table target as
+                    select row_number() over () - 1 as n, id as endpoint, consumer_id, tenant_id from endpoint;
+                insert into message (id, tenant_id, consumer_id, event_type, body, request_hash)
+                    select message, tenant_id, consumer_id, 'order.created', repeat('x', 600), sha256('x')
+                    from old join target on target.n = old.n %% %d;
+                insert into delivery (id, tenant_id, message_id, endpoint_id, status, attempt_count)
+                    select delivery, tenant_id, message, endpoint, 'SUCCEEDED', 1
+                    from old join target on target.n = old.n %% %2$d;
+                insert into delivery_attempt (id, delivery_id, number, outcome, status_code, duration_ms, started_at)
+                    select uuidv7(), delivery, 1, 'DELIVERED', 200, 20, now() from old""".formatted(OLD_MESSAGES, ENDPOINTS));
+        long start = System.nanoTime();
+        AtomicLong doneAfter = new AtomicLong();
+        Thread watcher = Thread.ofPlatform().start(() -> {
+            try {
+                while (cluster.count("select count(*) from (select 1 from message where id < uuidv7(interval '-30 days') limit 1) t") > 0) {
+                    Thread.sleep(50);
+                }
+                doneAfter.set(System.nanoTime() - start);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        steadyLoad("steady during the clean-up", sent -> watcher.isAlive());
+        if (doneAfter.get() == 0) {
+            throw new IllegalStateException("the clean-up could not be watched");
+        }
+        System.out.printf("clean-up: %d old messages deleted in %.1f s, %.0f/s%n", OLD_MESSAGES, doneAfter.get() / 1e9,
+                OLD_MESSAGES / (doneAfter.get() / 1e9));
     }
 
     private String failures() throws SQLException {

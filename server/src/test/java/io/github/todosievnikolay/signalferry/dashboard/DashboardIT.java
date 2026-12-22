@@ -228,6 +228,29 @@ class DashboardIT {
     }
 
     @Test
+    void theLimitsAreShownAndExplainedWhenTheyAreReached() {
+        Api.CreatedEndpoint endpoint = shopWithEndpoint();
+        new Api(port, Api.ADMIN_TOKEN).put("/admin/tenants/" + member.tenantId() + "/limits",
+                "{\"messagesPerSecond\":1,\"endpoints\":1,\"retentionDays\":1}");
+
+        assertThat(browser.get("/app/keys").text())
+                .contains("1 per second, up to 10 at once", "20 KB for one message", "1 of 1 used", "deleted after 1 day<");
+        assertThat(browser.get("/app/deliveries").text()).contains("kept for 1 day.");
+
+        Page refused = browser.submit("/app/consumers/shop/endpoints/new", "/app/consumers/shop/endpoints/new",
+                "url", URL, "description", "", "eventTypes", "");
+        assertThat(refused.status()).isEqualTo(422);
+        assertThat(refused.text()).contains("The limit of 1 endpoint is reached.", "value=\"" + URL + "\"");
+
+        for (int i = 0; i < 12; i++) {
+            api.post("/v1/consumers/shop/messages", "{\"eventType\":\"a.b\",\"payload\":{}}");
+        }
+        Page answer = browser.submit(endpointPath(endpoint), endpointPath(endpoint) + "/test");
+        assertThat(answer.location()).isEqualTo(endpointPath(endpoint));
+        assertThat(browser.get(answer.location()).text()).contains("The limit is 1 message per second");
+    }
+
+    @Test
     void anEndpointCanBeEditedPausedAndDeleted() {
         Api.CreatedEndpoint endpoint = shopWithEndpoint();
         String path = endpointPath(endpoint);

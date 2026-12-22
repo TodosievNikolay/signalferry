@@ -23,6 +23,8 @@ Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka
 | Your server crashes after saving the order and before sending the webhook | The event is stored in one transaction before the API answers `202`. A [crash test](e2e/src/test/java/io/github/todosievnikolay/signalferry/e2e/CrashRecoveryIT.java) kills a node in the middle of its work and checks that nothing is lost |
 | The receiver is down | 10 attempts over about three days with jitter; `Retry-After` is respected; failed deliveries can be replayed |
 | One slow receiver blocks all others | Fair queue: a limit per endpoint and a circuit breaker |
+| One customer sends far too much | Limits per tenant, and in the queue tenants take turns |
+| The history fills the disk | Old messages are deleted, by default after 30 days |
 | A customer registers `http://169.254.169.254/` to read your cloud credentials | Addresses are checked when the connection is made, so DNS rebinding does not help either |
 | The receiver cannot tell your requests from fake ones | [Standard Webhooks](https://www.standardwebhooks.com) signatures (HMAC-SHA256), secret rotation with an overlap |
 | Your own call to the API times out and you send it again | `Idempotency-Key` |
@@ -71,6 +73,15 @@ curl -s localhost:8086/admin/tenants/$TENANT_ID/invitations -H "Authorization: B
      -H 'Content-Type: application/json' -d '{"email": "you@example.com"}'
 ```
 
+Every tenant may send 100 messages per second (ten times as many at once after a quiet moment), have 1,000 endpoints
+and keeps its history for 30 days. [.env.example](.env.example) shows how to change that for everybody. For one tenant,
+`GET /admin/tenants` finds its id, and this sets its limits; what is missing goes back to the default:
+
+```bash
+curl -s -X PUT localhost:8086/admin/tenants/$TENANT_ID/limits -H "Authorization: Bearer $SIGNALFERRY_ADMIN_TOKEN" \
+     -H 'Content-Type: application/json' -d '{"messagesPerSecond": 500, "retentionDays": 90}'
+```
+
 ## Dashboard
 
 - Overview of a day or a week: what was delivered, what is still being retried, what failed for good
@@ -104,10 +115,11 @@ One node, with clients, server, PostgreSQL and receiver all on the same desktop 
 
 | | |
 |---|---|
-| Full speed | 3,100 to 3,300 messages/s delivered, in one run only 2,000 |
-| Steady 200/s, from the API call to the arrival | p50 7 to 16 ms · p95 17 to 88 ms · p99 17 to 120 ms |
+| Full speed | 3,100 to 3,400 messages/s delivered, in one run only 2,000 |
+| Steady 200/s, from the API call to the arrival | p50 6 to 16 ms · p95 17 to 88 ms · p99 17 to 120 ms |
+| Deleting old messages at the same time | 8,000 to 12,000 messages/s, deliveries stay as fast |
 
-The range of five runs of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java);
+The range of seven runs (two for the last line) of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java);
 one and the same version varies that much. Repeat it with `./mvnw -pl e2e exec:java`. It says nothing about a real
 network or a long backlog.
 

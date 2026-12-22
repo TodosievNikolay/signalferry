@@ -4,6 +4,8 @@ import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
+import io.github.todosievnikolay.signalferry.tenant.LimitService;
+import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
 import java.sql.ResultSet;
@@ -16,6 +18,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,12 +33,15 @@ public class EndpointService {
     private final ConsumerService consumers;
     private final TargetUrlPolicy urlPolicy;
     private final SecretCipher cipher;
+    private final LimitService limits;
 
-    EndpointService(JdbcClient jdbc, ConsumerService consumers, TargetUrlPolicy urlPolicy, SecretCipher cipher) {
+    EndpointService(JdbcClient jdbc, ConsumerService consumers, TargetUrlPolicy urlPolicy, SecretCipher cipher,
+            LimitService limits) {
         this.jdbc = jdbc;
         this.consumers = consumers;
         this.urlPolicy = urlPolicy;
         this.cipher = cipher;
+        this.limits = limits;
     }
 
     /** @param secret shown only once; the receiver needs it to verify signatures */
@@ -51,6 +57,7 @@ public class EndpointService {
     public NewEndpoint create(UUID tenantId, String consumerKey, String url, String description, List<String> eventTypes) {
         urlPolicy.check(url);
         Consumer consumer = consumers.get(tenantId, consumerKey);
+        checkLimit(tenantId);
         UUID id = Ids.next();
         jdbc.sql("""
                         insert into endpoint (id, tenant_id, consumer_id, url, description, event_types, status)
@@ -60,6 +67,21 @@ public class EndpointService {
                 .update();
         String secret = addSecret(id);
         return new NewEndpoint(get(tenantId, consumerKey, id), secret);
+    }
+
+    /** The lock puts concurrent calls in order, so that two of them cannot both take the last free place. */
+    private void checkLimit(UUID tenantId) {
+        jdbc.sql("select id from tenant where id = :id for no key update").param("id", tenantId)
+                .query(UUID.class).single();
+        int limit = limits.of(tenantId).endpoints();
+        if (count(tenantId) >= limit) {
+            throw new ConflictException("the limit of " + limit + (limit == 1 ? " endpoint" : " endpoints") + " is reached");
+        }
+    }
+
+    public int count(UUID tenantId) {
+        return jdbc.sql("select count(*) from endpoint where tenant_id = :tenantId").param("tenantId", tenantId)
+                .query(Integer.class).single();
     }
 
     public Endpoint get(UUID tenantId, String consumerKey, UUID id) {
@@ -130,6 +152,12 @@ public class EndpointService {
                         where endpoint_id = :id""")
                 .param("overlapMs", overlap.toMillis()).param("id", id).update();
         return addSecret(id);
+    }
+
+    /** Expired secrets are not used any more, so there is no reason to keep them. */
+    @Scheduled(fixedDelayString = "1h")
+    void deleteExpiredSecrets() {
+        jdbc.sql("delete from endpoint_secret where expires_at <= now()").update();
     }
 
     private String addSecret(UUID endpointId) {

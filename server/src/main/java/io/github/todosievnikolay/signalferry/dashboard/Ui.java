@@ -45,6 +45,11 @@ public class Ui {
         return count(number) + " " + (number == 1 ? one : many);
     }
 
+    /** Only whole kilobytes, because limits are set like that. */
+    public String size(int bytes) {
+        return bytes % 1024 == 0 ? count(bytes / 1024) + " KB" : plural(bytes, "byte", "bytes");
+    }
+
     public String duration(int millis) {
         return millis < 1000 ? millis + " ms" : String.format(Locale.ENGLISH, "%.1f s", millis / 1000.0);
     }

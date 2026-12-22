@@ -20,14 +20,15 @@ class CrashRecoveryIT {
 
     private static final int MESSAGES = 2000;
     private static final int ENDPOINTS = 10;
-    private static final String[] SHORT_LEASE = {
-            "--signalferry.http.total-timeout=2s", "--signalferry.dispatcher.lease=4s"};
+    private static final String[] SETTINGS = {
+            "--signalferry.http.total-timeout=2s", "--signalferry.dispatcher.lease=4s",
+            "--signalferry.limits.messages-per-second=100000"};
 
     @Test
     void killingANodeInTheMiddleOfItsWorkLosesNothing() throws Exception {
         try (Cluster cluster = new Cluster(); CountingReceiver receiver = new CountingReceiver(Duration.ofMillis(30))) {
-            Cluster.Node victim = cluster.startNode(SHORT_LEASE);
-            Cluster.Node survivor = cluster.startNode(SHORT_LEASE);
+            Cluster.Node victim = cluster.startNode(SETTINGS);
+            Cluster.Node survivor = cluster.startNode(SETTINGS);
             String key = victim.createTenant();
             for (int i = 0; i < ENDPOINTS; i++) {
                 String name = "shop-" + i;

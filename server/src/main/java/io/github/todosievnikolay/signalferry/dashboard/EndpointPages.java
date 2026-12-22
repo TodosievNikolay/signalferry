@@ -11,6 +11,7 @@ import io.github.todosievnikolay.signalferry.message.MessageService;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
+import io.github.todosievnikolay.signalferry.web.TooManyRequestsException;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.time.Instant;
@@ -104,6 +105,8 @@ class EndpointPages {
                 return secret(consumer, created.endpoint(), created.secret(), "Endpoint created", model);
             } catch (InvalidRequestException e) {
                 errors.put("url", sentence(e.getMessage()));
+            } catch (ConflictException e) {
+                errors.put("form", sentence(e.getMessage()) + " Delete one that is not needed any more.");
             }
         }
         response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
@@ -157,7 +160,7 @@ class EndpointPages {
             RedirectAttributes redirect) {
         try {
             return "redirect:/app/deliveries/" + messages.sendTest(member.tenantId(), consumer, id).deliveryId();
-        } catch (ConflictException e) {
+        } catch (ConflictException | TooManyRequestsException e) {
             redirect.addFlashAttribute("problem", sentence(e.getMessage()));
             return "redirect:/app/consumers/{consumer}/endpoints/{id}";
         }

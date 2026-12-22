@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The rules of the queue, tested without the dispatcher: the test itself plays the nodes.
- * Limits here: 4 requests per endpoint, circuit opens after 3 failures for 300 ms, lease 2 s.
+ * Limits here: 4 requests per endpoint and 16 per tenant, circuit opens after 3 failures for 300 ms, lease 2 s.
  */
 @ServerTest
 @TestPropertySource(properties = "signalferry.dispatcher.enabled=false")
@@ -116,6 +116,47 @@ class DeliveryQueueIT {
 
         assertThat(queue.claim(20, Map.of())).extracting(ClaimedDelivery::endpointId)
                 .containsExactlyInAnyOrder(slow, slow, slow, slow, fast);
+    }
+
+    @Test
+    void oneTenantCannotTakeAllTheSlots() {
+        List<UUID> busy = Stream.generate(() -> endpoint("a.*")).limit(10).toList();
+        for (int i = 0; i < 5; i++) {
+            api.send("shop", "a.b", "{}");
+        }
+
+        // 40 could start: 10 endpoints with 4 requests each
+        assertThat(queue.claim(100, Map.of())).hasSize(16);
+        assertThat(queue.claim(100, Map.of(busy.get(0), 4, busy.get(1), 4, busy.get(2), 4, busy.get(3), 3))).hasSize(1);
+        assertThat(queue.claim(100, Map.of(busy.get(0), 4, busy.get(1), 4, busy.get(2), 4, busy.get(3), 4))).isEmpty();
+    }
+
+    @Test
+    void theLimitOfATenantCountsDeliveriesAndNotEmptySlots() {
+        for (int i = 0; i < 10; i++) {
+            endpoint("a.*");
+        }
+        api.send("shop", "a.b", "{}");
+
+        // each endpoint could take 4, but has only one waiting
+        assertThat(queue.claim(100, Map.of())).hasSize(10);
+    }
+
+    @Test
+    void tenantsTakeTurnsHoweverLongOneOfThemHasBeenWaiting() {
+        for (int i = 0; i < 10; i++) {
+            endpoint("a.*");
+        }
+        for (int i = 0; i < 5; i++) {
+            api.send("shop", "a.b", "{}");
+        }
+        Api quiet = Api.newTenant(port);
+        quiet.createConsumer("shop");
+        UUID late = quiet.createEndpoint("shop", "https://example.com/hook").id();
+        quiet.send("shop", "a.b", "{}");
+
+        // room for five only: one endpoint of each tenant comes first
+        assertThat(queue.claim(5, Map.of())).extracting(ClaimedDelivery::endpointId).contains(late);
     }
 
     @Test

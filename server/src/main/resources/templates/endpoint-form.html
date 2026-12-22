@@ -13,6 +13,7 @@
         <p th:replace="~{parts :: error('types-hint', ${errors.get('eventTypes')})}"></p>
         <label>Description <span class="optional">optional</span> <input name="description" maxlength="500" autocomplete="off" th:value="${form.description()}"></label>
         <p th:replace="~{parts :: error('description-error', ${errors.get('description')})}"></p>
+        <p th:replace="~{parts :: error('form-error', ${errors.get('form')})}"></p>
         <div class="actions"><button class="button" type="submit" th:text="${endpoint == null ? 'Add endpoint' : 'Save changes'}">Add endpoint</button>
             <a class="button quiet" th:href="${back}">Cancel</a></div>
     </form>

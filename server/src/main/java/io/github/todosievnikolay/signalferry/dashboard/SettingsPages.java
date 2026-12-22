@@ -3,6 +3,8 @@ package io.github.todosievnikolay.signalferry.dashboard;
 import io.github.todosievnikolay.signalferry.account.AccountService;
 import io.github.todosievnikolay.signalferry.account.InvitationService;
 import io.github.todosievnikolay.signalferry.account.Member;
+import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
+import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
@@ -29,16 +31,23 @@ class SettingsPages {
     private final TenantService tenants;
     private final AccountService accounts;
     private final InvitationService invitations;
+    private final LimitService limits;
+    private final EndpointService endpoints;
 
-    SettingsPages(TenantService tenants, AccountService accounts, InvitationService invitations) {
+    SettingsPages(TenantService tenants, AccountService accounts, InvitationService invitations, LimitService limits,
+            EndpointService endpoints) {
         this.tenants = tenants;
         this.accounts = accounts;
         this.invitations = invitations;
+        this.limits = limits;
+        this.endpoints = endpoints;
     }
 
     @GetMapping("/app/keys")
     String keys(@AuthenticationPrincipal Member member, Model model) {
         model.addAttribute("keys", tenants.listKeys(member.tenantId()));
+        model.addAttribute("limits", limits.of(member.tenantId()));
+        model.addAttribute("endpoints", endpoints.count(member.tenantId()));
         return "keys";
     }
 

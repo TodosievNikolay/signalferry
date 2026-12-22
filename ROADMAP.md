@@ -10,10 +10,16 @@ retries, circuit breaker, automatic switch-off · SSRF protection · delivery lo
 Web dashboard: overview, consumers, endpoints, deliveries with every attempt, replay with one click · accounts, sign-in,
 invitations · test events
 
-## Stage 3: ready for strangers
+## Stage 3: ready for strangers (in progress)
 
-- Deleting old messages (today the database only grows) and partitioning of the large tables
-- Limits per tenant: messages per second, endpoints, payload size
+Done:
+
+- Deleting old messages, with a retention per tenant. Partitioning is not needed yet, see
+  [the measurement](docs/ARCHITECTURE.md#old-messages-are-deleted-row-by-row-without-partitions)
+- Limits per tenant: messages per second, endpoints, payload size, share of the queue
+
+Next:
+
 - Email: a warning before an endpoint is switched off, invitations, password reset
 - Roles in a team and a second factor for signing in
 - Rotation of the master key

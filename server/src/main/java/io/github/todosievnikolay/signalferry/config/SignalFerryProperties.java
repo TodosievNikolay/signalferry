@@ -26,7 +26,9 @@ public record SignalFerryProperties(
         @NotNull @Valid Http http,
         @NotNull @Valid Dispatcher dispatcher,
         @NotNull @Valid Retry retry,
-        @NotNull @Valid Circuit circuit) {
+        @NotNull @Valid Circuit circuit,
+        @NotNull @Valid Limits limits,
+        @NotNull @Valid CleanUp cleanUp) {
 
     /**
      * Which URLs endpoints may use. Both switches exist for local development only.
@@ -43,12 +45,14 @@ public record SignalFerryProperties(
     /**
      * @param maxInFlight            attempts one node makes at the same time
      * @param maxInFlightPerEndpoint keeps one slow receiver from taking all the slots
+     * @param maxInFlightPerTenant   keeps one tenant with many slow receivers from taking all the slots
      * @param lease                  after this time a delivery claimed by a dead node becomes visible again
      */
     public record Dispatcher(
             boolean enabled,
             @Min(1) int maxInFlight,
             @Min(1) int maxInFlightPerEndpoint,
+            @Min(1) int maxInFlightPerTenant,
             @Min(1) int batchSize,
             @NotNull Duration pollInterval,
             @NotNull Duration lease,
@@ -73,6 +77,22 @@ public record SignalFerryProperties(
             @NotNull Duration openFor,
             @NotNull Duration maxOpenFor,
             @NotNull Duration disableAfter) {
+    }
+
+    /**
+     * What every tenant may use, unless the operator has set something else for it.
+     */
+    public record Limits(
+            @Min(1) int messagesPerSecond,
+            @Min(1) int endpoints,
+            @NotNull DataSize payload,
+            @Min(1) int retentionDays) {
+    }
+
+    /**
+     * @param batchSize messages deleted in one transaction
+     */
+    public record CleanUp(@NotNull Duration every, @Min(1) int batchSize) {
     }
 
     /** Otherwise a second node could claim a delivery while the first one is still sending it. */

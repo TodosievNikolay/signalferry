@@ -29,28 +29,45 @@ class DeliveryQueue {
      * Picks endpoints first and their deliveries second. Reading the oldest deliveries directly would be simpler, but
      * then one dead endpoint with a long backlog would fill every batch and block all the others.
      *
+     * <p>Tenants take turns: first the endpoint of every tenant that has waited longest, then everybody's second one.
+     * {@code tenant_free} is what the tenant may still start on this node, and {@code before} is what its endpoints
+     * earlier in the row already use of that.
+     *
      * <p>SKIP LOCKED lets several nodes claim at the same time without waiting for each other or getting the same row.
      * A claim hides the delivery until the lease ends; if the node dies, the delivery shows up again by itself.
      */
     private static final String CLAIM = """
             with busy as (
-                select * from unnest(:busyIds, :busyCounts) as b(endpoint_id, in_flight)
-            ), ready as (
-                select e.id, due.oldest, slots.free
+                select b.endpoint_id, b.in_flight, e.tenant_id
+                from unnest(:busyIds, :busyCounts) as b(endpoint_id, in_flight)
+                join endpoint e on e.id = b.endpoint_id
+            ), busy_tenant as (
+                select tenant_id, sum(in_flight) as in_flight from busy group by tenant_id
+            ), waiting as (
+                select e.id, due.oldest, due.amount, :perTenant - coalesce(t.in_flight, 0) as tenant_free,
+                       row_number() over by_age as turn,
+                       (sum(due.amount) over by_age - due.amount)::int as before
                 from endpoint e
                 left join busy b on b.endpoint_id = e.id
+                left join busy_tenant t on t.tenant_id = e.tenant_id
                 -- a failing endpoint gets a single trial request, not the full number
                 cross join lateral (
-                    select case when e.consecutive_failures >= :failureThreshold then 1 else :perEndpoint end
-                           - coalesce(b.in_flight, 0) as free) slots
+                    select greatest(0, case when e.consecutive_failures >= :failureThreshold then 1 else :perEndpoint end
+                                       - coalesce(b.in_flight, 0)) as free) slots
                 cross join lateral (
-                    select min(d.next_attempt_at) as oldest from delivery d
-                    where d.endpoint_id = e.id and d.status = 'PENDING' and d.next_attempt_at <= now()) due
+                    select min(next_attempt_at) as oldest, count(*) as amount from (
+                        select next_attempt_at from delivery d
+                        where d.endpoint_id = e.id and d.status = 'PENDING' and d.next_attempt_at <= now()
+                        order by next_attempt_at
+                        limit slots.free) d) due
                 where e.status = 'ACTIVE'
                   and (e.circuit_open_until is null or e.circuit_open_until <= now())
-                  and slots.free > 0
-                  and due.oldest is not null
-                order by due.oldest
+                  and due.amount > 0
+                window by_age as (partition by e.tenant_id order by due.oldest, e.id)
+            ), ready as (
+                select id, least(amount, tenant_free - before) as amount from waiting
+                where before < tenant_free
+                order by turn, oldest
                 limit :batch
             ), picked as materialized (
                 select d.id
@@ -59,7 +76,7 @@ class DeliveryQueue {
                     select id from delivery
                     where endpoint_id = r.id and status = 'PENDING' and next_attempt_at <= now()
                     order by next_attempt_at
-                    limit r.free
+                    limit r.amount
                     for update skip locked) d
                 limit :batch
             ), claimed as (
@@ -102,6 +119,7 @@ class DeliveryQueue {
                 .param("busyCounts", new SqlArrayValue("int4", busy.stream().map(Map.Entry::getValue).toArray()))
                 .param("failureThreshold", circuit.failureThreshold())
                 .param("perEndpoint", dispatcher.maxInFlightPerEndpoint())
+                .param("perTenant", dispatcher.maxInFlightPerTenant())
                 .param("batch", limit)
                 .param("leaseId", leaseId)
                 .param("leaseMs", dispatcher.lease().toMillis())

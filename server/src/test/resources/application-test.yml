@@ -12,6 +12,7 @@ signalferry:
   dispatcher:
     max-in-flight: 32
     max-in-flight-per-endpoint: 4
+    max-in-flight-per-tenant: 16
     batch-size: 20
     poll-interval: 50ms
     lease: 2s
@@ -25,3 +26,10 @@ signalferry:
     open-for: 300ms
     max-open-for: 1s
     disable-after: 1h
+  limits:
+    # the tests send as fast as they can
+    messages-per-second: 10000
+  clean-up:
+    # the tests start it themselves
+    every: 1h
+    batch-size: 5

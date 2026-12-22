@@ -21,6 +21,11 @@ spring:
       table-name: dashboard_session
       # Flyway creates the tables
       initialize-schema: never
+  task:
+    scheduling:
+      pool:
+        # a long clean-up must not keep the other jobs waiting
+        size: 3
   web:
     resources:
       # links to these files contain a hash of their content, so browsers may keep them for a year
@@ -74,6 +79,8 @@ signalferry:
     enabled: true
     max-in-flight: 256
     max-in-flight-per-endpoint: 10
+    # half of max-in-flight: whatever one tenant does, the others still get their turn
+    max-in-flight-per-tenant: 128
     batch-size: 100
     poll-interval: 250ms
     lease: 60s
@@ -88,3 +95,14 @@ signalferry:
     open-for: 30s
     max-open-for: 15m
     disable-after: 5d
+  # for every tenant; PUT /admin/tenants/{id}/limits changes them for one tenant
+  limits:
+    # on average; a tenant that was quiet may send ten times as many at once
+    messages-per-second: ${SIGNALFERRY_MESSAGES_PER_SECOND:100}
+    endpoints: ${SIGNALFERRY_ENDPOINTS:1000}
+    # never more than max-request-size
+    payload: 256KB
+    retention-days: ${SIGNALFERRY_RETENTION_DAYS:30}
+  clean-up:
+    every: 10m
+    batch-size: 500

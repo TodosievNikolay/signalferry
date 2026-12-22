@@ -137,6 +137,13 @@ public final class Cluster implements AutoCloseable {
         }
     }
 
+    public void execute(String sql) throws SQLException {
+        try (Connection connection = postgres.getPostgresDatabase().getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+    }
+
     public long count(String sql) throws SQLException {
         return Long.parseLong(query(sql));
     }
