@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${endpoint == null ? 'Add an endpoint' : 'Edit endpoint'}, 'consumers', ~{::article})}">
+<body>
+<article class="narrow" th:with="back=${endpoint == null} ? @{/app/consumers/{c}(c=${consumer.key()})} : @{/app/consumers/{c}/endpoints/{id}(c=${consumer.key()},id=${endpoint.id()})}">
+    <p class="crumbs"><a th:href="@{/app/consumers}">Consumers</a> <a th:href="@{/app/consumers/{c}(c=${consumer.key()})}" th:text="${consumer.key()}">shop-42</a></p>
+    <h1 th:text="${endpoint == null ? 'Add an endpoint' : 'Edit endpoint'}">Add an endpoint</h1>
+    <form class="stack" method="post" th:action="${endpoint == null} ? @{/app/consumers/{c}/endpoints/new(c=${consumer.key()})} : @{/app/consumers/{c}/endpoints/{id}/edit(c=${consumer.key()},id=${endpoint.id()})}">
+        <label>URL <input name="url" inputmode="url" required maxlength="2000" autocomplete="off" spellcheck="false" placeholder="https://" autofocus
+               th:value="${form.url()}" th:aria-describedby="${errors.get('url') != null ? 'url-error' : null}"></label>
+        <p th:replace="~{parts :: error('url-error', ${errors.get('url')})}"></p>
+        <label>Events <span class="optional">optional</span> <input name="eventTypes" autocomplete="off" spellcheck="false" aria-describedby="types-hint" th:value="${form.eventTypes()}"></label>
+        <p class="hint" id="types-hint" th:if="${errors.get('eventTypes') == null}">For example: order.*, invoice.paid. Empty means every event.</p>
+        <p th:replace="~{parts :: error('types-hint', ${errors.get('eventTypes')})}"></p>
+        <label>Description <span class="optional">optional</span> <input name="description" maxlength="500" autocomplete="off" th:value="${form.description()}"></label>
+        <p th:replace="~{parts :: error('description-error', ${errors.get('description')})}"></p>
+        <div class="actions"><button class="button" type="submit" th:text="${endpoint == null ? 'Add endpoint' : 'Save changes'}">Add endpoint</button>
+            <a class="button quiet" th:href="${back}">Cancel</a></div>
+    </form>
+</article>
+</body>
+</html>

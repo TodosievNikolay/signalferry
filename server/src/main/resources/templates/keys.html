@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('API keys', 'keys', ~{::article})}">
+<body>
+<article>
+    <h1>API keys</h1>
+    <div class="once" role="status" th:if="${created != null}">
+        <p>The new key <strong th:text="${created.name()}">ci</strong>:</p>
+        <div class="code"><pre id="key"><code th:text="${created.key()}">sf_...</code></pre>
+            <button class="button quiet" type="button" data-copy="key">Copy</button></div>
+        <p><strong>Copy it now.</strong> Only its hash is stored, so nobody can show it again.</p>
+    </div>
+    <form class="filters" th:action="@{/app/keys}" method="post">
+        <label>Name of the new key <input name="name" required maxlength="200" autocomplete="off" placeholder="production"></label>
+        <button class="button" type="submit">Create a key</button>
+    </form>
+    <p class="soft" th:if="${keys.isEmpty()}">No keys yet. Your application needs one to send events.</p>
+    <div class="table" th:unless="${keys.isEmpty()}"><table>
+        <thead><tr><th scope="col">Name</th><th scope="col">Starts with</th><th scope="col" class="wide">Created</th><th scope="col">State</th></tr></thead>
+        <tbody><tr th:each="key : ${keys}">
+            <td th:text="${key.name()}">ci</td>
+            <td class="code-text" th:text="|${key.prefix()}…|">sf_abc</td>
+            <td class="wide when"><time th:replace="~{parts :: moment(${key.createdAt()})}"></time></td>
+            <td th:if="${key.revokedAt() != null}" class="soft">Revoked <time th:replace="~{parts :: moment(${key.revokedAt()})}"></time></td>
+            <td th:if="${key.revokedAt() == null}"><details class="inline"><summary>Revoke</summary>
+                <form th:action="@{/app/keys/{id}/revoke(id=${key.id()})}" method="post"><p>Applications that use it stop working at once.</p>
+                    <button class="button danger" type="submit">Revoke this key</button></form></details></td>
+        </tr></tbody>
+    </table></div>
+</article>
+</body>
+</html>

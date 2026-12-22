@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: plain('Join', ~{::section})}">
+<body>
+<section>
+    <h1 th:text="|Join ${invitation.company()}|">Join Acme</h1>
+    <th:block th:if="${member != null}">
+        <p>This invitation is for <strong th:text="${invitation.email()}">a@example.com</strong>, but you are signed in as
+            <strong th:text="${member.email()}">b@example.com</strong>. Sign out first and open the link again.</p>
+        <form th:action="@{/logout}" method="post"><button class="button" type="submit">Sign out</button></form>
+    </th:block>
+    <form class="stack" th:if="${member == null}" th:action="@{/join/{token}(token=${token})}" method="post">
+        <label>Email address <input type="email" name="shown" autocomplete="username" readonly th:value="${invitation.email()}"></label>
+        <label>Choose a password <input type="password" name="password" autocomplete="new-password" minlength="12" required
+               autofocus aria-describedby="password-hint"></label>
+        <p class="hint" id="password-hint" th:if="${errors.get('password') == null}">At least 12 characters. A few random words are fine.</p>
+        <p th:replace="~{parts :: error('password-hint', ${errors.get('password')})}"></p>
+        <button class="button" type="submit">Join</button>
+    </form>
+</section>
+</body>
+</html>

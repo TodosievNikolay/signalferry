@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Overview', 'overview', ~{::article})}">
+<body>
+<article>
+    <div class="heading">
+        <h1 th:text="|Last ${period.range().label()}|">Last 24 hours</h1>
+        <nav class="range" aria-label="Period">
+            <a th:each="option : ${ranges}" th:href="@{/app(range=${option})}" th:text="${option.label()}"
+               th:aria-current="${option == period.range() ? 'true' : null}">24 hours</a>
+        </nav>
+    </div>
+    <section class="sheet summary" aria-label="Deliveries">
+        <div class="figures">
+            <p class="total"><strong th:text="${@ui.count(period.total())}">1,299</strong>
+                <span th:text="${period.total() == 1 ? 'delivery' : 'deliveries'}">deliveries</span></p>
+            <dl class="key">
+                <div><dt><svg th:replace="~{parts :: cloth('good')}"></svg>Delivered</dt>
+                    <dd th:text="${@ui.count(period.delivered())}">1,284</dd></div>
+                <div><dt><svg th:replace="~{parts :: cloth('waiting')}"></svg>Not delivered yet</dt>
+                    <dd th:text="${@ui.count(period.open())}">12</dd></div>
+                <div><dt><svg th:replace="~{parts :: cloth('bad')}"></svg>Failed</dt>
+                    <dd th:text="${@ui.count(period.failed())}">3</dd></div>
+            </dl>
+            <p class="soft first-try" th:if="${period.delivered() > 0}"
+               th:text="|${@ui.percent(period.firstTry(), period.delivered())} of the delivered ones needed only one attempt.|"></p>
+        </div>
+        <figure class="chart">
+            <figcaption>By the time they were created and the state they are in now</figcaption>
+            <div class="plot">
+                <svg class="scale" width="40" th:height="${chart.height() + 36}" aria-hidden="true">
+                    <text th:each="tick : ${chart.ticks()}" x="32" th:y="${tick.y() + 14}" text-anchor="end" th:text="${@ui.count(tick.value())}">100</text>
+                </svg>
+                <svg class="columns" th:attr="data-range=${period.range()}" width="100%" th:height="${chart.height() + 36}" tabindex="0" role="img"
+                     aria-label="Column chart of the deliveries over time. The table below has the same numbers.">
+                    <g transform="translate(0 10)">
+                        <line th:each="tick : ${chart.ticks()}" th:class="${tick.value() == 0 ? 'base' : 'grid'}" x1="0" x2="100%" th:y1="${tick.y()}" th:y2="${tick.y()}"/>
+                        <g class="column" th:each="column : ${chart.columns()}" th:attr="data-start=${column.slot().start()},data-end=${column.slot().end()},
+                                data-delivered=${column.slot().delivered()},data-open=${column.slot().open()},data-failed=${column.slot().failed()}">
+                            <rect class="hit" th:x="${column.hitX()}" y="0" th:width="${chart.slotWidth()}" th:height="${chart.height()}"/>
+                            <th:block th:each="part : ${column.segments()}">
+                                <rect th:unless="${part.top()}" th:class="${part.flag().css()}" th:x="${column.x()}" th:y="${part.y()}" th:width="${chart.columnWidth()}" th:height="${part.height()}"/>
+                                <!-- the outer svg cuts off the lower corners, so only the end of the column is round -->
+                                <svg th:if="${part.top()}" th:x="${column.x()}" th:y="${part.y()}" th:width="${chart.columnWidth()}" th:height="${part.height()}">
+                                    <rect th:class="${part.flag().css()}" width="100%" th:height="${part.height() + 4}" rx="4"/>
+                                </svg>
+                            </th:block>
+                            <text th:if="${column.labelled()}" th:class="${(columnStat.size - columnStat.count) % 8 == 4} ? 'minor'" th:x="${column.center()}" th:y="${chart.height() + 20}" text-anchor="middle"
+                                  th:attr="data-label=${column.slot().start()}" th:text="${@ui.utcHour(column.slot().start())}">20:00</text>
+                        </g>
+                    </g>
+                </svg>
+                <div class="tooltip" hidden></div>
+            </div>
+            <details>
+                <summary>Show as a table</summary>
+                <div class="table"><table>
+                    <thead><tr><th scope="col">From</th><th scope="col" class="number">Delivered</th><th scope="col" class="number">Not delivered yet</th><th scope="col" class="number">Failed</th></tr></thead>
+                    <tbody><tr th:each="slot : ${period.slots().reversed()}"><td><time th:replace="~{parts :: moment(${slot.start()})}"></time></td>
+                        <td class="number" th:text="${@ui.count(slot.delivered())}">1</td><td class="number" th:text="${@ui.count(slot.open())}">0</td>
+                        <td class="number" th:text="${@ui.count(slot.failed())}">0</td></tr></tbody>
+                </table></div>
+            </details>
+        </figure>
+    </section>
+
+    <section>
+        <h2>Endpoints with problems</h2>
+        <p class="soft" th:if="${troubles.isEmpty()}">None. Every active endpoint answered its last webhook.</p>
+        <div class="table" th:unless="${troubles.isEmpty()}"><table>
+            <thead><tr><th scope="col">State</th><th scope="col">Endpoint</th><th scope="col">What happens</th></tr></thead>
+            <tbody><tr th:each="row : ${troubles}">
+                <td><span th:replace="~{parts :: state(${row.state().flag()}, ${row.state().label()})}"></span></td>
+                <td class="endpoint"><a th:href="@{/app/consumers/{c}/endpoints/{id}(c=${row.consumerKey()},id=${row.id()})}" th:text="${row.url()}" th:title="${row.url()}">https://example.com</a>
+                    <span class="soft" th:text="${row.consumerKey()}">shop-42</span></td>
+                <td th:switch="${row.state().name()}">
+                    <th:block th:case="'DISABLED'" th:text="|Switched off because ${row.reason()}.|"></th:block>
+                    <th:block th:case="'RESTING'"><span th:text="|${@ui.plural(row.consecutiveFailures(), 'failure', 'failures')} in a row.|"></span>
+                        Next try after <time th:replace="~{parts :: moment(${row.circuitOpenUntil()})}"></time></th:block>
+                    <th:block th:case="*"><span th:text="|${@ui.plural(row.consecutiveFailures(), 'failure', 'failures')} in a row|"></span><th:block th:if="${row.failingSince() != null}">
+                        since <time th:replace="~{parts :: moment(${row.failingSince()})}"></time></th:block></th:block>
+                </td></tr></tbody>
+        </table></div>
+    </section>
+
+    <section>
+        <div class="heading"><h2>Failed for good</h2>
+            <a th:unless="${failed.isEmpty()}" th:href="@{/app/deliveries(status='FAILED')}">All failed deliveries</a></div>
+        <p class="soft" th:if="${failed.isEmpty()}">None. A delivery ends up here when all its attempts are used up.</p>
+        <th:block th:unless="${failed.isEmpty()}" th:replace="~{parts :: deliveries(${failed}, true)}"></th:block>
+    </section>
+</article>
+</body>
+</html>

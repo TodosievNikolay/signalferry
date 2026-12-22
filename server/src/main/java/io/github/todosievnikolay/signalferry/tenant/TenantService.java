@@ -36,9 +36,21 @@ public class TenantService {
 
     @Transactional
     public NewTenant createTenant(String name) {
+        UUID id = create(name);
+        return new NewTenant(id, name, createKey(id, "default").key());
+    }
+
+    /** Without an API key: people who sign up in the dashboard create their keys there. */
+    @Transactional
+    public UUID create(String name) {
         UUID id = Ids.next();
         jdbc.sql("insert into tenant (id, name) values (:id, :name)").param("id", id).param("name", name).update();
-        return new NewTenant(id, name, createKey(id, "default").key());
+        return id;
+    }
+
+    public String name(UUID id) {
+        return jdbc.sql("select name from tenant where id = :id").param("id", id).query(String.class)
+                .optional().orElseThrow(() -> new NotFoundException("tenant"));
     }
 
     /**
@@ -79,10 +91,15 @@ public class TenantService {
         if (caller.apiKeyId().equals(keyId)) {
             throw new ConflictException("a key cannot revoke itself; use another key, so you do not lock yourself out");
         }
+        revokeKey(caller.tenantId(), keyId);
+    }
+
+    @Transactional
+    public void revokeKey(UUID tenantId, UUID keyId) {
         int updated = jdbc.sql("""
                         update api_key set revoked_at = coalesce(revoked_at, now())
                         where id = :id and tenant_id = :tenantId""")
-                .param("id", keyId).param("tenantId", caller.tenantId()).update();
+                .param("id", keyId).param("tenantId", tenantId).update();
         if (updated == 0) {
             throw new NotFoundException("API key");
         }

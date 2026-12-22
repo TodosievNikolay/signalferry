@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: plain('Create an account', ~{::section})}">
+<body>
+<section>
+    <h1>Create an account</h1>
+    <p class="notice problem" role="alert" th:if="${errors.get('form')}" th:text="${errors.get('form')}"></p>
+    <form class="stack" th:action="@{/signup}" method="post">
+        <label>Company or project <input name="company" autocomplete="organization" maxlength="200" required autofocus
+               th:value="${form.company()}" th:aria-describedby="${errors.get('company') != null ? 'company-error' : null}"></label>
+        <p th:replace="~{parts :: error('company-error', ${errors.get('company')})}"></p>
+        <label>Email address <input type="email" name="email" autocomplete="username" maxlength="254" required
+               th:value="${form.email()}" th:aria-describedby="${errors.get('email') != null ? 'email-error' : null}"></label>
+        <p th:replace="~{parts :: error('email-error', ${errors.get('email')})}"></p>
+        <label>Password <input type="password" name="password" autocomplete="new-password" minlength="12" required
+               aria-describedby="password-hint"></label>
+        <p class="hint" id="password-hint" th:if="${errors.get('password') == null}">At least 12 characters. A few random words are fine.</p>
+        <p th:replace="~{parts :: error('password-hint', ${errors.get('password')})}"></p>
+        <button class="button" type="submit">Create account</button>
+    </form>
+    <p class="soft">Already have one? <a th:href="@{/login}">Sign in</a></p>
+</section>
+</body>
+</html>

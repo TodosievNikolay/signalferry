@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- The signal flags S and F of the International Code of Signals -->
+<svg th:fragment="logo" class="logo" viewBox="0 0 42 20" width="42" height="20" aria-hidden="true">
+    <rect width="20" height="20" fill="#fff"/><rect x="6" y="6" width="8" height="8" fill="#2467c9"/>
+    <rect x="22" width="20" height="20" fill="#fff"/><path d="M32 1l9 9-9 9-9-9z" fill="#d5333c"/>
+</svg>
+
+<!-- A state is always a shape and a word, never a colour alone -->
+<span th:fragment="state(flag, label)" class="state"><th:block th:replace="~{:: cloth(${flag.css()})}"></th:block><span th:text="${label}">Delivered</span></span>
+
+<svg th:fragment="cloth(kind)" th:class="|mark ${kind}|" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
+    <rect class="cloth" x=".75" y=".75" width="12.5" height="12.5" rx="2"/>
+    <th:block th:switch="${kind}">
+        <path th:case="'good'" d="M3.8 7.3l2.2 2.2 4.3-4.8"/>
+        <path th:case="'running'" d="M3.6 7h6.4M7.4 4.3L10.1 7l-2.7 2.7"/>
+        <path th:case="'waiting'" d="M7 3.6V7l2.3 1.6"/>
+        <path th:case="'off'" d="M5.2 4.4v5.2M8.8 4.4v5.2"/>
+        <path th:case="'bad'" d="M4.4 4.4l5.2 5.2M9.6 4.4L4.4 9.6"/>
+    </th:block>
+</svg>
+
+<!-- app.js shows it in the time zone of the reader -->
+<time th:fragment="moment(instant)" th:datetime="${instant}" th:text="${@ui.utc(instant)}">22 Dec, 20:01:07 UTC</time>
+
+<th:block th:fragment="deliveries(rows, withEndpoint)">
+    <div class="table">
+        <table>
+            <thead>
+            <tr><th scope="col">State</th><th scope="col">Event</th><th scope="col" th:if="${withEndpoint}">Endpoint</th>
+                <th scope="col" class="number">Attempts</th><th scope="col" class="wide">Last answer</th><th scope="col">Created</th></tr>
+            </thead>
+            <tbody>
+            <tr th:each="row : ${rows}">
+                <td><span th:replace="~{:: state(${row.state().flag()}, ${row.label()})}"></span></td>
+                <td><a th:href="@{/app/deliveries/{id}(id=${row.id()})}" th:text="${row.eventType()}">order.created</a></td>
+                <td th:if="${withEndpoint}" class="endpoint">
+                    <a th:href="@{/app/consumers/{c}/endpoints/{id}(c=${row.consumerKey()},id=${row.endpointId()})}"
+                       th:text="${row.url()}" th:title="${row.url()}">https://example.com</a>
+                    <span class="soft" th:text="${row.consumerKey()}">shop-42</span>
+                </td>
+                <td class="number" th:text="${row.attempts()}">1</td>
+                <td class="wide soft answer" th:text="${row.lastStatusCode() != null ? 'HTTP ' + row.lastStatusCode() : (row.lastError() ?: '–')}"
+                    th:title="${row.lastError()}">HTTP 200</td>
+                <td class="when"><time th:replace="~{:: moment(${row.createdAt()})}"></time></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</th:block>
+
+<nav th:fragment="pager(next, first, path)" class="pager" aria-label="Pages" th:if="${next != null or !first}">
+    <a class="button quiet" th:unless="${first}" th:href="${path}">Newest</a>
+    <a class="button quiet" th:if="${next != null}" rel="next"
+       th:href="${path + (#strings.contains(path, '?') ? '&amp;' : '?') + 'cursor=' + next}">Older</a>
+</nav>
+
+<p th:fragment="error(id, text)" class="error" th:id="${id}" th:if="${text != null}" th:text="${text}"></p>
+
+</body>
+</html>

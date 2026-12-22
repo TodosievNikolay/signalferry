@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Consumers', 'consumers', ~{::article})}">
+<body>
+<article>
+    <div class="heading"><h1>Consumers</h1><a class="button" th:href="@{/app/new-consumer}">Add a consumer</a></div>
+    <form class="filters" method="get" th:action="@{/app/consumers}" role="search">
+        <label>Id or name <input type="search" name="search" maxlength="200" th:value="${search}"></label>
+        <button class="button quiet" type="submit">Search</button>
+    </form>
+    <p class="soft" th:if="${page.data().isEmpty() and search.isEmpty()}">No consumers yet. A consumer is one of your customers who wants to get webhooks.</p>
+    <p class="soft" th:if="${page.data().isEmpty() and !search.isEmpty()}">Nothing matches this search.</p>
+    <div class="table" th:unless="${page.data().isEmpty()}"><table>
+        <thead><tr><th scope="col">Id</th><th scope="col">Name</th><th scope="col" class="number">Endpoints</th><th scope="col" class="wide">Created</th></tr></thead>
+        <tbody><tr th:each="row : ${page.data()}">
+            <td><a th:href="@{/app/consumers/{key}(key=${row.key()})}" th:text="${row.key()}">shop-42</a></td>
+            <td th:text="${row.name()}">Shop 42</td>
+            <td class="number" th:text="${row.endpoints()}">1</td>
+            <td class="wide when"><time th:replace="~{parts :: moment(${row.createdAt()})}"></time></td>
+        </tr></tbody>
+    </table></div>
+    <nav th:replace="~{parts :: pager(${page.nextCursor()}, ${firstPage}, @{/app/consumers(search=${search})})}"></nav>
+</article>
+</body>
+</html>

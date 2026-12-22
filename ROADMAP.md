@@ -5,17 +5,17 @@
 API for tenants, keys, consumers, endpoints and messages · queue in PostgreSQL · signatures and secret rotation ·
 retries, circuit breaker, automatic switch-off · SSRF protection · delivery log and replay · metrics · crash test
 
-## Stage 2: something to look at
+## Stage 2: something to look at (done)
 
-- Web dashboard: endpoints, deliveries, attempts, replay with one click
-- User accounts and login for the dashboard
-- "Send a test event" for a new endpoint
+Web dashboard: overview, consumers, endpoints, deliveries with every attempt, replay with one click · accounts, sign-in,
+invitations · test events
 
 ## Stage 3: ready for strangers
 
 - Deleting old messages (today the database only grows) and partitioning of the large tables
 - Limits per tenant: messages per second, endpoints, payload size
-- Email to the customer before an endpoint is switched off
+- Email: a warning before an endpoint is switched off, invitations, password reset
+- Roles in a team and a second factor for signing in
 - Rotation of the master key
 - Load test over a real network, a backup that has been restored at least once
 

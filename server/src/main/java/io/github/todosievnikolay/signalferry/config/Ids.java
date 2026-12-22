@@ -1,6 +1,7 @@
 package io.github.todosievnikolay.signalferry.config;
 
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -17,6 +18,11 @@ public final class Ids {
     private static final AtomicLong LAST = new AtomicLong();
 
     private Ids() {
+    }
+
+    /** Every id that is created at this time or later is larger, so an index on ids also answers "since when". */
+    public static UUID lowestAt(Instant time) {
+        return new UUID(time.toEpochMilli() << 16 | 0x7000, 0x8000_0000_0000_0000L);
     }
 
     public static UUID next() {

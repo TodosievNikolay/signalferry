@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Your account', 'account', ~{::article})}">
+<body>
+<article class="narrow">
+    <h1>Your account</h1>
+    <dl class="facts"><div><dt>Email address</dt><dd th:text="${member.email()}">a@example.com</dd></div>
+        <div><dt>Company</dt><dd th:text="${company}">Acme</dd></div></dl>
+    <h2>Change the password</h2>
+    <form class="stack" th:action="@{/app/account/password}" method="post">
+        <!-- tells password managers whose password this is -->
+        <input class="hidden" type="email" name="username" autocomplete="username" readonly tabindex="-1" aria-hidden="true" th:value="${member.email()}">
+        <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
+        <label>New password <input type="password" name="next" autocomplete="new-password" minlength="12" required aria-describedby="password-hint"></label>
+        <p class="hint" id="password-hint" th:if="${errors.get('password') == null}">At least 12 characters. Your sessions in other browsers end.</p>
+        <p th:replace="~{parts :: error('password-hint', ${errors.get('password')})}"></p>
+        <div class="actions"><button class="button" type="submit">Change password</button></div>
+    </form>
+</article>
+</body>
+</html>

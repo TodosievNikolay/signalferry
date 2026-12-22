@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Endpoint', 'consumers', ~{::article})}">
+<body>
+<article th:with="path=@{/app/consumers/{c}/endpoints/{id}(c=${consumer.key()},id=${endpoint.id()})}">
+    <p class="crumbs"><a th:href="@{/app/consumers}">Consumers</a> <a th:href="@{/app/consumers/{c}(c=${consumer.key()})}" th:text="${consumer.key()}">shop-42</a></p>
+    <h1 class="url" th:text="${endpoint.url()}">https://example.com</h1>
+    <p class="soft" th:unless="${endpoint.description().isEmpty()}" th:text="${endpoint.description()}"></p>
+
+    <div class="sheet status">
+        <p><span th:replace="~{parts :: state(${state.flag()}, ${state.label()})}"></span></p>
+        <p th:switch="${state.name()}">
+            <th:block th:case="'WORKING'">The last webhook was answered, or none has been sent yet.</th:block>
+            <th:block th:case="'FAILING'"><span th:text="|${@ui.plural(endpoint.health().consecutiveFailures(), 'failure', 'failures')} in a row.|"></span> SignalFerry keeps trying.</th:block>
+            <th:block th:case="'RESTING'"><span th:text="|${@ui.plural(endpoint.health().consecutiveFailures(), 'failure', 'failures')} in a row|"></span><th:block th:if="${endpoint.health().failingSince() != null}">
+                since <time th:replace="~{parts :: moment(${endpoint.health().failingSince()})}"></time></th:block>. To give it a break, the next try is after
+                <time th:replace="~{parts :: moment(${endpoint.health().circuitOpenUntil()})}"></time>. Webhooks wait until then.</th:block>
+            <th:block th:case="'PAUSED'">New webhooks wait in the queue until you activate the endpoint.</th:block>
+            <th:block th:case="'DISABLED'"><span th:text="|Switched off because ${endpoint.statusReason()}.|"></span> New events are not kept for it.</th:block>
+        </p>
+        <div class="actions">
+            <form th:if="${endpoint.status().name() == 'ACTIVE'}" th:action="|${path}/test|" method="post"><button class="button" type="submit">Send test event</button></form>
+            <form th:if="${endpoint.status().name() != 'ACTIVE' or state.name() == 'RESTING'}" th:action="|${path}/activate|" method="post"><button class="button" th:classappend="${state.name() == 'RESTING'} ? 'quiet'" type="submit" th:text="${state.name() == 'RESTING'} ? 'Try again now' : 'Activate'">Activate</button></form>
+            <form th:if="${endpoint.status().name() == 'ACTIVE'}" th:action="|${path}/pause|" method="post"><button class="button quiet" type="submit">Pause</button></form>
+            <a class="button quiet" th:href="|${path}/edit|">Edit</a>
+        </div>
+    </div>
+
+    <dl class="facts">
+        <div><dt>Events</dt><dd th:text="${endpoint.eventTypes().isEmpty() ? 'all' : #strings.listJoin(endpoint.eventTypes(), ', ')}">order.*</dd></div>
+        <div><dt>Last 24 hours</dt><dd th:text="|${@ui.count(counts.delivered())} delivered, ${@ui.count(counts.open())} not delivered yet, ${@ui.count(counts.failed())} failed|"></dd></div>
+        <div><dt>Created</dt><dd><time th:replace="~{parts :: moment(${endpoint.createdAt()})}"></time></dd></div>
+        <div><dt>Id</dt><dd class="code-text" th:text="${endpoint.id()}"></dd></div>
+    </dl>
+
+    <section>
+        <div class="heading"><h2>Latest deliveries</h2>
+            <a th:if="${deliveries.nextCursor() != null}" th:href="@{/app/deliveries(consumer=${consumer.key()},endpoint=${endpoint.id()})}">All deliveries</a></div>
+        <p class="soft" th:if="${deliveries.data().isEmpty()}">Nothing yet. Send a test event to see whether the endpoint answers.</p>
+        <th:block th:unless="${deliveries.data().isEmpty()}" th:replace="~{parts :: deliveries(${deliveries.data()}, false)}"></th:block>
+    </section>
+
+    <section class="settings">
+        <h2>Settings</h2>
+        <details><summary>Send failed deliveries again</summary>
+            <form class="stack" th:action="|${path}/replay|" method="post">
+                <p>For the time after an outage: everything that failed for good is sent once more, with a new round of attempts.</p>
+                <label>Created in the last <select name="hours"><option value="1">hour</option><option value="24" selected>24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></label>
+                <div class="actions"><button class="button" type="submit">Send again</button></div>
+            </form></details>
+        <details><summary>Replace the signing secret</summary>
+            <form class="stack" th:action="|${path}/rotate-secret|" method="post">
+                <p>During the overlap every webhook is signed with both secrets, so the receiver can switch at any moment.</p>
+                <label>The old secret keeps working for <select name="hours"><option value="0">no time, it has leaked</option><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></label>
+                <div class="actions"><button class="button" type="submit">Create a new secret</button></div>
+            </form></details>
+        <details><summary>Delete this endpoint</summary>
+            <form class="stack" th:action="|${path}/delete|" method="post">
+                <p>Waiting webhooks and the history of this endpoint go with it. This cannot be undone. To stop it for a while, pause it instead.</p>
+                <div class="actions"><button class="button danger" type="submit">Delete endpoint</button></div>
+            </form></details>
+    </section>
+</article>
+</body>
+</html>

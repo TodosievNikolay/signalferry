@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The delivery log and manual replays. */
 @Service
-class DeliveryService {
+public class DeliveryService {
 
     private static final String SELECT = """
             select d.id, d.message_id, d.endpoint_id, m.event_type, d.status, d.attempt_count, d.next_attempt_at,
@@ -68,7 +68,7 @@ class DeliveryService {
         return Page.of(query.query(DeliveryService::map).list(), limit, Delivery::id);
     }
 
-    Delivery.Details get(UUID tenantId, UUID id) {
+    public Delivery.Details get(UUID tenantId, UUID id) {
         Delivery delivery = find(tenantId, id);
         List<Delivery.Attempt> attempts = jdbc.sql("""
                         select number, outcome, status_code, error, response_snippet, duration_ms, started_at
@@ -84,7 +84,7 @@ class DeliveryService {
 
     /** Sends a delivery again, whether it has failed, succeeded or is waiting for its next attempt. */
     @Transactional
-    Delivery retry(UUID tenantId, UUID id) {
+    public Delivery retry(UUID tenantId, UUID id) {
         find(tenantId, id);
         // a lease that has not ended means that a request is running at this moment
         int updated = jdbc.sql("""
@@ -102,7 +102,7 @@ class DeliveryService {
 
     /** After an outage of the receiver: sends everything again that failed for good since the given time. */
     @Transactional
-    int replayFailed(UUID tenantId, String consumerKey, UUID endpointId, Instant since) {
+    public int replayFailed(UUID tenantId, String consumerKey, UUID endpointId, Instant since) {
         endpoints.get(tenantId, consumerKey, endpointId);
         int replayed = jdbc.sql("""
                         update delivery

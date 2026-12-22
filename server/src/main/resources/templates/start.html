@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Get started', 'overview', ~{::article})}">
+<body>
+<article>
+    <h1>Send your first webhook</h1>
+    <ol class="steps">
+        <li th:classappend="${setup.key()} ? 'done'">
+            <h2>Create an API key</h2>
+            <p>Your application uses it to send events.</p>
+            <p><a class="button" th:classappend="${setup.key()} ? 'quiet'" th:href="@{/app/keys}" th:text="${setup.key()} ? 'API keys' : 'Create a key'">Create a key</a></p>
+        </li>
+        <li th:classappend="${setup.consumer()} ? 'done'">
+            <h2>Add a consumer</h2>
+            <p>A consumer is one of your customers. Use your own id for it, so you have nothing to look up later.</p>
+            <p><a class="button" th:classappend="${setup.consumer() or !setup.key()} ? 'quiet'" th:href="${setup.consumer()} ? @{/app/consumers} : @{/app/new-consumer}"
+                  th:text="${setup.consumer()} ? 'Consumers' : 'Add a consumer'">Add a consumer</a></p>
+        </li>
+        <li th:classappend="${setup.endpoint()} ? 'done'">
+            <h2>Add an endpoint</h2>
+            <p>This is the URL where the consumer wants to get events. Open the consumer to add it, then press
+                <em>Send test event</em> to see whether it answers.</p>
+        </li>
+        <li>
+            <h2>Send an event</h2>
+            <p>From your application, or right now from a terminal:</p>
+            <div class="code"><pre id="curl"><code th:text="|curl -X POST ${apiUrl}/v1/consumers/CONSUMER_ID/messages \
+  -H 'Authorization: Bearer YOUR_API_KEY' \
+  -H 'Content-Type: application/json' \
+  -d '{&quot;eventType&quot;: &quot;order.created&quot;, &quot;payload&quot;: {&quot;orderId&quot;: 1}}'|"></code></pre>
+                <button class="button quiet" type="button" data-copy="curl">Copy</button></div>
+            <p class="soft">All calls are described in the <a th:href="@{/docs}">API documentation</a>.</p>
+        </li>
+    </ol>
+</article>
+</body>
+</html>

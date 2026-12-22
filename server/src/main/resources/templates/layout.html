@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<!-- pages for people who are signed in -->
+<html lang="en" th:fragment="page(title, section, content)">
+<head th:replace="~{:: pageHead(${title})}"></head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar">
+    <div class="bar-inner">
+        <a class="brand" th:href="@{/app}"><svg th:replace="~{parts :: logo}"></svg>SignalFerry</a>
+        <nav aria-label="Main">
+            <a th:href="@{/app}" th:aria-current="${section == 'overview' ? 'page' : null}">Overview</a>
+            <a th:href="@{/app/consumers}" th:aria-current="${section == 'consumers' ? 'page' : null}">Consumers</a>
+            <a th:href="@{/app/deliveries}" th:aria-current="${section == 'deliveries' ? 'page' : null}">Deliveries</a>
+            <a th:href="@{/app/keys}" th:aria-current="${section == 'keys' ? 'page' : null}">API keys</a>
+            <a th:href="@{/app/team}" th:aria-current="${section == 'team' ? 'page' : null}">Team</a>
+        </nav>
+        <div class="who">
+            <a th:href="@{/app/account}" th:aria-current="${section == 'account' ? 'page' : null}"
+               th:text="${company}" th:title="|Signed in as ${member.email()}|">Acme</a>
+            <form th:action="@{/logout}" method="post"><button type="submit">Sign out</button></form>
+        </div>
+    </div>
+</header>
+<main id="content">
+    <p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
+    <p class="notice problem" role="alert" th:if="${problem}" th:text="${problem}"></p>
+    <th:block th:replace="${content}"></th:block>
+</main>
+</body>
+</html>
+
+<!-- pages for everybody: signing in, joining, errors -->
+<html lang="en" th:fragment="plain(title, content)">
+<head th:replace="~{:: pageHead(${title})}"></head>
+<body class="plain">
+<main id="content">
+    <a class="brand" th:href="@{/}"><svg th:replace="~{parts :: logo}"></svg>SignalFerry</a>
+    <th:block th:replace="${content}"></th:block>
+</main>
+</body>
+</html>
+
+<head th:fragment="pageHead(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="|${title} · SignalFerry|">SignalFerry</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/assets/logo.svg}">
+    <link rel="stylesheet" th:href="@{/assets/app.css}">
+    <script defer th:src="@{/assets/app.js}"></script>
+</head>
+
+</html>

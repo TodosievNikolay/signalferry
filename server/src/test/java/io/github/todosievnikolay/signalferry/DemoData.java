@@ -1,0 +1,136 @@
+package io.github.todosievnikolay.signalferry;
+
+import io.github.todosievnikolay.signalferry.account.AccountService;
+import io.github.todosievnikolay.signalferry.account.Member;
+import io.github.todosievnikolay.signalferry.config.Ids;
+import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
+import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
+import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
+import io.github.todosievnikolay.signalferry.message.MessageService;
+import io.github.todosievnikolay.signalferry.tenant.TenantService;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** An invented company with a week of history, so that the dashboard of the development server is not empty. */
+final class DemoData {
+
+    static final String EMAIL = "demo@example.com";
+    /** For the throwaway database of the development server only. */
+    static final String PASSWORD = "demo-password-not-a-secret";
+
+    private static final List<String> EVENTS =
+            List.of("order.created", "order.created", "order.paid", "order.shipped", "order.cancelled", "invoice.paid");
+
+    private final JdbcClient jdbc;
+    private final Random random = new Random(7);
+
+    private DemoData(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    static void create(ApplicationContext context, int receiverPort) {
+        DemoData data = new DemoData(context.getBean(JdbcClient.class));
+        ConsumerService consumers = context.getBean(ConsumerService.class);
+        EndpointService endpoints = context.getBean(EndpointService.class);
+        String receiver = "http://localhost:" + receiverPort;
+
+        Member member = context.getBean(AccountService.class).signUp("Fjord Commerce", EMAIL, PASSWORD);
+        UUID tenant = member.tenantId();
+        context.getBean(TenantService.class).createKey(tenant, "production");
+        context.getBean(TenantService.class).createKey(tenant, "staging");
+        for (String[] shop : new String[][] {{"shop-17", "Lighthouse Books"}, {"shop-23", "Kettle & Co"},
+                {"shop-31", "North Pier Bikes"}, {"shop-42", "Harbour Coffee"}}) {
+            consumers.put(tenant, shop[0], shop[1]);
+        }
+        Endpoint books = endpoints.create(tenant, "shop-17", receiver + "/ok", "Warehouse", List.of()).endpoint();
+        Endpoint kettle = endpoints.create(tenant, "shop-23", receiver + "/flaky", "Order sync", List.of("order.*")).endpoint();
+        Endpoint bikes = endpoints.create(tenant, "shop-31", receiver + "/ok?target=billing", "Accounting", List.of("invoice.paid")).endpoint();
+        Endpoint coffee = endpoints.create(tenant, "shop-42", receiver + "/fail", "Till in the old shop", List.of("order.*")).endpoint();
+
+        context.getBean(TransactionTemplate.class).executeWithoutResult(status -> {
+            Instant now = Instant.now();
+            for (int hour = 7 * 24; hour > 0; hour--) {
+                // busy days and quiet nights
+                double sun = Math.sin((now.minus(Duration.ofHours(hour)).atOffset(ZoneOffset.UTC).getHour() - 7) / 24.0 * 2 * Math.PI);
+                int count = (int) Math.round(5 + 4 * sun + data.random.nextInt(3));
+                for (int i = 0; i < count; i++) {
+                    Instant at = now.minus(Duration.ofMinutes(hour * 60L - data.random.nextInt(55)));
+                    Endpoint target = List.of(books, books, kettle, kettle, bikes).get(data.random.nextInt(5));
+                    data.delivered(tenant, target, at, data.random.nextInt(12) == 0 ? 2 : 1);
+                }
+                // the till was down for a while four days ago, and nobody noticed for three days
+                if (hour < 6 * 24 && hour > 5 * 24 - 10 && data.random.nextInt(3) > 0) {
+                    data.failed(tenant, coffee, now.minus(Duration.ofMinutes(hour * 60L - 20)));
+                }
+            }
+        });
+        MessageService messages = context.getBean(MessageService.class);
+        for (Endpoint endpoint : List.of(books, kettle, coffee)) {
+            String consumer = endpoint == books ? "shop-17" : endpoint == kettle ? "shop-23" : "shop-42";
+            messages.sendTest(tenant, consumer, endpoint.id());
+        }
+    }
+
+    private void delivered(UUID tenant, Endpoint endpoint, Instant at, int attempts) {
+        UUID delivery = store(tenant, endpoint, at, "SUCCEEDED", attempts, at.plusMillis(60));
+        for (int number = 1; number <= attempts; number++) {
+            attempt(delivery, number, number == attempts, at.plusSeconds(5L * (number - 1)));
+        }
+    }
+
+    private void failed(UUID tenant, Endpoint endpoint, Instant at) {
+        long[] minutes = {0, 0, 5, 35, 155, 455, 1055, 1895, 3095, 4535};
+        UUID delivery = store(tenant, endpoint, at, "FAILED", minutes.length, at.plus(Duration.ofMinutes(4535)));
+        for (int i = 0; i < minutes.length; i++) {
+            attempt(delivery, i + 1, false, at.plus(Duration.ofMinutes(minutes[i])).plusSeconds(i == 1 ? 5 : 0));
+        }
+    }
+
+    private UUID store(UUID tenant, Endpoint endpoint, Instant at, String status, int attempts, Instant completedAt) {
+        UUID message = idAt(at);
+        UUID delivery = idAt(at);
+        String type = endpoint.eventTypes().contains("invoice.paid") ? "invoice.paid" : EVENTS.get(random.nextInt(5));
+        int order = 1000 + random.nextInt(9000);
+        jdbc.sql("""
+                        insert into message (id, tenant_id, consumer_id, event_type, body, request_hash, created_at)
+                        select :id, tenant_id, consumer_id, :type, :body, '\\x00', :at from endpoint where id = :endpoint""")
+                .param("id", message).param("type", type).param("endpoint", endpoint.id()).param("at", at.atOffset(ZoneOffset.UTC))
+                .param("body", """
+                        {"type":"%s","timestamp":"%s","data":{"orderId":%d,"total":%d.50,"currency":"EUR"}}"""
+                        .formatted(type, at, order, 5 + random.nextInt(200))).update();
+        jdbc.sql("""
+                        insert into delivery (id, tenant_id, message_id, endpoint_id, status, attempt_count, round_attempts,
+                                              next_attempt_at, last_status_code, last_error, created_at, completed_at)
+                        values (:id, :tenant, :message, :endpoint, :status, :attempts, :attempts, :at, :code, :error, :at, :completed)""")
+                .param("id", delivery).param("tenant", tenant).param("message", message).param("endpoint", endpoint.id())
+                .param("status", status).param("attempts", attempts).param("at", at.atOffset(ZoneOffset.UTC))
+                .param("code", status.equals("FAILED") ? 503 : 200)
+                .param("error", status.equals("FAILED") ? "the receiver answered 503" : null)
+                .param("completed", completedAt.atOffset(ZoneOffset.UTC)).update();
+        return delivery;
+    }
+
+    private void attempt(UUID delivery, int number, boolean good, Instant at) {
+        jdbc.sql("""
+                        insert into delivery_attempt (id, delivery_id, number, outcome, status_code, error, response_snippet,
+                                                      duration_ms, started_at)
+                        values (:id, :delivery, :number, :outcome, :code, :error, :snippet, :duration, :at)""")
+                .param("id", idAt(at)).param("delivery", delivery).param("number", number)
+                .param("outcome", good ? "DELIVERED" : "REJECTED").param("code", good ? 200 : 503)
+                .param("error", good ? null : "the receiver answered 503").param("snippet", good ? "{\"received\":true}" : "Service Unavailable")
+                .param("duration", 20 + random.nextInt(good ? 90 : 400)).param("at", at.atOffset(ZoneOffset.UTC)).update();
+    }
+
+    private UUID idAt(Instant time) {
+        UUID lowest = Ids.lowestAt(time);
+        return new UUID(lowest.getMostSignificantBits() | random.nextInt(0x1000),
+                lowest.getLeastSignificantBits() | random.nextLong() >>> 2);
+    }
+}

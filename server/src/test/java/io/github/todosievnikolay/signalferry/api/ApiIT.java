@@ -64,7 +64,20 @@ class ApiIT {
 
         assertThat(anonymous.get("/actuator/health").json().get("status").asString()).isEqualTo("UP");
         assertThat(anonymous.get("/v3/api-docs").json().get("paths").propertyNames())
-                .contains("/v1/consumers/{consumer}/messages");
+                .contains("/v1/consumers/{consumer}/messages").noneMatch(path -> path.startsWith("/app"));
+    }
+
+    @Test
+    void aTestEventIgnoresTheFilterOfTheEndpoint() {
+        Api.CreatedEndpoint endpoint = api.createEndpoint("shop-1", URL, "invoice.paid");
+        String path = "/v1/consumers/shop-1/endpoints/" + endpoint.id();
+
+        JsonNode sent = expect(202, api.post(path + "/test", null)).json();
+
+        assertThat(api.deliveryOf(UUID.fromString(sent.get("messageId").asString())).get("id")).isEqualTo(sent.get("deliveryId"));
+        assertThat(Api.newTenant(port).post(path + "/test", null).status()).isEqualTo(404);
+        expect(200, api.patch(path, "{\"status\":\"PAUSED\"}"));
+        assertThat(api.post(path + "/test", null).status()).isEqualTo(409);
     }
 
     @Test

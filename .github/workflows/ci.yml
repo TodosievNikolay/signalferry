@@ -35,5 +35,7 @@ jobs:
           docker compose up -d --build
       - name: Wait for the health check
         run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8086/actuator/health
+      - name: The dashboard shows its login page
+        run: curl -fsS http://localhost:8086/login | grep 'name="password"'
       - if: failure()
         run: docker compose logs

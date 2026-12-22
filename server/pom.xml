@@ -11,7 +11,7 @@
 
     <artifactId>signalferry-server</artifactId>
     <name>SignalFerry :: Server</name>
-    <description>REST API and delivery engine</description>
+    <description>REST API, delivery engine and dashboard</description>
 
     <dependencies>
         <dependency>
@@ -29,6 +29,15 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <!-- the dashboard: pages rendered on the server, sessions in PostgreSQL -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-thymeleaf</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-session-jdbc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

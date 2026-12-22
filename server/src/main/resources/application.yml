@@ -15,10 +15,29 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  session:
+    timeout: 12h
+    jdbc:
+      table-name: dashboard_session
+      # Flyway creates the tables
+      initialize-schema: never
+  web:
+    resources:
+      # links to these files contain a hash of their content, so browsers may keep them for a year
+      chain:
+        strategy:
+          content:
+            enabled: true
+            paths: /assets/**
+      cache:
+        cachecontrol:
+          max-age: 365d
 
 server:
   port: ${PORT:8086}
   shutdown: graceful
+  # "native" behind a reverse proxy that sets X-Forwarded-For; without a proxy anybody could invent an address
+  forward-headers-strategy: ${SIGNALFERRY_FORWARD_HEADERS:none}
 
 management:
   endpoints:
@@ -40,6 +59,11 @@ signalferry:
   # 32 random bytes in base64 (openssl rand -base64 32); encrypts the signing secrets in the database
   master-key: ${SIGNALFERRY_MASTER_KEY:}
   max-request-size: 256KB
+  dashboard:
+    # where people open the dashboard: used in invitation links, and https here makes the cookies secure
+    public-url: ${SIGNALFERRY_PUBLIC_URL:http://localhost:8086}
+    # whether strangers may create a tenant of their own
+    signup: ${SIGNALFERRY_SIGNUP:false}
   targets:
     allow-http: ${SIGNALFERRY_ALLOW_HTTP:false}
     allow-private-networks: ${SIGNALFERRY_ALLOW_PRIVATE_NETWORKS:false}

@@ -27,6 +27,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 public class MessageService {
 
+    /** The event type of test events. */
+    public static final String TEST_EVENT = "signalferry.test";
+
     private static final RowMapper<Message> MAPPER = (rs, row) -> new Message(rs.getObject("id", UUID.class),
             rs.getString("event_type"), rs.getString("body"), rs.getString("idempotency_key"),
             rs.getObject("created_at", OffsetDateTime.class).toInstant());
@@ -62,24 +65,44 @@ public class MessageService {
         String data = json.writeValueAsString(payload);
         byte[] requestHash = Hashing.sha256(eventType + "\n" + data);
 
-        // Two concurrent requests with one key: the second insert waits for the first transaction, then does nothing.
-        int inserted = jdbc.sql("""
+        if (!insert(id, tenantId, consumer.id(), eventType, payload, idempotencyKey, requestHash)) {
+            return replay(consumer, idempotencyKey, requestHash);
+        }
+        int deliveries = queue(tenantId, id, matchingEndpoints(consumer, eventType)).size();
+        return new Accepted(id, deliveries, false);
+    }
+
+    public record TestEvent(UUID messageId, UUID deliveryId) {
+    }
+
+    /** Sends a sample event to one endpoint only, whatever its event types are, so a new URL can be tried out. */
+    @Transactional
+    public TestEvent sendTest(UUID tenantId, String consumerKey, UUID endpointId) {
+        Consumer consumer = consumers.get(tenantId, consumerKey);
+        String status = jdbc.sql("""
+                        select status from endpoint where id = :id and consumer_id = :consumerId for key share""")
+                .param("id", endpointId).param("consumerId", consumer.id())
+                .query(String.class).optional().orElseThrow(() -> new NotFoundException("endpoint"));
+        if (!status.equals("ACTIVE")) {
+            throw new ConflictException("this endpoint is switched off; activate it first");
+        }
+        UUID id = Ids.next();
+        ObjectNode payload = json.createObjectNode().put("message", "This is a test event from SignalFerry.");
+        insert(id, tenantId, consumer.id(), TEST_EVENT, payload, null, Hashing.sha256(TEST_EVENT));
+        return new TestEvent(id, queue(tenantId, id, List.of(endpointId)).getFirst());
+    }
+
+    /** Two concurrent requests with one key: the second insert waits for the first transaction, then does nothing. */
+    private boolean insert(UUID id, UUID tenantId, UUID consumerId, String eventType, JsonNode payload,
+            @Nullable String idempotencyKey, byte[] requestHash) {
+        return jdbc.sql("""
                         insert into message (id, tenant_id, consumer_id, event_type, body, idempotency_key, request_hash)
                         values (:id, :tenantId, :consumerId, :eventType, :body, :idempotencyKey, :requestHash)
                         on conflict (consumer_id, idempotency_key) where idempotency_key is not null do nothing""")
-                .param("id", id).param("tenantId", tenantId).param("consumerId", consumer.id())
+                .param("id", id).param("tenantId", tenantId).param("consumerId", consumerId)
                 .param("eventType", eventType).param("body", envelope(eventType, payload))
                 .param("idempotencyKey", idempotencyKey).param("requestHash", requestHash)
-                .update();
-        if (inserted == 0) {
-            return replay(consumer, idempotencyKey, requestHash);
-        }
-
-        int deliveries = fanOut(tenantId, consumer, id, eventType);
-        if (deliveries > 0) {
-            events.publishEvent(new DeliveriesQueued(deliveries));
-        }
-        return new Accepted(id, deliveries, false);
+                .update() == 1;
     }
 
     /** The body format recommended by Standard Webhooks. It is built once, so every retry sends the same bytes. */
@@ -108,9 +131,9 @@ public class MessageService {
         return new Accepted(original.id(), original.deliveries(), true);
     }
 
-    private int fanOut(UUID tenantId, Consumer consumer, UUID messageId, String eventType) {
-        // the share lock keeps an endpoint from being deleted between this query and the insert
-        List<UUID> endpointIds = jdbc.sql("""
+    /** The share lock keeps an endpoint from being deleted between this query and the insert. */
+    private List<UUID> matchingEndpoints(Consumer consumer, String eventType) {
+        return jdbc.sql("""
                         select e.id from endpoint e
                         where e.consumer_id = :consumerId and e.status <> 'DISABLED'
                           and (cardinality(e.event_types) = 0 or exists (
@@ -120,17 +143,24 @@ public class MessageService {
                         for key share""")
                 .param("consumerId", consumer.id()).param("eventType", eventType)
                 .query(UUID.class).list();
+    }
+
+    /** @return the ids of the new deliveries */
+    private List<UUID> queue(UUID tenantId, UUID messageId, List<UUID> endpointIds) {
         if (endpointIds.isEmpty()) {
-            return 0;
+            return List.of();
         }
-        return jdbc.sql("""
+        List<UUID> ids = endpointIds.stream().map(endpoint -> Ids.next()).toList();
+        jdbc.sql("""
                         insert into delivery (id, tenant_id, message_id, endpoint_id, status)
                         select t.id, :tenantId, :messageId, t.endpoint_id, 'PENDING'
                         from unnest(:ids, :endpointIds) as t(id, endpoint_id)""")
                 .param("tenantId", tenantId).param("messageId", messageId)
-                .param("ids", new SqlArrayValue("uuid", endpointIds.stream().map(endpoint -> Ids.next()).toArray()))
+                .param("ids", new SqlArrayValue("uuid", ids.toArray()))
                 .param("endpointIds", new SqlArrayValue("uuid", endpointIds.toArray()))
                 .update();
+        events.publishEvent(new DeliveriesQueued(ids.size()));
+        return ids;
     }
 
     public Page<Message> list(UUID tenantId, String consumerKey, @Nullable UUID cursor, int limit) {

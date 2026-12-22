@@ -15,8 +15,6 @@ import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -46,14 +44,6 @@ class SecurityConfig {
                 .requestMatchers("/docs/**", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
                 .anyRequest().authenticated());
         return stateless(http, token -> tenants.authenticate(token).map(SecurityConfig::authenticated));
-    }
-
-    /** There are no users with passwords; this also stops Spring Boot from inventing a default one. */
-    @Bean
-    UserDetailsService noUsers() {
-        return username -> {
-            throw new UsernameNotFoundException("password login is not supported");
-        };
     }
 
     private static SecurityFilterChain stateless(HttpSecurity http,

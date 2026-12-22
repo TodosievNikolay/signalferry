@@ -6,6 +6,8 @@
 flowchart LR
     app[Your application] -->|POST message| api[API]
     api -->|one transaction| db[(PostgreSQL)]
+    people[Your team] --> dashboard[Dashboard]
+    dashboard --> db
     db -->|claim: SKIP LOCKED + lease| dispatcher[Dispatcher]
     dispatcher --> workers[Workers]
     workers -->|signed POST| receivers[Endpoints of your customers]
@@ -18,7 +20,7 @@ that others need.
 | Module | Content |
 |---|---|
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
-| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery` |
+| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `dashboard` (pages) |
 | `e2e` | Starts real server processes: crash test and benchmark |
 
 **Data:** a *tenant* sends webhooks and has *consumers* (its customers), who have *endpoints*. A *message* creates one
@@ -89,12 +91,46 @@ on virtual threads and at most 6 ms longer than asked on platform threads. The f
 A node makes at most 256 requests at once, and platform threads handle that easily. Virtual threads become interesting
 again when that limit grows to thousands.
 
+### The server renders the dashboard
+
+The pages are Thymeleaf templates, plus one style sheet and one script without any library. A single-page application
+would need a second build, a public API for everything the pages show, and a place for tokens in the browser. The script
+only adds comfort: local times, copy buttons, live progress, the tooltip of the chart. **Price:** a click loads a new
+page.
+
+### Two doors that do not accept each other's key
+
+The dashboard uses a session cookie and tokens in forms. The API uses bearer tokens, and its filter chain never looks at
+the session. So a page of somebody else cannot use the cookie of a signed-in person to call the API.
+
+### Sessions are in PostgreSQL
+
+Any node can answer any request, and a restart signs nobody out. Ending the sessions of a removed member or after a new
+password is one `DELETE` that works for all nodes. Visitors who are not signed in get no session, so bots that open the
+login page write nothing into the database.
+
+### Guessing passwords is slowed down per account and address
+
+Ten tries for one account from one address, and 50 for all accounts from one address, in 15 minutes. The counters are in
+the database, and a try is counted before the password is checked, because many parallel tries would slip through
+otherwise. There is no limit for an account alone: anybody could use it to lock the owner out. **Price:** somebody with
+very many addresses gets more guesses, which is what the minimum of 12 characters is for.
+
+### Secrets are in the answer to the form, not after a redirect
+
+Usually a form redirects afterwards, and the message for the next page waits in the session. Signing secrets, API keys
+and invitation links would then be readable in the session table. They are part of the direct answer instead and are
+stored nowhere as text.
+
 ## Security
 
 - API keys are random and only their SHA-256 is stored.
 - Signing secrets are encrypted with AES-256-GCM. The endpoint id is part of the authenticated data, so a ciphertext
   copied to another endpoint cannot be read.
-- Every query of the API contains the tenant id. Objects of others answer `404`, not `403`.
+- Every query of the API and the dashboard contains the tenant id. Objects of others answer `404`, not `403`.
+- Passwords are hashed with BCrypt (strength 12). An unknown address takes as long as a wrong password.
+- The content security policy allows only scripts and styles from own files, so injected text cannot run.
+- Invitation links use the configured public address and never the `Host` header of a request.
 - The server does not start without its own admin token and master key.
 
 ## Known limits
@@ -102,5 +138,10 @@ again when that limit grows to thousands.
 - Old messages are never deleted, so the database grows.
 - The order of messages is not guaranteed.
 - The master key cannot be rotated yet.
+- SignalFerry sends no email: invitation links are passed on by hand, and a forgotten password needs a new invitation
+  for another address.
+- All members of a team have the same rights. Sign-up and invitations reveal whether an address has an account.
+- Behind a reverse proxy, `SIGNALFERRY_FORWARD_HEADERS=native` is needed. Otherwise all visitors share the address of
+  the proxy, and the limit for sign-ins hits everybody at once.
 - Every claim looks at all active endpoints. This was measured with 50 of them, not with tens of thousands.
 - Another node notices new messages by polling, up to 250 ms later. The node that accepted them starts at once.

@@ -7,10 +7,12 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
 
 /**
  * Starts everything for development with one command and without Docker: a throwaway PostgreSQL, the server on port
- * 8086 and a demo receiver on port 8087 that prints every webhook. All data is gone after a restart.
+ * 8086 and a demo receiver on port 8087 that prints every webhook. A demo account has a week of
+ * invented history to look at. All data is gone after a restart.
  */
 public final class DevServer {
 
@@ -24,13 +26,15 @@ public final class DevServer {
         SpringApplication application = new SpringApplication(SignalFerryApplication.class);
         application.setAdditionalProfiles("dev");
         application.addInitializers(new TestDatabase());
-        application.run(args);
+        ConfigurableApplicationContext context = application.run(args);
+        DemoData.create(context, RECEIVER_PORT);
         System.out.println("""
 
+                Dashboard               http://localhost:8086 with %s and %s
                 API and documentation   http://localhost:8086/docs
                 Admin token             dev-admin-token-not-a-secret
                 Demo receiver           http://localhost:%d/ok (always 200), /fail (always 500), /flaky (every second)
-                """.formatted(RECEIVER_PORT));
+                """.formatted(DemoData.EMAIL, DemoData.PASSWORD, RECEIVER_PORT));
     }
 
     private static void startDemoReceiver() throws IOException {
@@ -43,7 +47,10 @@ public final class DevServer {
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 System.out.printf("RECEIVER %s attempt %s -> %d  %s%n", path,
                         exchange.getRequestHeaders().getFirst("signalferry-attempt"), fail ? 500 : 200, body);
-                exchange.sendResponseHeaders(fail ? 500 : 200, -1);
+                byte[] answer = (fail ? "{\"error\":\"the order database is down\"}" : "{\"received\":true}")
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(fail ? 500 : 200, answer.length);
+                exchange.getResponseBody().write(answer);
             }
         });
         receiver.start();

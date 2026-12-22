@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${consumer.key()}, 'consumers', ~{::article})}">
+<body>
+<article>
+    <p class="crumbs"><a th:href="@{/app/consumers}">Consumers</a></p>
+    <div class="heading">
+        <h1><span th:text="${consumer.key()}">shop-42</span> <small th:text="${consumer.name()}">Shop 42</small></h1>
+        <a class="button" th:href="@{/app/consumers/{c}/endpoints/new(c=${consumer.key()})}">Add an endpoint</a>
+    </div>
+    <h2>Endpoints</h2>
+    <p class="soft" th:if="${rows.isEmpty()}">No endpoints yet, so events for this consumer go nowhere.</p>
+    <div class="table" th:unless="${rows.isEmpty()}"><table>
+        <thead><tr><th scope="col">State</th><th scope="col">URL</th><th scope="col" class="wide">Events</th>
+            <th scope="col" class="number">Delivered</th><th scope="col" class="number">Not delivered yet</th><th scope="col" class="number">Failed</th></tr></thead>
+        <tbody><tr th:each="row : ${rows}">
+            <td><span th:replace="~{parts :: state(${row.state().flag()}, ${row.state().label()})}"></span></td>
+            <td class="endpoint"><a th:href="@{/app/consumers/{c}/endpoints/{id}(c=${consumer.key()},id=${row.endpoint().id()})}" th:text="${row.endpoint().url()}" th:title="${row.endpoint().url()}">https://example.com</a>
+                <span class="soft" th:text="${row.endpoint().description()}"></span></td>
+            <td class="wide" th:text="${row.endpoint().eventTypes().isEmpty() ? 'all' : #strings.listJoin(row.endpoint().eventTypes(), ', ')}">order.*</td>
+            <td class="number" th:text="${@ui.count(row.counts().delivered())}">1</td>
+            <td class="number" th:text="${@ui.count(row.counts().open())}">0</td>
+            <td class="number" th:text="${@ui.count(row.counts().failed())}">0</td>
+        </tr></tbody>
+    </table></div>
+    <p class="soft" th:unless="${rows.isEmpty()}">The numbers are from the last 24 hours. <a th:href="@{/app/deliveries(consumer=${consumer.key()})}">All deliveries of this consumer</a></p>
+    <nav th:replace="~{parts :: pager(${nextCursor}, ${firstPage}, @{/app/consumers/{c}(c=${consumer.key()})})}"></nav>
+
+    <section class="settings">
+        <h2>Settings</h2>
+        <details><summary>Change the name</summary>
+            <form class="stack" th:action="@{/app/consumers/{c}/rename(c=${consumer.key()})}" method="post">
+                <label>Name <input name="name" maxlength="200" autocomplete="off" th:value="${consumer.name()}"></label>
+                <div class="actions"><button class="button" type="submit">Save</button></div>
+            </form></details>
+        <details><summary>Delete this consumer</summary>
+            <form class="stack" th:action="@{/app/consumers/{c}/delete(c=${consumer.key()})}" method="post">
+                <p>Its endpoints, its messages and the whole history go with it. This cannot be undone.</p>
+                <div class="actions"><button class="button danger" type="submit" th:text="|Delete ${consumer.key()}|">Delete</button></div>
+            </form></details>
+    </section>
+</article>
+</body>
+</html>

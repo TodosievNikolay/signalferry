@@ -8,8 +8,13 @@ records every attempt.
 
 Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka, no Redis.
 
-> **Status: stage 1 of the [roadmap](ROADMAP.md).** The delivery engine and the API work and are tested. There is no
-> web dashboard yet, and nobody runs this in production.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" alt="Overview of the dashboard: deliveries of the last seven days, endpoints with problems and failed deliveries">
+</picture>
+
+> **Status: stage 2 of the [roadmap](ROADMAP.md).** The delivery engine, the API and the web dashboard work and are
+> tested. Nobody runs this in production yet.
 
 ## Why not just send an HTTP request?
 
@@ -31,8 +36,9 @@ Needs JDK 25. PostgreSQL starts by itself, Docker is not required.
 ./mvnw -q -pl server spring-boot:test-run
 ```
 
-This starts the API on port 8086 ([documentation](http://localhost:8086/docs)) and a demo receiver on port 8087 that
-prints every webhook. In a second terminal:
+This starts the [dashboard](http://localhost:8086) and the API ([documentation](http://localhost:8086/docs)) on port
+8086, and a demo receiver on port 8087 that prints every webhook. The terminal shows the login of a demo account with a
+week of invented history. The same with the API only, in a second terminal:
 
 ```bash
 # 1. a tenant is you, the company that sends webhooks; the key is shown only once
@@ -57,7 +63,27 @@ curl -s localhost:8086/v1/consumers/shop-42/messages -H "Authorization: Bearer $
 curl -s localhost:8086/v1/deliveries -H "Authorization: Bearer $KEY"
 ```
 
-With Docker: `cp .env.example .env`, fill in the three secrets, `docker compose up --build`.
+With Docker: `cp .env.example .env`, fill in the three secrets, `docker compose up --build`. Sign-up is off by default,
+so the operator creates a tenant as above and then a link for its first member, who invites the others in the dashboard:
+
+```bash
+curl -s localhost:8086/admin/tenants/$TENANT_ID/invitations -H "Authorization: Bearer $SIGNALFERRY_ADMIN_TOKEN" \
+     -H 'Content-Type: application/json' -d '{"email": "you@example.com"}'
+```
+
+## Dashboard
+
+- Overview of a day or a week: what was delivered, what is still being retried, what failed for good
+- Every delivery with every attempt and the answer of the receiver; one click sends it again
+- Test event for a new endpoint; the page follows the attempts live
+- Pause endpoints, replace signing secrets, replay everything that failed during an outage
+- API keys, team, invitations
+- Light and dark, works on a phone and without JavaScript
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/delivery-dark.png">
+  <img src="docs/images/delivery-light.png" alt="A delivery with its attempts and the answers of the receiver">
+</picture>
 
 ## Receiving webhooks
 
@@ -78,11 +104,12 @@ One node, with clients, server, PostgreSQL and receiver all on the same desktop 
 
 | | |
 |---|---|
-| Full speed | about 3,100 messages/s accepted and delivered |
-| Steady 200/s, from the API call to the arrival | p50 7 ms · p95 30 ms · p99 111 ms |
+| Full speed | 3,100 to 3,300 messages/s delivered, in one run only 2,000 |
+| Steady 200/s, from the API call to the arrival | p50 7 to 16 ms · p95 17 to 88 ms · p99 17 to 120 ms |
 
-A single run of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java); repeat it
-with `./mvnw -pl e2e exec:java`. It says nothing about a real network or a long backlog.
+The range of five runs of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java);
+one and the same version varies that much. Repeat it with `./mvnw -pl e2e exec:java`. It says nothing about a real
+network or a long backlog.
 
 ## Tests
 

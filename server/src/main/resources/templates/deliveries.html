@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Deliveries', 'deliveries', ~{::article})}">
+<body>
+<article>
+    <h1>Deliveries</h1>
+    <p class="soft" th:if="${endpointUrl != null}">Only for <span class="url" th:text="${endpointUrl}">https://example.com</span></p>
+    <form class="filters" method="get" th:action="@{/app/deliveries}">
+        <input type="hidden" name="endpoint" th:if="${endpoint != null}" th:value="${endpoint}">
+        <label>State <select name="status">
+            <option value="">any</option>
+            <option value="SUCCEEDED" th:selected="${status != null and status.name() == 'SUCCEEDED'}">delivered</option>
+            <option value="PENDING" th:selected="${status != null and status.name() == 'PENDING'}">not delivered yet</option>
+            <option value="FAILED" th:selected="${status != null and status.name() == 'FAILED'}">failed</option>
+        </select></label>
+        <label>Consumer id <input name="consumer" maxlength="100" autocomplete="off" spellcheck="false" th:value="${consumer}"></label>
+        <button class="button quiet" type="submit">Show</button>
+        <a th:if="${status != null or endpoint != null or !consumer.isEmpty()}" th:href="@{/app/deliveries}">Clear</a>
+    </form>
+    <p class="soft" th:if="${page.data().isEmpty()}">No deliveries match.</p>
+    <th:block th:unless="${page.data().isEmpty()}" th:replace="~{parts :: deliveries(${page.data()}, true)}"></th:block>
+    <nav th:replace="~{parts :: pager(${page.nextCursor()}, ${firstPage}, @{/app/deliveries(status=${status},consumer=${consumer},endpoint=${endpoint})})}"></nav>
+</article>
+</body>
+</html>

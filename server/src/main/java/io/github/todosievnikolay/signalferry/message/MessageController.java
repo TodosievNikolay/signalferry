@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
@@ -55,6 +57,14 @@ class MessageController {
         return ResponseEntity.accepted()
                 .header(REPLAYED_HEADER, Boolean.toString(accepted.replayed()))
                 .body(new SendMessageResponse(accepted.id(), accepted.deliveries()));
+    }
+
+    /** Sends a sample event of the type {@code signalferry.test} to this endpoint only, whatever its event types are. */
+    @PostMapping("/v1/consumers/{consumer}/endpoints/{id}/test")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    MessageService.TestEvent test(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
+            @PathVariable UUID id) {
+        return messages.sendTest(caller.tenantId(), consumer, id);
     }
 
     @GetMapping("/v1/consumers/{consumer}/messages")

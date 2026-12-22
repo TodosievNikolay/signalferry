@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Add a consumer', 'consumers', ~{::article})}">
+<body>
+<article class="narrow">
+    <p class="crumbs"><a th:href="@{/app/consumers}">Consumers</a></p>
+    <h1>Add a consumer</h1>
+    <form class="stack" th:action="@{/app/new-consumer}" method="post">
+        <label>Id <input name="key" required maxlength="100" autocomplete="off" spellcheck="false" autofocus aria-describedby="key-hint" th:value="${key}"></label>
+        <p class="hint" id="key-hint" th:if="${errors.get('key') == null}">The id this customer has in your own system, for example shop-42. It cannot be changed later.</p>
+        <p th:replace="~{parts :: error('key-hint', ${errors.get('key')})}"></p>
+        <label>Name <span class="optional">optional</span> <input name="name" maxlength="200" autocomplete="off" th:value="${name}"></label>
+        <div class="actions"><button class="button" type="submit">Add consumer</button><a class="button quiet" th:href="@{/app/consumers}">Cancel</a></div>
+    </form>
+</article>
+</body>
+</html>
