@@ -1,0 +1,98 @@
+package io.github.todosievnikolay.signalferry.tenant;
+
+import io.github.todosievnikolay.signalferry.config.Hashing;
+import io.github.todosievnikolay.signalferry.config.Ids;
+import io.github.todosievnikolay.signalferry.web.ConflictException;
+import io.github.todosievnikolay.signalferry.web.NotFoundException;
+import java.security.SecureRandom;
+import java.time.OffsetDateTime;
+import java.util.Base64;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class TenantService {
+
+    private static final String KEY_PREFIX = "sf_";
+    private static final int VISIBLE_CHARS = 10;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final JdbcClient jdbc;
+
+    TenantService(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public record NewTenant(UUID id, String name, String apiKey) {
+    }
+
+    /** @param key the full key; this is the only time it is shown */
+    public record NewApiKey(UUID id, String name, String key) {
+    }
+
+    @Transactional
+    public NewTenant createTenant(String name) {
+        UUID id = Ids.next();
+        jdbc.sql("insert into tenant (id, name) values (:id, :name)").param("id", id).param("name", name).update();
+        return new NewTenant(id, name, createKey(id, "default").key());
+    }
+
+    /**
+     * Stores a plain SHA-256 of the key. A slow password hash is not needed: the key has 256 random bits, so nobody
+     * can guess it from the hash, and the hash is computed on every request.
+     */
+    @Transactional
+    public NewApiKey createKey(UUID tenantId, String name) {
+        byte[] random = new byte[32];
+        RANDOM.nextBytes(random);
+        String key = KEY_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        UUID id = Ids.next();
+        jdbc.sql("""
+                        insert into api_key (id, tenant_id, name, prefix, key_hash)
+                        values (:id, :tenantId, :name, :prefix, :hash)""")
+                .param("id", id).param("tenantId", tenantId).param("name", name)
+                .param("prefix", key.substring(0, VISIBLE_CHARS)).param("hash", Hashing.sha256(key))
+                .update();
+        return new NewApiKey(id, name, key);
+    }
+
+    public List<ApiKey> listKeys(UUID tenantId) {
+        return jdbc.sql("""
+                        select id, name, prefix, created_at, revoked_at from api_key
+                        where tenant_id = :tenantId order by id desc""")
+                .param("tenantId", tenantId)
+                .query((rs, row) -> {
+                    OffsetDateTime revokedAt = rs.getObject("revoked_at", OffsetDateTime.class);
+                    return new ApiKey(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("prefix"),
+                            rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                            revokedAt == null ? null : revokedAt.toInstant());
+                })
+                .list();
+    }
+
+    @Transactional
+    public void revokeKey(TenantPrincipal caller, UUID keyId) {
+        if (caller.apiKeyId().equals(keyId)) {
+            throw new ConflictException("a key cannot revoke itself; use another key, so you do not lock yourself out");
+        }
+        int updated = jdbc.sql("""
+                        update api_key set revoked_at = coalesce(revoked_at, now())
+                        where id = :id and tenant_id = :tenantId""")
+                .param("id", keyId).param("tenantId", caller.tenantId()).update();
+        if (updated == 0) {
+            throw new NotFoundException("API key");
+        }
+    }
+
+    public Optional<TenantPrincipal> authenticate(String key) {
+        return jdbc.sql("select tenant_id, id from api_key where key_hash = :hash and revoked_at is null")
+                .param("hash", Hashing.sha256(key))
+                .query((rs, row) -> new TenantPrincipal(rs.getObject("tenant_id", UUID.class),
+                        rs.getObject("id", UUID.class)))
+                .optional();
+    }
+}

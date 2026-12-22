@@ -1,0 +1,7 @@
+# only for DevServer: never use these values for a real installation
+signalferry:
+  admin-token: dev-admin-token-not-a-secret
+  master-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+  targets:
+    allow-http: true
+    allow-private-networks: true

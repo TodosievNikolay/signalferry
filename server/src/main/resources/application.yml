@@ -1,0 +1,66 @@
+spring:
+  application:
+    name: signalferry
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5435/signalferry}
+    username: ${DB_USER:signalferry}
+    password: ${DB_PASSWORD:signalferry}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+  # Virtual threads stay off: timers can fire many seconds late before JDK 25.0.3, see docs/ARCHITECTURE.md
+  jackson:
+    deserialization:
+      # payloads pass through unchanged: a double would round 0.1234567890123456789
+      use-big-decimal-for-floats: true
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${PORT:8086}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /docs
+
+signalferry:
+  # No defaults on purpose: the server refuses to start without its own secrets.
+  admin-token: ${SIGNALFERRY_ADMIN_TOKEN:}
+  # 32 random bytes in base64 (openssl rand -base64 32); encrypts the signing secrets in the database
+  master-key: ${SIGNALFERRY_MASTER_KEY:}
+  max-request-size: 256KB
+  targets:
+    allow-http: ${SIGNALFERRY_ALLOW_HTTP:false}
+    allow-private-networks: ${SIGNALFERRY_ALLOW_PRIVATE_NETWORKS:false}
+  http:
+    connect-timeout: 5s
+    total-timeout: 15s
+  dispatcher:
+    enabled: true
+    max-in-flight: 256
+    max-in-flight-per-endpoint: 10
+    batch-size: 100
+    poll-interval: 250ms
+    lease: 60s
+    shutdown-grace: 20s
+  retry:
+    # the example schedule of Standard Webhooks: ten attempts in about three days
+    delays: 5s, 5m, 30m, 2h, 5h, 10h, 14h, 20h, 24h
+    jitter: 0.2
+    max-retry-after: 1h
+  circuit:
+    failure-threshold: 5
+    open-for: 30s
+    max-open-for: 15m
+    disable-after: 5d

@@ -1,0 +1,33 @@
+# cp .env.example .env, fill it in, then: docker compose up --build
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: signalferry
+      POSTGRES_USER: signalferry
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?see .env.example}
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U signalferry"]
+      interval: 2s
+      retries: 30
+
+  signalferry:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/signalferry
+      DB_USER: signalferry
+      DB_PASSWORD: ${DB_PASSWORD:?see .env.example}
+      SIGNALFERRY_ADMIN_TOKEN: ${SIGNALFERRY_ADMIN_TOKEN:?see .env.example}
+      SIGNALFERRY_MASTER_KEY: ${SIGNALFERRY_MASTER_KEY:?see .env.example}
+    ports:
+      - "127.0.0.1:8086:8086"
+
+volumes:
+  postgres-data:

@@ -1,0 +1,71 @@
+package io.github.todosievnikolay.signalferry.message;
+
+import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
+import io.github.todosievnikolay.signalferry.web.Page;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+
+@RestController
+@Tag(name = "Messages")
+class MessageController {
+
+    static final String REPLAYED_HEADER = "Idempotent-Replayed";
+
+    private final MessageService messages;
+
+    MessageController(MessageService messages) {
+        this.messages = messages;
+    }
+
+    record SendMessageRequest(
+            @NotNull @Size(max = EventTypes.MAX_LENGTH) @Pattern(regexp = EventTypes.NAME_PATTERN) String eventType,
+            @NotNull JsonNode payload) {
+    }
+
+    record SendMessageResponse(UUID id, int deliveries) {
+    }
+
+    /**
+     * Accepts an event for delivery. Send an {@code Idempotency-Key} header to make retries of this call safe: the
+     * same key with the same message returns the first result and does not send the webhook twice.
+     */
+    @PostMapping("/v1/consumers/{consumer}/messages")
+    ResponseEntity<SendMessageResponse> send(@AuthenticationPrincipal TenantPrincipal caller,
+            @PathVariable String consumer,
+            @RequestHeader(name = "Idempotency-Key", required = false) @Size(min = 1, max = 200) String idempotencyKey,
+            @Valid @RequestBody SendMessageRequest request) {
+        MessageService.Accepted accepted = messages.accept(caller.tenantId(), consumer, request.eventType(),
+                request.payload(), idempotencyKey);
+        return ResponseEntity.accepted()
+                .header(REPLAYED_HEADER, Boolean.toString(accepted.replayed()))
+                .body(new SendMessageResponse(accepted.id(), accepted.deliveries()));
+    }
+
+    @GetMapping("/v1/consumers/{consumer}/messages")
+    Page<Message> list(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
+            @RequestParam(required = false) UUID cursor,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(Page.MAX_LIMIT) int limit) {
+        return messages.list(caller.tenantId(), consumer, cursor, limit);
+    }
+
+    @GetMapping("/v1/messages/{id}")
+    Message get(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable UUID id) {
+        return messages.get(caller.tenantId(), id);
+    }
+}

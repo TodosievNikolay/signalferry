@@ -1,0 +1,4 @@
+# shell scripts must keep LF line endings or they fail inside Linux containers / CI
+*.sh   text eol=lf
+mvnw   text eol=lf
+*.cmd  text eol=crlf

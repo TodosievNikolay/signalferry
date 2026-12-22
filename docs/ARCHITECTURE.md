@@ -1,0 +1,106 @@
+# Architecture
+
+## Overview
+
+```mermaid
+flowchart LR
+    app[Your application] -->|POST message| api[API]
+    api -->|one transaction| db[(PostgreSQL)]
+    db -->|claim: SKIP LOCKED + lease| dispatcher[Dispatcher]
+    dispatcher --> workers[Workers]
+    workers -->|signed POST| receivers[Endpoints of your customers]
+    workers -->|result| db
+```
+
+One Spring Boot application, and any number of equal nodes on one database. No node is special and none keeps state
+that others need.
+
+| Module | Content |
+|---|---|
+| `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
+| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery` |
+| `e2e` | Starts real server processes: crash test and benchmark |
+
+**Data:** a *tenant* sends webhooks and has *consumers* (its customers), who have *endpoints*. A *message* creates one
+*delivery* per matching endpoint, and every try is an *attempt*.
+
+## The life of a delivery
+
+1. The API stores the message and its deliveries in one transaction, then answers `202`.
+2. The dispatcher claims due deliveries. A claim sets a lease: `next_attempt_at` moves 60 s ahead and `lease_id` gets a
+   new value.
+3. A worker decrypts the secrets, signs the body and sends the request with a hard limit of 15 s.
+4. The result is saved only if `lease_id` is still the same.
+
+If a node dies between 2 and 4, the lease ends and another node takes the delivery. If a node was only slow, its late
+result does not match the lease any more and is dropped. So a delivery can be **sent twice but not lost**. Exactly-once
+delivery over HTTP is impossible: when an answer gets lost, the sender cannot know whether the request was handled.
+
+## Decisions
+
+### The queue is a PostgreSQL table, not Kafka
+
+The message and its deliveries have to be stored together; with a separate broker that needs an outbox. Every delivery
+also has its own retry time and every endpoint its own limit, which a partitioned log does not offer. One system less
+to run matters for a small team. **Price:** the database limits the throughput, at about 3,000 deliveries per second on
+a desktop computer. That is far above what the first customers need.
+
+### SQL instead of JPA
+
+The claim query uses `SKIP LOCKED`, lateral joins and `UPDATE ... RETURNING`. An ORM would hide exactly the part that
+has to be understood.
+
+### Endpoints are picked first, deliveries second
+
+Taking the oldest due deliveries is simpler, but then one dead endpoint with a long backlog fills every batch. The
+query picks ready endpoints, and each of them gives only as many deliveries as it has free slots.
+
+### Circuit breaker in the database
+
+After 5 failures in a row an endpoint rests for 30 s, then 1 min, up to 15 min, and gets one trial request each time.
+After 5 days with nothing but failures it is switched off. The state is in the endpoint row, so all nodes share it.
+Failures of requests that were already running when the circuit opened are not counted.
+
+### Only the clock of the database
+
+Due times and leases are compared with `now()` in SQL. Clocks of nodes that differ cannot break anything.
+
+### SSRF: check the address at the moment of connecting
+
+Customers choose the URLs, so the server must not become a door into the internal network. Checking the host when the
+endpoint is created is not enough: the DNS answer can change later. The HTTP client gets a resolver that refuses
+private, loopback, link-local and other special addresses, and it connects to exactly the addresses that were checked.
+Redirects are not followed.
+
+### A broken kept-alive connection is replaced at once
+
+Found with the benchmark: 1.8 % of the first attempts failed although the receiver was healthy. It had closed idle
+connections at the moment when the next request was sent over them. If that happens on a reused connection, the request
+is now repeated immediately. On a new connection it is a real failure and goes through the normal schedule.
+
+### No virtual threads for now
+
+The first version used them, and requests stalled with an idle processor in the benchmark. A thread dump showed all
+virtual threads inside a wait of 10 microseconds. The reason is a bug in the JDK:
+[JDK-8370887](https://bugs.openjdk.org/browse/JDK-8370887) can break the heap of timers, so short waits hide behind
+long ones. A small program without this project confirmed it on 25.0.1: sleeps of a few milliseconds took up to 12.8 s
+on virtual threads and at most 6 ms longer than asked on platform threads. The fix is in 25.0.3.
+
+A node makes at most 256 requests at once, and platform threads handle that easily. Virtual threads become interesting
+again when that limit grows to thousands.
+
+## Security
+
+- API keys are random and only their SHA-256 is stored.
+- Signing secrets are encrypted with AES-256-GCM. The endpoint id is part of the authenticated data, so a ciphertext
+  copied to another endpoint cannot be read.
+- Every query of the API contains the tenant id. Objects of others answer `404`, not `403`.
+- The server does not start without its own admin token and master key.
+
+## Known limits
+
+- Old messages are never deleted, so the database grows.
+- The order of messages is not guaranteed.
+- The master key cannot be rotated yet.
+- Every claim looks at all active endpoints. This was measured with 50 of them, not with tens of thousands.
+- Another node notices new messages by polling, up to 250 ms later. The node that accepted them starts at once.

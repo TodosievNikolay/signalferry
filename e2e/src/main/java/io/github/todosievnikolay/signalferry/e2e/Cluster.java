@@ -1,0 +1,152 @@
+package io.github.todosievnikolay.signalferry.e2e;
+
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** A PostgreSQL server and any number of SignalFerry processes that share it. */
+public final class Cluster implements AutoCloseable {
+
+    static final JsonMapper JSON = JsonMapper.builder().build();
+    static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    private static final String ADMIN_TOKEN = "e2e-admin-token-0123456789";
+    private static final Duration START_TIMEOUT = Duration.ofSeconds(60);
+
+    private final EmbeddedPostgres postgres;
+    private final List<Node> nodes = new ArrayList<>();
+
+    public Cluster() throws IOException {
+        postgres = EmbeddedPostgres.builder()
+                .setLocaleConfig("locale", "C").setLocaleConfig("encoding", "UTF8")
+                // off by default in this test database; without them the numbers of the benchmark would be a lie
+                .setServerConfig("fsync", "on").setServerConfig("synchronous_commit", "on")
+                .start();
+    }
+
+    public record Node(int port, Process process) {
+
+        /** Like {@code kill -9}: no shutdown hooks, no chance to finish anything. */
+        public void kill() throws InterruptedException {
+            process.destroyForcibly().waitFor();
+        }
+
+        public HttpResponse<String> call(String method, String path, String token, String body, String... headers)
+                throws IOException, InterruptedException {
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Content-Type", "application/json").header("Authorization", "Bearer " + token)
+                    .method(method, HttpRequest.BodyPublishers.ofString(body));
+            for (int i = 0; i < headers.length; i += 2) {
+                request.header(headers[i], headers[i + 1]);
+            }
+            return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+
+        public JsonNode json(String method, String path, String token, String body)
+                throws IOException, InterruptedException {
+            HttpResponse<String> response = call(method, path, token, body);
+            if (response.statusCode() >= 300) {
+                throw new IllegalStateException(method + " " + path + ": " + response.statusCode() + " " + response.body());
+            }
+            return JSON.readTree(response.body());
+        }
+
+        public String createTenant() throws IOException, InterruptedException {
+            return json("POST", "/admin/tenants", ADMIN_TOKEN, "{\"name\":\"e2e\"}").get("apiKey").asString();
+        }
+    }
+
+    public Node startNode(String... settings) throws IOException, InterruptedException {
+        int port;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            port = socket.getLocalPort();
+        }
+        Path log = Files.createDirectories(Path.of("target")).resolve("node-" + port + ".log");
+        List<String> command = new ArrayList<>(List.of(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx512m",
+                "-jar", serverJar().toString(), "--server.port=" + port));
+        command.addAll(Arrays.asList(settings));
+        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile());
+        builder.environment().putAll(Map.of(
+                "DB_URL", postgres.getJdbcUrl("postgres", "postgres"), "DB_USER", "postgres", "DB_PASSWORD", "postgres",
+                "SIGNALFERRY_ADMIN_TOKEN", ADMIN_TOKEN,
+                "SIGNALFERRY_MASTER_KEY", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+                "SIGNALFERRY_ALLOW_HTTP", "true", "SIGNALFERRY_ALLOW_PRIVATE_NETWORKS", "true"));
+        Node node = new Node(port, builder.start());
+        nodes.add(node);
+        awaitHealthy(node, log);
+        return node;
+    }
+
+    private static void awaitHealthy(Node node, Path log) throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + START_TIMEOUT.toNanos();
+        while (System.nanoTime() < deadline && node.process().isAlive()) {
+            try {
+                if (node.call("GET", "/actuator/health", "", "").statusCode() == 200) {
+                    return;
+                }
+            } catch (IOException notYetListening) {
+                // try again
+            }
+            Thread.sleep(100);
+        }
+        throw new IllegalStateException("the server did not start:\n" + Files.readString(log));
+    }
+
+    private static Path serverJar() throws IOException {
+        for (Path target : List.of(Path.of("../server/target"), Path.of("server/target"))) {
+            if (Files.isDirectory(target)) {
+                try (Stream<Path> files = Files.list(target)) {
+                    Optional<Path> jar = files.filter(file -> file.toString().endsWith("-exec.jar")).findFirst();
+                    if (jar.isPresent()) {
+                        return jar.get().toAbsolutePath().normalize();
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("build the server first: ./mvnw install -DskipTests");
+    }
+
+    /** Runs a query that returns one value. */
+    public String query(String sql) throws SQLException {
+        try (Connection connection = postgres.getPostgresDatabase().getConnection();
+                Statement statement = connection.createStatement();
+                ResultSet result = statement.executeQuery(sql)) {
+            result.next();
+            return result.getString(1);
+        }
+    }
+
+    public long count(String sql) throws SQLException {
+        return Long.parseLong(query(sql));
+    }
+
+    @Override
+    public void close() throws IOException {
+        nodes.forEach(node -> node.process().destroyForcibly());
+        for (Node node : nodes) {
+            node.process().onExit().join();
+        }
+        postgres.close();
+    }
+}

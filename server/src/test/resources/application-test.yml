@@ -1,0 +1,27 @@
+# short times, so that retries and outages fit into a test
+signalferry:
+  admin-token: test-admin-token-0123456789
+  master-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+  max-request-size: 20KB
+  targets:
+    allow-http: true
+    allow-private-networks: true
+  http:
+    connect-timeout: 1s
+    total-timeout: 1s
+  dispatcher:
+    max-in-flight: 32
+    max-in-flight-per-endpoint: 4
+    batch-size: 20
+    poll-interval: 50ms
+    lease: 2s
+    shutdown-grace: 2s
+  retry:
+    delays: 100ms, 100ms, 100ms
+    jitter: 0.2
+    max-retry-after: 1s
+  circuit:
+    failure-threshold: 3
+    open-for: 300ms
+    max-open-for: 1s
+    disable-after: 1h
