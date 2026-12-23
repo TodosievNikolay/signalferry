@@ -1,0 +1,73 @@
+#!/bin/sh
+# Turns a new server with Ubuntu 24.04 or newer into a SignalFerry installation. See docs/SERVER.md.
+#
+#   git clone https://github.com/TodosievNikolay/signalferry.git /opt/signalferry
+#   /opt/signalferry/scripts/setup-server.sh hooks.example.com
+#
+# It can run again: secrets that exist are kept.
+set -eu
+
+domain=${1:-}
+case $domain in
+    '' | *[!A-Za-z0-9.-]*)
+        echo "usage: $0 <domain, for example hooks.example.com>" >&2
+        exit 2
+        ;;
+esac
+if [ "$(id -u)" != 0 ]; then
+    echo "Run this as root." >&2
+    exit 2
+fi
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+
+echo "1/4 Programs"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq cron curl openssl unattended-upgrades > /dev/null
+if ! docker compose version > /dev/null 2>&1; then
+    apt-get install -y -qq docker.io docker-buildx docker-compose-v2 > /dev/null
+fi
+# security updates every day
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'END'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+END
+
+echo "2/4 Settings"
+if [ -e .env ]; then
+    if ! grep -qx "SIGNALFERRY_DOMAIN=$domain" .env; then
+        echo "There is already a file $root/.env for another domain. Change SIGNALFERRY_DOMAIN in it." >&2
+        exit 1
+    fi
+else
+    # nobody else on this computer may read the secrets
+    (
+        umask 077
+        {
+            echo "COMPOSE_FILE=docker-compose.yml:docker-compose.server.yml"
+            echo "SIGNALFERRY_DOMAIN=$domain"
+            echo "DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "SIGNALFERRY_ADMIN_TOKEN=$(openssl rand -hex 32)"
+            echo "SIGNALFERRY_MASTER_KEY=$(openssl rand -base64 32)"
+        } > .env.new
+    )
+    mv .env.new .env
+fi
+# cron sends an email or writes to its log if a backup fails, because only errors are left as output
+cat > /etc/cron.d/signalferry <<END
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 3 * * * root "$root/scripts/backup.sh" > /dev/null
+END
+
+echo "3/4 Building and starting, this takes some minutes"
+docker compose up -d --build --quiet-pull
+
+echo "4/4 Waiting for the first answer"
+if ! curl --retry 60 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:8086/actuator/health 2> /dev/null; then
+    echo "SignalFerry does not answer. The reason should be in: docker compose logs signalferry" >&2
+    exit 1
+fi
+echo
+echo "SignalFerry is running. As soon as $domain leads to this server, it is at https://$domain"
+echo "Copy $root/.env to a safe place now: without the master key in it, no backup is of any use."

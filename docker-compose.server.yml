@@ -1,0 +1,40 @@
+# In addition to docker-compose.yml on a server that is open to the internet, see docs/SERVER.md.
+# scripts/setup-server.sh writes COMPOSE_FILE into .env, so "docker compose up -d --build" uses both files.
+x-always: &always
+  # also after a restart of the computer
+  restart: unless-stopped
+  # unlike the default, this one deletes old logs
+  logging:
+    driver: local
+
+services:
+  postgres:
+    <<: *always
+
+  signalferry:
+    <<: *always
+    environment:
+      SIGNALFERRY_PUBLIC_URL: https://${SIGNALFERRY_DOMAIN:?see docs/SERVER.md}
+      # only Caddy can reach the server from outside, and it does not believe what visitors write into X-Forwarded-For
+      SIGNALFERRY_FORWARD_HEADERS: native
+    # Java uses up to 75% of it for objects. The rest of a server with 4 GB is for PostgreSQL and for building updates
+    mem_limit: ${SIGNALFERRY_MEMORY:-1500m}
+
+  caddy:
+    <<: *always
+    image: caddy:2
+    depends_on:
+      - signalferry
+    environment:
+      SIGNALFERRY_DOMAIN: ${SIGNALFERRY_DOMAIN:?see docs/SERVER.md}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # the certificates: without them Caddy would ask for new ones at every start, and there is a limit for that
+      - caddy-data:/data
+
+volumes:
+  caddy-data:

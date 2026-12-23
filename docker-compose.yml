@@ -17,6 +17,8 @@ services:
 
   signalferry:
     build: .
+    # deliveries that are on their way get 20 s to finish; after the 10 s of Docker they would be sent again
+    stop_grace_period: 40s
     depends_on:
       postgres:
         condition: service_healthy

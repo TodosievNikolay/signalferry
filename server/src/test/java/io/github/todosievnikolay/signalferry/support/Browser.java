@@ -24,10 +24,17 @@ public final class Browser {
     private static final Pattern TOKEN = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
 
     private final int port;
+    private final Map<String, String> headers;
     private final Map<String, String> cookies = new LinkedHashMap<>();
 
     public Browser(int port) {
+        this(port, Map.of());
+    }
+
+    /** @param headers what a proxy adds to every request */
+    public Browser(int port, Map<String, String> headers) {
         this.port = port;
+        this.headers = headers;
     }
 
     /** @param location where a redirect leads to, without the host */
@@ -84,6 +91,7 @@ public final class Browser {
 
     private Page send(HttpRequest.Builder request) {
         request.header("Accept", "text/html");
+        headers.forEach(request::header);
         if (!cookies.isEmpty()) {
             request.header("Cookie", cookies.entrySet().stream().map(cookie -> cookie.getKey() + "=" + cookie.getValue())
                     .collect(Collectors.joining("; ")));

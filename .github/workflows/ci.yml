@@ -76,3 +76,45 @@ jobs:
           curl -fsS localhost:8086/admin/tenants -H "Authorization: Bearer $token" | grep Survivor
       - if: failure()
         run: docker compose logs
+
+  server:
+    name: A new server is set up and answers with https
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # for "localhost" Caddy makes the certificate itself
+      - run: sudo scripts/setup-server.sh localhost
+      - name: Visitors get https
+        run: |
+          curl --retry 30 --retry-delay 1 --retry-all-errors -kfsS https://localhost/login | grep 'name="password"'
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost/login)" = https://localhost/login
+          curl -ksS -D - -o /dev/null https://localhost/login | tee headers.txt
+          grep -i '^strict-transport-security:' headers.txt
+          grep -i '^set-cookie:.*secure' headers.txt
+      - name: The operator gets in on the server and nobody from outside
+        run: |
+          token=$(sudo grep '^SIGNALFERRY_ADMIN_TOKEN=' .env | cut -d= -f2-)
+          status() { curl -ks --path-as-is -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$1"; }
+          test "$(status http://localhost:8086/admin/tenants)" = 200
+          test "$(status http://localhost:8086/actuator/prometheus)" = 200
+          for path in admin/tenants actuator/prometheus actuator/health; do
+            test "$(status "https://localhost/$path")" = 404
+          done
+          for path in ADMIN/tenants /admin/tenants %61dmin/tenants 'admin;/tenants' x/../admin/tenants; do
+            code=$(status "https://localhost/$path"); echo "$path: $code"; test "$code" != 200
+          done
+      - name: A request during an update waits
+        run: |
+          sudo docker compose up -d --no-deps --force-recreate signalferry &
+          sleep 3
+          curl -kfsS --max-time 90 -o /dev/null -w 'answered after %{time_total} s\n' https://localhost/login
+          wait
+      - name: Running the script again changes no secret, and the backup works
+        run: |
+          before=$(sudo sha256sum .env)
+          sudo scripts/setup-server.sh localhost
+          test "$(sudo sha256sum .env)" = "$before"
+          test "$(sudo stat -c %a .env)" = 600
+          sudo scripts/backup.sh
+      - if: failure()
+        run: sudo docker compose logs

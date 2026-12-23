@@ -34,13 +34,13 @@ Done:
   on Maven Central and npm yet
 - [Portal](README.md#portal-for-your-customers) where the customers of a tenant manage their endpoints themselves
 - [List of events](README.md#a-list-of-your-events) with descriptions and examples, from which customers choose, and which they can send as a test
-
 - [Plans](README.md#plans-for-paying-customers) with a number of messages per month, a page that shows the usage, and emails before
   nothing is left
 
 Next:
 
-- Billing through a payment provider, and a public installation
+- A public installation; the [setup of a server](docs/SERVER.md) is ready
+- Billing through a payment provider
 
 ## Ideas without a date
 

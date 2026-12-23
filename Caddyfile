@@ -1,0 +1,15 @@
+# The door to the internet: gets a certificate by itself, renews it, and sends visitors from http to https
+{$SIGNALFERRY_DOMAIN} {
+	# Only for the operator, who finds them at localhost:8086 on the server. They need the admin token as well.
+	@operator path /admin /admin/* /actuator /actuator/*
+	respond @operator 404
+
+	reverse_proxy signalferry:8086 {
+		# requests wait during an update instead of failing
+		lb_try_duration 60s
+		transport http {
+			# shorter than on the other side, which would otherwise close a connection just when it is used again
+			keepalive 10s
+		}
+	}
+}
