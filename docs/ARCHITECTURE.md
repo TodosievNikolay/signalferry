@@ -20,6 +20,7 @@ that others need.
 | Module | Content |
 |---|---|
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
+| `client` | Java library for sending. No dependencies, Java 17, because it runs inside other applications |
 | `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `mail`, `encryption`, `dashboard` (pages) |
 | `e2e` | Starts real server processes: crash test, replacement of the master key, backup, benchmark |
 
@@ -193,6 +194,17 @@ somebody who has picked the wrong one can go back.
 **Price:** with one backup per day, up to a day is lost. Archiving the log of PostgreSQL all the time reduces that to
 minutes, but it is one more system to run and to watch. Many providers of PostgreSQL offer it, and SignalFerry works with
 it as it is.
+
+### The Java client repeats only what cannot happen twice
+
+When an answer gets lost, the client cannot know whether the server has done the work. A message carries an idempotency
+key, and reading, replacing and deleting have the same result twice, so these calls are repeated. Creating an endpoint is
+not: the second one would send every webhook to the customer twice. Such a call is only repeated if it has certainly not
+been carried out, because there was no connection or the limit was reached.
+
+The client has no dependencies, so it cannot disagree with the application about the version of a JSON library. It reads
+the few answers of the API with a small reader of its own, and the payload is passed on as text. **Price:** the caller
+turns objects into JSON.
 
 ### Emails wait in the database
 

@@ -60,6 +60,10 @@ public final class Cluster implements AutoCloseable {
 
     public record Node(int port, Process process) {
 
+        public String url() {
+            return "http://localhost:" + port;
+        }
+
         /** Like {@code kill -9}: no shutdown hooks, no chance to finish anything. */
         public void kill() throws InterruptedException {
             process.destroyForcibly().waitFor();
@@ -73,7 +77,7 @@ public final class Cluster implements AutoCloseable {
 
         public HttpResponse<String> call(String method, String path, String token, String body, String... headers)
                 throws IOException, InterruptedException {
-            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url() + path))
                     .timeout(Duration.ofSeconds(20))
                     .header("Content-Type", "application/json").header("Authorization", "Bearer " + token)
                     .method(method, HttpRequest.BodyPublishers.ofString(body));

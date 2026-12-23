@@ -1,7 +1,7 @@
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY . .
-RUN sh mvnw -B -ntp -q package -pl signature,server -DskipTests -DskipITs
+RUN sh mvnw -B -ntp -q package -pl server -am -DskipTests -DskipITs
 
 FROM eclipse-temurin:25-jre
 RUN useradd --system --uid 10001 signalferry

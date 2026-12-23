@@ -2,6 +2,7 @@ package io.github.todosievnikolay.signalferry.web;
 
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,10 +12,13 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.Errors;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /** Every error leaves the API as RFC 9457 problem details. */
@@ -71,11 +75,30 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected @Nullable ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException e,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return handleExceptionInternal(e, invalid(status, fieldErrors(e.getBindingResult())), headers, status, request);
+    }
+
+    /** Spring throws this instead of the one above as soon as a header or a query parameter has a rule as well. */
+    @Override
+    protected @Nullable ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException e,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        Stream<Map.Entry<String, String>> errors = e.getParameterValidationResults().stream()
+                .flatMap(result -> result instanceof ParameterErrors body ? fieldErrors(body)
+                        : result.getResolvableErrors().stream().map(error -> Map.entry(
+                                String.valueOf(result.getMethodParameter().getParameterName()),
+                                String.valueOf(error.getDefaultMessage()))));
+        return handleExceptionInternal(e, invalid(status, errors), headers, status, request);
+    }
+
+    private static Stream<Map.Entry<String, String>> fieldErrors(Errors errors) {
+        return errors.getFieldErrors().stream()
+                .map(error -> Map.entry(error.getField(), String.valueOf(error.getDefaultMessage())));
+    }
+
+    private static ProblemDetail invalid(HttpStatusCode status, Stream<Map.Entry<String, String>> errors) {
         ProblemDetail body = ProblemDetail.forStatusAndDetail(status, "validation failed");
-        Map<String, String> errors = e.getBindingResult().getFieldErrors().stream()
-                .collect(Collectors.toMap(error -> error.getField(), error -> String.valueOf(error.getDefaultMessage()),
-                        (first, second) -> first + "; " + second));
-        body.setProperty("errors", errors);
-        return handleExceptionInternal(e, body, headers, status, request);
+        body.setProperty("errors", errors.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue,
+                (first, second) -> first + "; " + second)));
+        return body;
     }
 }

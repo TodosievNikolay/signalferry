@@ -166,6 +166,37 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
   <img src="docs/images/delivery-light.png" alt="A delivery with its attempts and the answers of the receiver">
 </picture>
 
+## Sending from Java
+
+The `client` module has no dependencies and works with Java 17 or newer. The payload is JSON text from the library that
+you use anyway:
+
+```java
+SignalFerryClient ferry = SignalFerryClient.create("https://hooks.example.com", apiKey); // one for all threads
+
+ferry.putConsumer("shop-42", "Shop 42");
+ferry.createEndpoint("shop-42", "https://shop.example.com/hooks", "", List.of("order.*"));
+
+ferry.send("shop-42", Message.of("order.created", json).withKey("order-17-created"));
+```
+
+- **A failed call is repeated** for up to 30 seconds, with growing pauses, and the client waits when you are over your
+  limit. Only calls that cannot do anything twice are repeated: a message always has an idempotency key, but a new
+  endpoint has none, so after a lost answer the client does not guess.
+- **Two exceptions for two situations:** `RefusedException` means that something in the request is wrong.
+  `UnavailableException` means that there was no answer; send the message again later with the same key.
+- **Several nodes without a load balancer:** `SignalFerryClient.builder(apiKey, "https://a…", "https://b…")` goes to the
+  next one if one does not answer. The [crash test](e2e/src/test/java/io/github/todosievnikolay/signalferry/e2e/CrashRecoveryIT.java)
+  uses this.
+
+Choose a key that belongs to the event, not a random one. If your application crashes between saving the order and
+sending the message, it can simply send it again. It still has to know that there is something to send, so store that
+together with the order.
+
+The library also manages endpoints, reads deliveries and sends them again. It is not on Maven Central yet;
+`./mvnw install -pl client -am -DskipTests` puts `io.github.todosievnikolay.signalferry:signalferry-client` into your
+local repository.
+
 ## Receiving webhooks
 
 The `signature` module has no dependencies and works with Java 17 or newer:

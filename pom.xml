@@ -20,6 +20,7 @@
 
     <modules>
         <module>signature</module>
+        <module>client</module>
         <module>server</module>
         <module>e2e</module>
     </modules>
@@ -37,6 +38,11 @@
             <dependency>
                 <groupId>io.github.todosievnikolay.signalferry</groupId>
                 <artifactId>signalferry-signature</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.todosievnikolay.signalferry</groupId>
+                <artifactId>signalferry-client</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

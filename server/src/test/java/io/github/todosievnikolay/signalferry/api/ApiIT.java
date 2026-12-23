@@ -68,6 +68,17 @@ class ApiIT {
     }
 
     @Test
+    void anInvalidRequestIsExplainedFieldByField() {
+        JsonNode message = expect(400, api.post("/v1/consumers/shop-1/messages", "{\"eventType\":\"not a type\"}",
+                Map.of("Idempotency-Key", "x".repeat(201)))).json();
+
+        assertThat(message.get("detail").asString()).isEqualTo("validation failed");
+        assertThat(message.get("errors").propertyNames()).containsExactlyInAnyOrder("eventType", "payload", "idempotencyKey");
+        assertThat(expect(400, api.get("/v1/deliveries?limit=0")).json().at("/errors/limit").asString()).isNotEmpty();
+        assertThat(expect(400, api.put("/v1/consumers/shop-1", "{}")).json().at("/errors/name").asString()).isNotEmpty();
+    }
+
+    @Test
     void aTestEventIgnoresTheFilterOfTheEndpoint() {
         Api.CreatedEndpoint endpoint = api.createEndpoint("shop-1", URL, "invoice.paid");
         String path = "/v1/consumers/shop-1/endpoints/" + endpoint.id();

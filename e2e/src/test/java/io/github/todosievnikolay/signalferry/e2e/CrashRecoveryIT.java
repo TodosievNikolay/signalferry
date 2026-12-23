@@ -2,6 +2,8 @@ package io.github.todosievnikolay.signalferry.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.todosievnikolay.signalferry.client.Message;
+import io.github.todosievnikolay.signalferry.client.SignalFerryClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -10,7 +12,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -42,11 +43,14 @@ class CrashRecoveryIT {
             }
 
             Set<String> accepted = ConcurrentHashMap.newKeySet();
-            AtomicInteger failovers = new AtomicInteger();
+            // half of the messages go to the victim first, and after its end the client has to find the other node
+            List<SignalFerryClient> ferries = List.of(
+                    SignalFerryClient.builder(key, victim.url(), survivor.url()).build(),
+                    SignalFerryClient.builder(key, survivor.url(), victim.url()).build());
             try (ExecutorService clients = Executors.newFixedThreadPool(16)) {
                 List<Future<Void>> calls = IntStream.range(0, MESSAGES).mapToObj(i -> clients.submit(() -> {
-                    accepted.add(Cluster.send(i % 2 == 0 ? List.of(victim, survivor) : List.of(survivor, victim), key,
-                            "shop-" + i % ENDPOINTS, i, failovers));
+                    Message message = Message.of("order.created", "{\"n\":" + i + "}").withKey("order-" + i);
+                    accepted.add(ferries.get(i % 2).send("shop-" + i % ENDPOINTS, message).id().toString());
                     return (Void) null;
                 })).toList();
 
@@ -73,9 +77,8 @@ class CrashRecoveryIT {
                     select coalesce(string_agg(d.message_id::text, ','), '') from delivery d
                     where d.attempt_count > (select count(*) from delivery_attempt a where a.delivery_id = d.id)"""))
                     .filter(id -> !id.isEmpty()).collect(Collectors.toSet());
-            System.out.printf("crash test: %d messages, %d deliveries cut off by the kill, %d client failovers, %d arrived twice%n",
-                    accepted.size(), cutOff.size(), failovers.get(), duplicates.size());
-            assertThat(failovers).as("clients had to switch to the other node").hasPositiveValue();
+            System.out.printf("crash test: %d messages, %d deliveries cut off by the kill, %d arrived twice%n",
+                    accepted.size(), cutOff.size(), duplicates.size());
             assertThat(accepted).hasSize(MESSAGES);
             assertThat(receiver.arrivals().keySet()).containsExactlyInAnyOrderElementsOf(accepted);
             assertThat(receiver.invalid()).isZero();

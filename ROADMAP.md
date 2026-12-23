@@ -30,7 +30,7 @@ Next:
 
 - Hosted version with a free and a paid plan, billing through a payment provider
 - Portal that customers of a tenant can embed: they manage their endpoints themselves
-- Client libraries for sending: Java first, then TypeScript
+- Client library for TypeScript; the one [for Java](README.md#sending-from-java) works, but is not on Maven Central yet
 
 ## Ideas without a date
 

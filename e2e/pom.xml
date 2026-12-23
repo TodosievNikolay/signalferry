@@ -18,6 +18,10 @@
             <groupId>io.github.todosievnikolay.signalferry</groupId>
             <artifactId>signalferry-signature</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.github.todosievnikolay.signalferry</groupId>
+            <artifactId>signalferry-client</artifactId>
+        </dependency>
         <!-- only for the build order: the tests start the runnable jar of the server as a separate process -->
         <dependency>
             <groupId>io.github.todosievnikolay.signalferry</groupId>
