@@ -24,7 +24,8 @@ pg() {
 
 mkdir -p "$dir"
 file=$dir/signalferry-$(date -u +%Y-%m-%dT%H-%M-%SZ).dump
-trap 'rm -f "$file.part"' EXIT
+# ending before the last line is always an error, so cron notices it
+trap 'rm -f "$file.part"; exit 1' EXIT
 
 # Not in the backup, because it must not come back to life: sessions that have ended, links that have been used, and
 # emails that have been sent since then. The tables themselves are created again, only empty.
@@ -38,4 +39,5 @@ mv "$file.part" "$file"
 
 # only after a new one has succeeded
 find "$dir" -name 'signalferry-*.dump' -mtime +"${BACKUP_KEEP_DAYS:-14}" -exec rm -f {} +
+trap - EXIT
 echo "$file"

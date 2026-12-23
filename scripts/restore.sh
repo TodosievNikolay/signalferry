@@ -44,7 +44,8 @@ fi
 
 # into a new database first: if the file is damaged, nothing has happened yet
 sql postgres "create database \"$restored\""
-trap 'sql postgres "drop database if exists \"$restored\""' EXIT
+# ending before the names are changed is always an error
+trap 'sql postgres "drop database if exists \"$restored\"" || true; exit 1' EXIT
 pg pg_restore -U "$user" -d "$restored" --exit-on-error --no-owner --no-privileges < "$file"
 sql "$restored" analyze
 

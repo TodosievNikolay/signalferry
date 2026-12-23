@@ -61,10 +61,15 @@ class BackupIT {
     }
 
     private Result run(Cluster cluster, String script, String... arguments) throws IOException, InterruptedException {
+        return run(cluster.databaseSettings(), script, arguments);
+    }
+
+    private Result run(Map<String, String> database, String script, String... arguments)
+            throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of("sh", "../scripts/" + script));
         command.addAll(Arrays.asList(arguments));
         ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
-        Map<String, String> settings = new HashMap<>(cluster.databaseSettings());
+        Map<String, String> settings = new HashMap<>(database);
         settings.put("BACKUP_DIR", backups.toString().replace('\\', '/'));
         settings.put("PATH", programs.orElseThrow() + File.pathSeparator + System.getenv("PATH"));
         settings.put("LC_ALL", "C");
@@ -130,6 +135,16 @@ class BackupIT {
                 backup = result.output();
                 assertThat(old).as("older than 14 days").doesNotExist();
                 assertThat(recent).exists();
+
+                // cron only notices a backup that failed if the script says so
+                Map<String, String> wrong = new HashMap<>(lost.databaseSettings());
+                wrong.put("PGDATABASE", "missing");
+                Result noBackup = run(wrong, "backup.sh");
+                assertThat(noBackup.exitCode()).as(noBackup.output()).isEqualTo(1);
+                assertThat(noBackup.output()).contains("missing");
+                try (Stream<Path> files = Files.list(backups)) {
+                    assertThat(files.filter(file -> file.toString().contains(".dump"))).containsExactlyInAnyOrder(recent, Path.of(backup));
+                }
                 client.join();
                 assertThat(ids).hasSize(BEFORE + AFTER);
                 await(lost, "select count(*) from delivery where status = 'PENDING'", WAITING);
@@ -140,7 +155,9 @@ class BackupIT {
             Path damaged = backups.resolve("damaged.dump");
             byte[] bytes = Files.readAllBytes(Path.of(backup));
             Files.write(damaged, Arrays.copyOf(bytes, bytes.length * 2 / 3));
-            assertThat(run(fresh, "restore.sh", damaged.toString()).exitCode()).isNotZero();
+            Result failed = run(fresh, "restore.sh", damaged.toString());
+            System.out.println("backup test: a damaged file ends with " + failed.exitCode() + ": " + failed.output());
+            assertThat(failed.exitCode()).as(failed.output()).isEqualTo(1);
             assertThat(fresh.count("select count(*) from pg_database where datname like 'signalferry%'")).isEqualTo(1);
 
             Result restored = run(fresh, "restore.sh", backup);
