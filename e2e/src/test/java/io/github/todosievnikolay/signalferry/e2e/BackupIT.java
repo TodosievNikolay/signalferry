@@ -151,12 +151,12 @@ class BackupIT {
                 node.kill();
             }
 
-            // a damaged file changes nothing
+            // A damaged file changes nothing. Cut it in the middle: on Linux pg_dump ends a file with a second table of
+            // contents that nobody needs, and in a small backup that is a third of it.
             Path damaged = backups.resolve("damaged.dump");
             byte[] bytes = Files.readAllBytes(Path.of(backup));
-            Files.write(damaged, Arrays.copyOf(bytes, bytes.length * 2 / 3));
+            Files.write(damaged, Arrays.copyOf(bytes, bytes.length / 2));
             Result failed = run(fresh, "restore.sh", damaged.toString());
-            System.out.println("backup test: a damaged file ends with " + failed.exitCode() + ": " + failed.output());
             assertThat(failed.exitCode()).as(failed.output()).isEqualTo(1);
             assertThat(fresh.count("select count(*) from pg_database where datname like 'signalferry%'")).isEqualTo(1);
 
