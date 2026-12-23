@@ -1,10 +1,12 @@
 package io.github.todosievnikolay.signalferry.account;
 
 import io.github.todosievnikolay.signalferry.config.Ids;
+import io.github.todosievnikolay.signalferry.mail.Mails;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -22,12 +24,21 @@ public class AccountService {
     private final TenantService tenants;
     private final Passwords passwords;
     private final Sessions sessions;
+    private final EmailConfirmations confirmations;
+    private final MemberLinks links;
+    private final Mails mails;
+    private final DashboardProperties properties;
 
-    AccountService(JdbcClient jdbc, TenantService tenants, Passwords passwords, Sessions sessions) {
+    AccountService(JdbcClient jdbc, TenantService tenants, Passwords passwords, Sessions sessions,
+            EmailConfirmations confirmations, MemberLinks links, Mails mails, DashboardProperties properties) {
         this.jdbc = jdbc;
         this.tenants = tenants;
         this.passwords = passwords;
         this.sessions = sessions;
+        this.confirmations = confirmations;
+        this.links = links;
+        this.mails = mails;
+        this.properties = properties;
     }
 
     public record Listed(UUID id, String email, Instant createdAt) {
@@ -39,20 +50,24 @@ public class AccountService {
     /** Creates a tenant and its first member. */
     @Transactional
     public Member signUp(String company, String email, String password) {
-        return add(tenants.create(company), email, password);
+        Member member = add(tenants.create(company), email, password, false);
+        confirmations.request(member);
+        return member;
     }
 
+    /** @param confirmed whether it is certain that the address belongs to this person */
     @Transactional
-    Member add(UUID tenantId, String email, String password) {
+    Member add(UUID tenantId, String email, String password, boolean confirmed) {
         Passwords.problem(password).ifPresent(problem -> {
             throw new InvalidRequestException(problem);
         });
         Member member = new Member(Ids.next(), tenantId, Emails.normalise(email));
         int inserted = jdbc.sql("""
-                        insert into member (id, tenant_id, email, password_hash)
-                        values (:id, :tenantId, :email, :hash) on conflict (email) do nothing""")
+                        insert into member (id, tenant_id, email, password_hash, email_confirmed_at)
+                        values (:id, :tenantId, :email, :hash, case when :confirmed then now() end)
+                        on conflict (email) do nothing""")
                 .param("id", member.id()).param("tenantId", tenantId).param("email", member.email())
-                .param("hash", passwords.hash(password)).update();
+                .param("hash", passwords.hash(password)).param("confirmed", confirmed).update();
         if (inserted == 0) {
             throw new ConflictException("There is already an account with this email address.");
         }
@@ -95,9 +110,48 @@ public class AccountService {
         Passwords.problem(next).ifPresent(problem -> {
             throw new InvalidRequestException(problem);
         });
-        jdbc.sql("update member set password_hash = :hash where id = :id")
-                .param("hash", passwords.hash(next)).param("id", member.id()).update();
-        sessions.endAllExcept(member.id(), sessionId);
+        setPassword(member.id(), next, sessionId);
+    }
+
+    /** @param sessionId the session that stays, or an empty text */
+    @Transactional
+    void setPassword(UUID memberId, String password, String sessionId) {
+        String email = jdbc.sql("update member set password_hash = :hash where id = :id returning email")
+                .param("hash", passwords.hash(password)).param("id", memberId).query(String.class).single();
+        // whoever has an older link must not be able to undo this
+        links.deleteAll(memberId, MemberLinks.Purpose.RESET_PASSWORD);
+        sessions.endAllExcept(memberId, sessionId);
+        if (mails.enabled() && confirmations.isConfirmed(memberId)) {
+            mails.send(email, "Your password was changed", """
+                    Hello,
+
+                    the password of your SignalFerry account has just been changed. If that was you, there is nothing to \
+                    do.
+
+                    If it was not you, somebody else has had access to your account. Set a new password at once:
+
+                    %s
+                    """.formatted(properties.link("/forgot-password")), Duration.ofDays(1));
+        }
+    }
+
+    public boolean wantsWarnings(Member member) {
+        return jdbc.sql("select wants_warnings from member where id = :id").param("id", member.id())
+                .query(Boolean.class).single();
+    }
+
+    @Transactional
+    public void setWantsWarnings(Member member, boolean wanted) {
+        jdbc.sql("update member set wants_warnings = :wanted where id = :id")
+                .param("wanted", wanted).param("id", member.id()).update();
+    }
+
+    /** The addresses for emails about endpoints. */
+    public List<String> warningRecipients(UUID tenantId) {
+        return jdbc.sql("""
+                        select email from member
+                        where tenant_id = :tenantId and wants_warnings and email_confirmed_at is not null order by id""")
+                .param("tenantId", tenantId).query(String.class).list();
     }
 
     @Transactional

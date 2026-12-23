@@ -4,12 +4,13 @@ import io.github.todosievnikolay.signalferry.config.Hashing;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Slows down guessing passwords. The counters are in the database, so more nodes do not mean more guesses.
+ * Slows down guessing passwords and keeps strangers from using our emails to bother somebody. The counters are in the database, so more nodes do not mean more guesses.
  *
  * <p>There is no limit for an email address alone: with one, anybody could lock somebody else out.
  */
@@ -19,6 +20,9 @@ class Throttle {
     static final int TRIES_PER_ACCOUNT = 10;
     static final int TRIES_PER_ADDRESS = 50;
     static final int SIGNUPS_PER_ADDRESS = 10;
+    static final int FORGOTTEN_PER_ADDRESS = 10;
+    static final int MAILS_PER_MAILBOX = 5;
+    static final int INVITATIONS_PER_TENANT = 20;
     private static final Duration WINDOW = Duration.ofMinutes(15);
 
     private final JdbcClient jdbc;
@@ -45,12 +49,30 @@ class Throttle {
         return count(Hashing.sha256("signup\n" + network(address))) <= SIGNUPS_PER_ADDRESS;
     }
 
+    /** Requests for a new password. */
+    boolean allowForgotten(String address) {
+        return count(Hashing.sha256("forgotten\n" + network(address))) <= FORGOTTEN_PER_ADDRESS;
+    }
+
+    /** Emails in one hour that anybody can cause, wherever the requests come from. */
+    boolean allowMail(String email) {
+        return count(Hashing.sha256("mail\n" + email), Duration.ofHours(1)) <= MAILS_PER_MAILBOX;
+    }
+
+    boolean allowInvitation(UUID tenantId) {
+        return count(Hashing.sha256("invitation\n" + tenantId), Duration.ofDays(1)) <= INVITATIONS_PER_TENANT;
+    }
+
     @Scheduled(fixedDelayString = "1h")
     void cleanUp() {
         jdbc.sql("delete from throttle where window_ends_at <= now()").update();
     }
 
     private int count(byte[] key) {
+        return count(key, WINDOW);
+    }
+
+    private int count(byte[] key, Duration window) {
         return jdbc.sql("""
                         insert into throttle as t (key, tries, window_ends_at)
                         values (:key, 1, now() + :windowMs * interval '1 millisecond')
@@ -59,7 +81,7 @@ class Throttle {
                             window_ends_at = case when t.window_ends_at <= now() then excluded.window_ends_at
                                                   else t.window_ends_at end
                         returning tries""")
-                .param("key", key).param("windowMs", WINDOW.toMillis())
+                .param("key", key).param("windowMs", window.toMillis())
                 .query(Integer.class).single();
     }
 

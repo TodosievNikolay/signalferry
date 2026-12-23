@@ -2,13 +2,13 @@ package io.github.todosievnikolay.signalferry.account;
 
 import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.config.Ids;
+import io.github.todosievnikolay.signalferry.config.Tokens;
+import io.github.todosievnikolay.signalferry.mail.Mails;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -16,20 +16,27 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Links that let one person join a tenant. SignalFerry sends no email yet, so the inviting person passes them on. */
+/** Links that let one person join a tenant. Without a mail server the inviting person passes them on. */
 @Service
 public class InvitationService {
 
     private static final Duration VALID_FOR = Duration.ofDays(7);
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MAX_COMPANY = 60;
 
     private final JdbcClient jdbc;
     private final AccountService accounts;
+    private final EmailConfirmations confirmations;
+    private final Throttle throttle;
+    private final Mails mails;
     private final DashboardProperties properties;
 
-    InvitationService(JdbcClient jdbc, AccountService accounts, DashboardProperties properties) {
+    InvitationService(JdbcClient jdbc, AccountService accounts, EmailConfirmations confirmations, Throttle throttle,
+            Mails mails, DashboardProperties properties) {
         this.jdbc = jdbc;
         this.accounts = accounts;
+        this.confirmations = confirmations;
+        this.throttle = throttle;
+        this.mails = mails;
         this.properties = properties;
     }
 
@@ -43,22 +50,49 @@ public class InvitationService {
     public record Open(String company, String email) {
     }
 
+    /** For somebody who passes the link on. */
     @Transactional
     public NewInvitation invite(UUID tenantId, String email) {
+        return create(tenantId, email, false);
+    }
+
+    /** Only the invited person gets the link, so using it also confirms the address. */
+    @Transactional
+    public void inviteByEmail(Member caller, String email) {
+        if (confirmations.isMissing(caller)) {
+            throw new ConflictException("Confirm your own email address first, see your account.");
+        }
+        NewInvitation invitation = create(caller.tenantId(), email, true);
+        if (!throttle.allowInvitation(caller.tenantId())) {
+            throw new ConflictException("Your team has sent " + Throttle.INVITATIONS_PER_TENANT
+                    + " invitations within a day, which is the limit. Try again tomorrow.");
+        }
+        String company = Mails.oneLine(accounts.companyOf(caller).orElseThrow(() -> new NotFoundException("account")), MAX_COMPANY);
+        mails.send(invitation.email(), "Invitation to SignalFerry", """
+                Hello,
+
+                %s invites you to the team "%s" on SignalFerry, which delivers webhooks. Open this link to choose a \
+                password and join:
+
+                %s
+
+                The link works once, for seven days. If you do not know what this is about, there is nothing to do.
+                """.formatted(caller.email(), company, invitation.url()), VALID_FOR);
+    }
+
+    private NewInvitation create(UUID tenantId, String email, boolean emailed) {
         String address = Emails.normalise(email);
         if (accounts.exists(address)) {
             throw new ConflictException("There is already an account with this email address.");
         }
-        byte[] random = new byte[32];
-        RANDOM.nextBytes(random);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        String token = Tokens.next();
         UUID id = Ids.next();
         Instant expiresAt = jdbc.sql("""
-                        insert into invitation (id, tenant_id, email, token_hash, expires_at)
-                        values (:id, :tenantId, :email, :hash, now() + :validMs * interval '1 millisecond')
+                        insert into invitation (id, tenant_id, email, token_hash, emailed, expires_at)
+                        values (:id, :tenantId, :email, :hash, :emailed, now() + :validMs * interval '1 millisecond')
                         returning expires_at""")
                 .param("id", id).param("tenantId", tenantId).param("email", address)
-                .param("hash", Hashing.sha256(token)).param("validMs", VALID_FOR.toMillis())
+                .param("hash", Hashing.sha256(token)).param("emailed", emailed).param("validMs", VALID_FOR.toMillis())
                 .query(OffsetDateTime.class).single().toInstant();
         return new NewInvitation(id, address, properties.link("/join/" + token), expiresAt);
     }
@@ -94,15 +128,16 @@ public class InvitationService {
     /** Deleting the row first makes the link work once, even if it is used twice at the same moment. */
     @Transactional
     Member accept(String token, String password) {
-        record Used(UUID tenantId, String email) {
+        record Used(UUID tenantId, String email, boolean emailed) {
         }
         Used used = jdbc.sql("""
                         delete from invitation where token_hash = :hash and expires_at > now()
-                        returning tenant_id, email""")
+                        returning tenant_id, email, emailed""")
                 .param("hash", Hashing.sha256(token))
-                .query((rs, row) -> new Used(rs.getObject("tenant_id", UUID.class), rs.getString("email")))
+                .query((rs, row) -> new Used(rs.getObject("tenant_id", UUID.class), rs.getString("email"),
+                        rs.getBoolean("emailed")))
                 .optional().orElseThrow(() -> new NotFoundException("invitation"));
-        return accounts.add(used.tenantId(), used.email(), password);
+        return accounts.add(used.tenantId(), used.email(), password, used.emailed());
     }
 
     @Scheduled(fixedDelayString = "1h")

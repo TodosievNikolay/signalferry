@@ -20,7 +20,7 @@ that others need.
 | Module | Content |
 |---|---|
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
-| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `dashboard` (pages) |
+| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `mail`, `dashboard` (pages) |
 | `e2e` | Starts real server processes: crash test and benchmark |
 
 **Data:** a *tenant* sends webhooks and has *consumers* (its customers), who have *endpoints*. A *message* creates one
@@ -44,7 +44,7 @@ delivery over HTTP is impossible: when an answer gets lost, the sender cannot kn
 
 The message and its deliveries have to be stored together; with a separate broker that needs an outbox. Every delivery
 also has its own retry time and every endpoint its own limit, which a partitioned log does not offer. One system less
-to run matters for a small team. **Price:** the database limits the throughput, at about 3,000 deliveries per second on
+to run matters for a small team. **Price:** the database limits the throughput, at 2,000 to 3,400 deliveries per second on
 a desktop computer. That is far above what the first customers need.
 
 ### SQL instead of JPA
@@ -143,6 +143,34 @@ the database, and a try is counted before the password is checked, because many 
 otherwise. There is no limit for an account alone: anybody could use it to lock the owner out. **Price:** somebody with
 very many addresses gets more guesses, which is what the minimum of 12 characters is for.
 
+### Emails wait in the database
+
+An email is a row that is written in the transaction of its reason, and a job hands it to the mail server a moment
+later. So an invitation and its email exist together or not at all, nobody waits for a slow mail server, and when that
+server is down, the email is sent later. A row disappears as soon as the server has accepted it, or when the email has
+become useless, for example because the link in it has ended. The text is encrypted, because a link for a new password
+is worth as much as the password. **Price:** if a node dies between sending and deleting, the email arrives twice, with
+the same `Message-ID`.
+
+The health check does not look at the mail server: webhooks must go on without it.
+
+### Every endpoint is reported once, and one email is enough for all
+
+When an endpoint has failed for a day, and when it is switched off, the team gets an email. The endpoint row remembers
+what has been reported, and success clears it. All news of a tenant go into one email, at most one per hour: a thousand
+customers can share one broken provider.
+
+### Strangers cannot use our emails against somebody
+
+- Warnings go to confirmed addresses only, and only a member with a confirmed address can send invitations. An address
+  is confirmed with a button behind a link that was sent there; opening the link is not enough, because mail scanners do
+  that too.
+- One mailbox gets at most 5 emails per hour that strangers can cause, visitors from one network address can ask for
+  10 new passwords in 15 minutes, and a team can send 20 invitations per day.
+- The answer to "forgot your password" is the same with and without an account, and it is sent before the server looks
+  for one, so the time reveals nothing either.
+- Names that somebody has chosen are put into one line, so they cannot add a paragraph of their own.
+
 ### Secrets are in the answer to the form, not after a redirect
 
 Usually a form redirects afterwards, and the message for the next page waits in the session. Signing secrets, API keys
@@ -157,15 +185,15 @@ stored nowhere as text.
 - Every query of the API and the dashboard contains the tenant id. Objects of others answer `404`, not `403`.
 - Passwords are hashed with BCrypt (strength 12). An unknown address takes as long as a wrong password.
 - The content security policy allows only scripts and styles from own files, so injected text cannot run.
-- Invitation links use the configured public address and never the `Host` header of a request.
+- Links in emails use the configured public address and never the `Host` header of a request.
 - The server does not start without its own admin token and master key.
 
 ## Known limits
 
 - The order of messages is not guaranteed.
 - The master key cannot be rotated yet.
-- SignalFerry sends no email: invitation links are passed on by hand, and a forgotten password needs a new invitation
-  for another address.
+- Members cannot change their email address yet.
+- An email that the mail server accepted and could not deliver later is not noticed: bounces are not read.
 - All members of a team have the same rights. Sign-up and invitations reveal whether an address has an account.
 - Behind a reverse proxy, `SIGNALFERRY_FORWARD_HEADERS=native` is needed. Otherwise all visitors share the address of
   the proxy, and the limit for sign-ins hits everybody at once.

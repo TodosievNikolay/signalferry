@@ -268,6 +268,29 @@ class AccountIT {
                 .contains("This is not an email address.");
     }
 
+    @Test
+    void withoutAMailServerTheOperatorHelpsWhoeverForgotThePassword() {
+        Browser elsewhere = signedIn();
+        assertThat(elsewhere.get("/app/account").text()).doesNotContain("Tell me when an endpoint", "is not confirmed yet");
+        Page page = new Browser(port).get("/forgot-password");
+        assertThat(page.text()).contains("This server sends no email.").doesNotContain("<form");
+        Api operator = new Api(port, Api.ADMIN_TOKEN);
+
+        assertThat(operator.post("/admin/password-resets", "{\"email\":\"nobody@example.com\"}").status()).isEqualTo(404);
+        assertThat(operator.post("/admin/password-resets", "{\"email\":\"nobody\"}").status()).isEqualTo(400);
+        assertThat(Api.newTenant(port).post("/admin/password-resets", "{\"email\":\"" + email + "\"}").status()).isEqualTo(401);
+        Api.Response answer = operator.post("/admin/password-resets", "{\"email\":\"" + email.toUpperCase() + "\"}");
+        assertThat(answer.status()).isEqualTo(201);
+        String link = answer.json().get("url").asString().replace("http://localhost:8086", "");
+
+        assertThat(new Browser(port).submit(link, link, "password", "another long password").location()).isEqualTo("/login?reset");
+        assertThat(elsewhere.get("/app").asksToSignIn()).isTrue();
+        assertThat(new Browser(port).signIn(email, "another long password").get("/app").status()).isEqualTo(200);
+        // the operator had the link first, so it proves nothing about the address
+        assertThat(jdbc.sql("select email_confirmed_at is null from member where id = :id").param("id", owner.id())
+                .query(Boolean.class).single()).isTrue();
+    }
+
     /** Somebody who signs in while a colleague removes them gets a session after all sessions were ended. */
     @Test
     void aSessionWithoutAMemberIsWorthless() {

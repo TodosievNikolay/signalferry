@@ -29,7 +29,9 @@ signalferry:
   limits:
     # the tests send as fast as they can
     messages-per-second: 10000
+  # the tests start these two themselves
   clean-up:
-    # the tests start it themselves
     every: 1h
     batch-size: 5
+  warnings:
+    every: 1h

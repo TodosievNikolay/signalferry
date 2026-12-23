@@ -75,6 +75,8 @@ article > .heading + .summary { margin-top: 16px; }
 .notice { margin-bottom: 20px; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--good); background: var(--sheet); border-radius: 4px; }
 .notice.problem { border-left-color: var(--bad); }
 .plain .notice { margin-bottom: 0; }
+.notice.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; border-left-color: var(--wait); }
+.notice.ask p { flex: 1 1 380px; }
 .once { padding: 16px 18px; border: 2px solid var(--wait); border-radius: 6px; background: var(--sheet); }
 .once > * + * { margin-top: 10px; }
 
@@ -135,6 +137,8 @@ h1.url { font-size: 20px; letter-spacing: 0; font-weight: 600; }
 .stack .actions, .stack > .button { margin-top: 14px; }
 .stack > .button { justify-self: start; }
 label { display: grid; gap: 4px; font-weight: 500; }
+label.check { display: flex; align-items: center; gap: 10px; font-weight: 400; }
+label.check input { flex: none; width: 18px; min-height: 0; height: 18px; margin: 0; accent-color: var(--good); }
 label:has(.optional) { grid-template-columns: auto 1fr; }
 label:has(.optional) input { grid-column: 1 / -1; }
 .optional { font-weight: 400; color: var(--soft); }

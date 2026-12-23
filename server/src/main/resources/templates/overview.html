@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Overview', 'overview', ~{::article})}">
 <body>
 <article>
+    <form th:replace="~{parts :: unconfirmed}"></form>
     <div class="heading">
         <h1 th:text="|Last ${period.range().label()}|">Last 24 hours</h1>
         <nav class="range" aria-label="Period">

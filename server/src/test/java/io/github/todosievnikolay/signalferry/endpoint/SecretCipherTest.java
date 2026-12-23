@@ -3,6 +3,7 @@ package io.github.todosievnikolay.signalferry.endpoint;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.todosievnikolay.signalferry.config.Encryption;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
 import io.github.todosievnikolay.signalferry.support.TestProperties;
 import java.util.Base64;
@@ -49,6 +50,6 @@ class SecretCipherTest {
     }
 
     private static SecretCipher cipher(String masterKey) {
-        return new SecretCipher(TestProperties.create(false, false, masterKey));
+        return new SecretCipher(new Encryption(TestProperties.create(false, false, masterKey)));
     }
 }

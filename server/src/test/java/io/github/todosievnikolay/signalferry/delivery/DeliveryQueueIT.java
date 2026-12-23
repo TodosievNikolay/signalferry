@@ -180,8 +180,12 @@ class DeliveryQueueIT {
 
         List<ClaimedDelivery> secondTrial = awaitClaim();
         assertThat(secondTrial).hasSize(1);
+        jdbc.sql("update endpoint set reported = 'FAILING' where id = :id").param("id", endpoint).update();
         complete(secondTrial.getFirst(), delivered(), null);
         assertThat(health(endpoint).get("consecutiveFailures").asInt()).isZero();
+        // the next outage is worth a new email
+        assertThat(jdbc.sql("select reported is null from endpoint where id = :id").param("id", endpoint)
+                .query(Boolean.class).single()).isTrue();
         assertThat(queue.claim(20, Map.of())).hasSize(4);
     }
 

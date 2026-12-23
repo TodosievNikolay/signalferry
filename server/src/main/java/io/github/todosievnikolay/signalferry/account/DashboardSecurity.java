@@ -35,9 +35,11 @@ class DashboardSecurity {
     @Order(0)
     SecurityFilterChain dashboardChain(HttpSecurity http, DashboardProperties properties) throws Exception {
         return http
-                .securityMatcher("/", "/login", "/logout", "/signup", "/join/*", "/app", "/app/**", "/assets/**")
+                .securityMatcher("/", "/login", "/logout", "/signup", "/join/*", "/forgot-password", "/reset-password/*",
+                        "/confirm-email/*", "/app", "/app/**", "/assets/**")
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/", "/login", "/signup", "/join/*", "/assets/**").permitAll()
+                        .requestMatchers("/", "/login", "/signup", "/join/*", "/forgot-password", "/reset-password/*",
+                                "/confirm-email/*", "/assets/**").permitAll()
                         .anyRequest().authenticated())
                 .formLogin(form -> form
                         .loginPage("/login").usernameParameter("email").defaultSuccessUrl("/app")
@@ -50,7 +52,7 @@ class DashboardSecurity {
                 .exceptionHandling(handling -> handling.accessDeniedHandler(DashboardSecurity::denied))
                 .headers(headers -> headers
                         .contentSecurityPolicy(policy -> policy.policyDirectives(CONTENT_POLICY))
-                        // the link of an invitation is a secret
+                        // links for joining or for a new password are secrets
                         .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
                 .build();
     }

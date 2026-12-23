@@ -15,28 +15,43 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** How the first person gets into the dashboard when sign-up is switched off. */
+/** Links into the dashboard that the operator passes on by hand. */
 @RestController
 @Tag(name = "Tenants and API keys")
-class InvitationAdminController {
+class AccountAdminController {
 
     private final InvitationService invitations;
+    private final PasswordResets resets;
     private final TenantService tenants;
 
-    InvitationAdminController(InvitationService invitations, TenantService tenants) {
+    AccountAdminController(InvitationService invitations, PasswordResets resets, TenantService tenants) {
         this.invitations = invitations;
+        this.resets = resets;
         this.tenants = tenants;
     }
 
-    record InviteRequest(
+    record EmailRequest(
             @NotBlank @Email @Size(max = Emails.MAX_LENGTH) @Pattern(regexp = "[^\\x00]*") String email) {
     }
 
-    /** The answer contains a link that is valid for seven days. Give it to this person only: whoever has it can join. */
+    /**
+     * How the first person gets into the dashboard when sign-up is switched off. The answer contains a link that is
+     * valid for seven days. Give it to this person only: whoever has it can join.
+     */
     @PostMapping("/admin/tenants/{id}/invitations")
     @ResponseStatus(HttpStatus.CREATED)
-    InvitationService.NewInvitation invite(@PathVariable UUID id, @Valid @RequestBody InviteRequest request) {
+    InvitationService.NewInvitation invite(@PathVariable UUID id, @Valid @RequestBody EmailRequest request) {
         tenants.name(id);
         return invitations.invite(id, request.email());
+    }
+
+    /**
+     * For somebody who has forgotten the password, if SignalFerry sends no email. The answer contains a link that is
+     * valid for one day. Make sure that you give it to the right person: whoever has it can take over the account.
+     */
+    @PostMapping("/admin/password-resets")
+    @ResponseStatus(HttpStatus.CREATED)
+    PasswordResets.NewLink resetPassword(@Valid @RequestBody EmailRequest request) {
+        return resets.createLink(request.email());
     }
 }

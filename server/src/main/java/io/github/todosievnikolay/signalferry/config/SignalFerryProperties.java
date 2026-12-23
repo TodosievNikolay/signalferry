@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -11,6 +12,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;
 import org.springframework.validation.annotation.Validated;
@@ -28,7 +30,9 @@ public record SignalFerryProperties(
         @NotNull @Valid Retry retry,
         @NotNull @Valid Circuit circuit,
         @NotNull @Valid Limits limits,
-        @NotNull @Valid CleanUp cleanUp) {
+        @NotNull @Valid CleanUp cleanUp,
+        @NotNull @Valid Mail mail,
+        @NotNull @Valid Warnings warnings) {
 
     /**
      * Which URLs endpoints may use. Both switches exist for local development only.
@@ -93,6 +97,48 @@ public record SignalFerryProperties(
      * @param batchSize messages deleted in one transaction
      */
     public record CleanUp(@NotNull Duration every, @Min(1) int batchSize) {
+    }
+
+    /**
+     * The mail server that takes emails for people who use the dashboard. Without a host SignalFerry sends none.
+     *
+     * @param from the sender, with a name if you like: {@code SignalFerry <hooks@example.com>}
+     */
+    public record Mail(
+            @Nullable String host,
+            @Min(1) @Max(65535) int port,
+            @Nullable String username,
+            @Nullable String password,
+            @NotNull Security security,
+            @Nullable String from,
+            @NotNull Duration pollInterval) {
+
+        /** NONE is for a mail server on the same computer only: links to accounts would travel in the clear. */
+        public enum Security { STARTTLS, TLS, NONE }
+
+        public boolean enabled() {
+            return host != null && !host.isBlank();
+        }
+
+        @AssertTrue(message = "from is required when there is a host")
+        public boolean isSenderKnown() {
+            return !enabled() || (from != null && !from.isBlank());
+        }
+
+        /** The generated one would contain the password. */
+        @Override
+        public String toString() {
+            return "Mail[host=" + host + ", port=" + port + "]";
+        }
+    }
+
+    /**
+     * Emails about endpoints with problems.
+     *
+     * @param after how long an endpoint has to fail before it is worth an email
+     * @param pause the shortest time between two emails to one tenant; meanwhile news are collected
+     */
+    public record Warnings(@NotNull Duration every, @NotNull Duration after, @NotNull Duration pause) {
     }
 
     /** Otherwise a second node could claim a delivery while the first one is still sending it. */

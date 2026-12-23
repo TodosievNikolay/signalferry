@@ -183,7 +183,7 @@ class DeliveryQueue {
             // the condition skips the write for healthy endpoints, which is nearly always the case
             jdbc.sql("""
                             update endpoint
-                            set consecutive_failures = 0, failing_since = null, circuit_open_until = null
+                            set consecutive_failures = 0, failing_since = null, circuit_open_until = null, reported = null
                             where id = :id and consecutive_failures > 0""").param("id", endpointId).update();
             return;
         }

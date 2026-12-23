@@ -124,7 +124,8 @@ public class EndpointService {
         // a new URL or an explicit activation is a fresh start: old failures say nothing about it
         if (changes.url() != null || changes.status() == EndpointStatus.ACTIVE) {
             jdbc.sql("""
-                            update endpoint set consecutive_failures = 0, failing_since = null, circuit_open_until = null
+                            update endpoint set consecutive_failures = 0, failing_since = null, circuit_open_until = null,
+                                                reported = null
                             where id = :id""").param("id", id).update();
         }
         return get(tenantId, consumerKey, id);

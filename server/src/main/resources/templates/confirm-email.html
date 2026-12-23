@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: plain('Confirm your email address', ~{::section})}">
+<body>
+<section>
+    <h1>Is this your address?</h1>
+    <p>Somebody has created a SignalFerry account with <strong th:text="${email}">a@example.com</strong>. If it was not you, close this page.</p>
+    <form th:action="@{/confirm-email/{token}(token=${token})}" method="post"><button class="button" type="submit">Yes, confirm it</button></form>
+</section>
+</body>
+</html>

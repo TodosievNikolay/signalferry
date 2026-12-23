@@ -43,6 +43,7 @@ final class DemoData {
 
         Member member = context.getBean(AccountService.class).signUp("Fjord Commerce", EMAIL, PASSWORD);
         UUID tenant = member.tenantId();
+        data.jdbc.sql("update member set email_confirmed_at = now() where id = :id").param("id", member.id()).update();
         context.getBean(TenantService.class).createKey(tenant, "production");
         context.getBean(TenantService.class).createKey(tenant, "staging");
         for (String[] shop : new String[][] {{"shop-17", "Lighthouse Books"}, {"shop-23", "Kettle & Co"},

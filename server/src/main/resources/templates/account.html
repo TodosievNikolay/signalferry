@@ -3,8 +3,16 @@
 <body>
 <article class="narrow">
     <h1>Your account</h1>
+    <form th:replace="~{parts :: unconfirmed}"></form>
     <dl class="facts"><div><dt>Email address</dt><dd th:text="${member.email()}">a@example.com</dd></div>
         <div><dt>Company</dt><dd th:text="${company}">Acme</dd></div></dl>
+    <th:block th:if="${mail}">
+        <h2>Emails</h2>
+        <form class="stack" th:action="@{/app/account/warnings}" method="post">
+            <label class="check"><input type="checkbox" name="wanted" value="true" th:checked="${wantsWarnings}"> Tell me when an endpoint keeps failing or is switched off</label>
+            <div class="actions"><button class="button quiet" type="submit">Save</button></div>
+        </form>
+    </th:block>
     <h2>Change the password</h2>
     <form class="stack" th:action="@{/app/account/password}" method="post">
         <!-- tells password managers whose password this is -->

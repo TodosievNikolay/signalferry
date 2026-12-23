@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Get started', 'overview', ~{::article})}">
 <body>
 <article>
+    <form th:replace="~{parts :: unconfirmed}"></form>
     <h1>Send your first webhook</h1>
     <ol class="steps">
         <li th:classappend="${setup.key()} ? 'done'">

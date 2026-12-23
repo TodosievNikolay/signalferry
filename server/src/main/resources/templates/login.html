@@ -7,11 +7,14 @@
     <p class="notice problem" role="alert" th:if="${param.throttled}">Too many tries. Wait 15 minutes and try again.</p>
     <p class="notice" role="status" th:if="${param.expired}">Your session has ended. Sign in to go on.</p>
     <p class="notice" role="status" th:if="${param.out}">You are signed out.</p>
+    <p class="notice" role="status" th:if="${param.reset}">Your password is changed. Sign in with it.</p>
+    <p class="notice" role="status" th:if="${param.confirmed}">Thank you, your email address is confirmed.</p>
     <form class="stack" th:action="@{/login}" method="post">
         <label>Email address <input type="email" name="email" autocomplete="username" required autofocus></label>
         <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
         <button class="button" type="submit">Sign in</button>
     </form>
+    <p class="soft"><a th:href="@{/forgot-password}">Forgot your password?</a></p>
     <p class="soft" th:if="${signup}">New here? <a th:href="@{/signup}">Create an account</a></p>
     <p class="soft" th:unless="${signup}">No account yet? Ask a colleague for an invitation.</p>
 </section>

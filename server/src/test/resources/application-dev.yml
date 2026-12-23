@@ -7,6 +7,16 @@ signalferry:
     allow-private-networks: true
   dashboard:
     signup: true
+  # the mail server of DevServer keeps every email and shows it on http://localhost:8087/mail
+  mail:
+    host: localhost
+    port: 3025
+    security: none
+    from: SignalFerry <signalferry@example.com>
+  # to see a warning without waiting for a day
+  warnings:
+    every: 10s
+    after: 1m
 spring:
   web:
     resources:

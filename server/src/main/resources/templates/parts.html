@@ -57,6 +57,12 @@
        th:href="${path + (#strings.contains(path, '?') ? '&amp;' : '?') + 'cursor=' + next}">Older</a>
 </nav>
 
+<form th:fragment="unconfirmed" class="notice ask" th:if="${unconfirmed}" th:action="@{/app/account/confirmation}" method="post">
+    <p><strong th:text="${member.email()}">a@example.com</strong> is not confirmed yet. Open the link in the email from SignalFerry.
+        Until then you get no warnings about endpoints and cannot invite others.</p>
+    <button class="button quiet small" type="submit">Send a new link</button>
+</form>
+
 <p th:fragment="error(id, text)" class="error" th:id="${id}" th:if="${text != null}" th:text="${text}"></p>
 
 </body>

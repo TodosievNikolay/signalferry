@@ -1,6 +1,7 @@
 package io.github.todosievnikolay.signalferry.dashboard;
 
 import io.github.todosievnikolay.signalferry.account.DashboardProperties;
+import io.github.todosievnikolay.signalferry.account.EmailConfirmations;
 import io.github.todosievnikolay.signalferry.account.Member;
 import io.github.todosievnikolay.signalferry.delivery.Delivery;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
@@ -16,10 +17,12 @@ class OverviewController {
     private static final int LIST = 6;
 
     private final DashboardQueries queries;
+    private final EmailConfirmations confirmations;
     private final DashboardProperties properties;
 
-    OverviewController(DashboardQueries queries, DashboardProperties properties) {
+    OverviewController(DashboardQueries queries, EmailConfirmations confirmations, DashboardProperties properties) {
         this.queries = queries;
+        this.confirmations = confirmations;
         this.properties = properties;
     }
 
@@ -28,6 +31,7 @@ class OverviewController {
             Model model) {
         DashboardQueries.Setup setup = queries.setup(member.tenantId());
         model.addAttribute("setup", setup);
+        model.addAttribute("unconfirmed", confirmations.isMissing(member));
         model.addAttribute("apiUrl", properties.link(""));
         if (!setup.message()) {
             return "start";

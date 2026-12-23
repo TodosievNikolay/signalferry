@@ -13,8 +13,8 @@ Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka
   <img src="docs/images/overview-light.png" alt="Overview of the dashboard: deliveries of the last seven days, endpoints with problems and failed deliveries">
 </picture>
 
-> **Status: stage 2 of the [roadmap](ROADMAP.md).** The delivery engine, the API and the web dashboard work and are
-> tested. Nobody runs this in production yet.
+> **Status: stage 3 of the [roadmap](ROADMAP.md) is in progress.** The delivery engine, the API and the web dashboard
+> work and are tested. Nobody runs this in production yet.
 
 ## Why not just send an HTTP request?
 
@@ -24,6 +24,7 @@ Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka
 | The receiver is down | 10 attempts over about three days with jitter; `Retry-After` is respected; failed deliveries can be replayed |
 | One slow receiver blocks all others | Fair queue: a limit per endpoint and a circuit breaker |
 | One customer sends far too much | Limits per tenant, and in the queue tenants take turns |
+| Nobody notices that a customer gets nothing any more | An email to your team after a day of failures, and when an endpoint is switched off |
 | The history fills the disk | Old messages are deleted, by default after 30 days |
 | A customer registers `http://169.254.169.254/` to read your cloud credentials | Addresses are checked when the connection is made, so DNS rebinding does not help either |
 | The receiver cannot tell your requests from fake ones | [Standard Webhooks](https://www.standardwebhooks.com) signatures (HMAC-SHA256), secret rotation with an overlap |
@@ -39,8 +40,9 @@ Needs JDK 25. PostgreSQL starts by itself, Docker is not required.
 ```
 
 This starts the [dashboard](http://localhost:8086) and the API ([documentation](http://localhost:8086/docs)) on port
-8086, and a demo receiver on port 8087 that prints every webhook. The terminal shows the login of a demo account with a
-week of invented history. The same with the API only, in a second terminal:
+8086, and a demo receiver on port 8087 that prints every webhook and [shows every email](http://localhost:8087/mail)
+instead of sending it. The terminal shows the login of a demo account with a week of invented history. The same with
+the API only, in a second terminal:
 
 ```bash
 # 1. a tenant is you, the company that sends webhooks; the key is shown only once
@@ -73,6 +75,15 @@ curl -s localhost:8086/admin/tenants/$TENANT_ID/invitations -H "Authorization: B
      -H 'Content-Type: application/json' -d '{"email": "you@example.com"}'
 ```
 
+With a mail server (`SIGNALFERRY_SMTP_HOST` and the settings below it in [.env.example](.env.example)) SignalFerry sends
+invitations, links for a forgotten password and warnings about endpoints. Without one, people pass on the links from the
+dashboard, and the operator creates one for whoever has forgotten the password:
+
+```bash
+curl -s localhost:8086/admin/password-resets -H "Authorization: Bearer $SIGNALFERRY_ADMIN_TOKEN" \
+     -H 'Content-Type: application/json' -d '{"email": "you@example.com"}'
+```
+
 Every tenant may send 100 messages per second (ten times as many at once after a quiet moment), have 1,000 endpoints
 and keeps its history for 30 days. [.env.example](.env.example) shows how to change that for everybody. For one tenant,
 `GET /admin/tenants` finds its id, and this sets its limits; what is missing goes back to the default:
@@ -89,6 +100,7 @@ curl -s -X PUT localhost:8086/admin/tenants/$TENANT_ID/limits -H "Authorization:
 - Test event for a new endpoint; the page follows the attempts live
 - Pause endpoints, replace signing secrets, replay everything that failed during an outage
 - API keys, team, invitations
+- Emails when an endpoint keeps failing and when it is switched off, never more than one per hour
 - Light and dark, works on a phone and without JavaScript
 
 <picture>
@@ -115,12 +127,12 @@ One node, with clients, server, PostgreSQL and receiver all on the same desktop 
 
 | | |
 |---|---|
-| Full speed | 3,100 to 3,400 messages/s delivered, in one run only 2,000 |
-| Steady 200/s, from the API call to the arrival | p50 6 to 16 ms · p95 17 to 88 ms · p99 17 to 120 ms |
-| Deleting old messages at the same time | 8,000 to 12,000 messages/s, deliveries stay as fast |
+| Full speed | 2,000 to 3,400 messages/s delivered |
+| Steady 200/s, from the API call to the arrival | p50 6 to 16 ms · p95 9 to 88 ms · p99 12 to 120 ms |
+| Deleting old messages at the same time | 8,000 to 18,000 messages/s, deliveries can get slower: p99 up to 318 ms |
 
-The range of seven runs (two for the last line) of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java);
-one and the same version varies that much. Repeat it with `./mvnw -pl e2e exec:java`. It says nothing about a real
+The range of eight runs (seven for the last line) of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java);
+one and the same version varies that much, also because other programs were running. Repeat it with `./mvnw -pl e2e exec:java`. It says nothing about a real
 network or a long backlog.
 
 ## Tests

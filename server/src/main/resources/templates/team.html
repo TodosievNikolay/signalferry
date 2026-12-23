@@ -28,7 +28,7 @@
         <h2>Invite somebody</h2>
         <form class="filters" th:action="@{/app/team/invitations}" method="post">
             <label>Email address <input type="email" name="email" required maxlength="254" autocomplete="off" th:value="${email}" th:aria-describedby="${errors.get('email') != null ? 'email-error' : null}"></label>
-            <button class="button" type="submit">Create a link</button>
+            <button class="button" type="submit" th:text="${mail} ? 'Send an invitation' : 'Create a link'">Create a link</button>
         </form>
         <p th:replace="~{parts :: error('email-error', ${errors.get('email')})}"></p>
         <div class="table" th:unless="${invitations.isEmpty()}"><table>

@@ -17,10 +17,10 @@ Done:
 - Deleting old messages, with a retention per tenant. Partitioning is not needed yet, see
   [the measurement](docs/ARCHITECTURE.md#old-messages-are-deleted-row-by-row-without-partitions)
 - Limits per tenant: messages per second, endpoints, payload size, share of the queue
+- Email: warnings about endpoints, invitations, password reset, confirmation of addresses
 
 Next:
 
-- Email: a warning before an endpoint is switched off, invitations, password reset
 - Roles in a team and a second factor for signing in
 - Rotation of the master key
 - Load test over a real network, a backup that has been restored at least once

@@ -1,9 +1,12 @@
 package io.github.todosievnikolay.signalferry.dashboard;
 
 import io.github.todosievnikolay.signalferry.account.AccountService;
+import io.github.todosievnikolay.signalferry.account.EmailConfirmations;
+import io.github.todosievnikolay.signalferry.account.Emails;
 import io.github.todosievnikolay.signalferry.account.InvitationService;
 import io.github.todosievnikolay.signalferry.account.Member;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
+import io.github.todosievnikolay.signalferry.mail.Mails;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
@@ -33,14 +36,18 @@ class SettingsPages {
     private final InvitationService invitations;
     private final LimitService limits;
     private final EndpointService endpoints;
+    private final EmailConfirmations confirmations;
+    private final Mails mails;
 
     SettingsPages(TenantService tenants, AccountService accounts, InvitationService invitations, LimitService limits,
-            EndpointService endpoints) {
+            EndpointService endpoints, EmailConfirmations confirmations, Mails mails) {
         this.tenants = tenants;
         this.accounts = accounts;
         this.invitations = invitations;
         this.limits = limits;
         this.endpoints = endpoints;
+        this.confirmations = confirmations;
+        this.mails = mails;
     }
 
     @GetMapping("/app/keys")
@@ -74,22 +81,23 @@ class SettingsPages {
 
     @PostMapping("/app/team/invitations")
     String invite(@AuthenticationPrincipal Member member, @RequestParam String email, Model model,
-            HttpServletResponse response) {
-        String error = null;
-        // a full check is impossible; the invited person proves the address by getting the link
-        if (!email.strip().matches("[^@\\s]+@[^@\\s]+") || email.length() > 254) {
-            error = "This is not an email address.";
-        } else {
+            HttpServletResponse response, RedirectAttributes redirect) {
+        String error = "This is not an email address.";
+        if (Emails.looksValid(email)) {
             try {
+                if (mails.enabled()) {
+                    invitations.inviteByEmail(member, email);
+                    redirect.addFlashAttribute("notice", "Invitation sent to " + email.strip() + ".");
+                    return "redirect:/app/team";
+                }
                 model.addAttribute("created", invitations.invite(member.tenantId(), email));
+                return team(member, "", Map.of(), model);
             } catch (ConflictException e) {
                 error = e.getMessage();
             }
         }
-        if (error != null) {
-            response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
-        }
-        return team(member, error == null ? "" : email, error == null ? Map.of() : Map.of("email", error), model);
+        response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
+        return team(member, email, Map.of("email", error), model);
     }
 
     @PostMapping("/app/team/invitations/{id}/withdraw")
@@ -107,9 +115,27 @@ class SettingsPages {
     }
 
     @GetMapping("/app/account")
-    String account(Model model) {
-        model.addAttribute("errors", Map.of());
-        return "account";
+    String account(@AuthenticationPrincipal Member member, Model model) {
+        return account(member, Map.of(), model);
+    }
+
+    @PostMapping("/app/account/confirmation")
+    String confirmEmail(@AuthenticationPrincipal Member member, RedirectAttributes redirect) {
+        if (confirmations.request(member)) {
+            redirect.addFlashAttribute("notice", "Sent. Open the link in the email to confirm your address.");
+        } else {
+            redirect.addFlashAttribute("problem", "There were several emails to this address already. Try again in an hour.");
+        }
+        return "redirect:/app/account";
+    }
+
+    @PostMapping("/app/account/warnings")
+    String warnings(@AuthenticationPrincipal Member member, @RequestParam(defaultValue = "false") boolean wanted,
+            RedirectAttributes redirect) {
+        accounts.setWantsWarnings(member, wanted);
+        redirect.addFlashAttribute("notice", wanted ? "You get emails about endpoints with problems."
+                : "You get no more emails about endpoints.");
+        return "redirect:/app/account";
     }
 
     @PostMapping("/app/account/password")
@@ -120,17 +146,25 @@ class SettingsPages {
             accounts.changePassword(member, current, next, session.getId());
         } catch (InvalidRequestException e) {
             response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
-            model.addAttribute("errors", Map.of("password", e.getMessage()));
-            return "account";
+            return account(member, Map.of("password", e.getMessage()), model);
         }
         redirect.addFlashAttribute("notice", "Password changed. All other sessions of yours have ended.");
         return "redirect:/app/account";
+    }
+
+    private String account(Member member, Map<String, String> errors, Model model) {
+        model.addAttribute("mail", mails.enabled());
+        model.addAttribute("unconfirmed", confirmations.isMissing(member));
+        model.addAttribute("wantsWarnings", accounts.wantsWarnings(member));
+        model.addAttribute("errors", errors);
+        return "account";
     }
 
     private String team(Member member, String email, Map<String, String> errors, Model model) {
         model.addAttribute("members", accounts.list(member.tenantId()));
         model.addAttribute("invitations", invitations.list(member.tenantId()));
         model.addAttribute("email", email);
+        model.addAttribute("mail", mails.enabled());
         model.addAttribute("errors", errors);
         return "team";
     }
