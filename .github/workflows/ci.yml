@@ -77,6 +77,14 @@ jobs:
       - if: failure()
         run: docker compose logs
 
+  small-server:
+    name: A server with 1 GB of memory is enough for a demonstration
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: e2e/small-server/run.sh
+
   server:
     name: A new server with ${{ matrix.os }} is set up and answers with https
     strategy:

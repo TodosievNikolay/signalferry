@@ -1,0 +1,80 @@
+#!/bin/bash
+# Installs SignalFerry with scripts/setup-server.sh on a new virtual server with less than 1 GB of memory, sends messages
+# to it, also during an update, and checks that nothing is lost and that the memory is enough.
+#
+# Needs Ubuntu with KVM and Node, and installs QEMU. CI runs this.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+here=e2e/small-server
+work=$(mktemp -d)
+step() { echo; echo "== $(date +%T) $*"; }
+
+step "Starting a server with Ubuntu 24.04, 2 cores and 960 MB"
+sudo apt-get update -qq
+sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils > /dev/null
+curl -fsS -o "$work/disk.img" https://cloud-images.ubuntu.com/releases/noble/release/ubuntu-24.04-server-cloudimg-amd64.img
+qemu-img resize -q "$work/disk.img" 30G
+ssh-keygen -q -t ed25519 -N '' -f "$work/key"
+cat > "$work/user-data" <<END
+#cloud-config
+ssh_authorized_keys: ["$(cat "$work/key.pub")"]
+END
+cloud-localds "$work/seed.img" "$work/user-data"
+# hosts keep a little of the memory for themselves, so it is less than 1024
+sudo qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 960 -display none -daemonize -pidfile "$work/pid" \
+    -serial "file:$work/console.log" -drive "file=$work/disk.img,if=virtio" -drive "file=$work/seed.img,if=virtio,format=raw" \
+    -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:8443-:443
+trap 'sudo kill "$(sudo cat "$work/pid")"' EXIT
+server() {
+    ssh -q -i "$work/key" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 \
+        -o ServerAliveInterval=15 ubuntu@127.0.0.1 "cd /opt/signalferry 2> /dev/null; $*"
+}
+for _ in $(seq 60); do server true && break; sleep 2; done
+server 'cloud-init status --wait > /dev/null || true; free -m'
+
+step "Installing"
+git archive HEAD | server 'sudo mkdir -p /opt/signalferry && sudo tar x -C /opt/signalferry'
+server 'time sudo /opt/signalferry/scripts/setup-server.sh localhost'
+server 'sudo grep COMPOSE_FILE .env; swapon; sudo docker compose logs signalferry | grep "Dispatcher started"'
+
+step "Letting it send webhooks to this computer, which is not allowed on a real server"
+server "sudo tee docker-compose.ci.yml > /dev/null; sudo sed -i '/^COMPOSE_FILE=/s/\$/:docker-compose.ci.yml/' .env" <<'END'
+services:
+  signalferry:
+    environment:
+      SIGNALFERRY_ALLOW_HTTP: "true"
+      SIGNALFERRY_ALLOW_PRIVATE_NETWORKS: "true"
+END
+server 'sudo docker compose up -d --quiet-pull 2> /dev/null; curl --retry 60 --retry-delay 2 --retry-all-errors -fsS localhost:8086/actuator/health 2> /dev/null; echo'
+KEY=$(server 'curl -fsS localhost:8086/admin/tenants -H "Content-Type: application/json" -d "{\"name\": \"load\"}" \
+    -H "Authorization: Bearer $(sudo grep ^SIGNALFERRY_ADMIN_TOKEN= .env | cut -d= -f2-)"' | jq -r .apiKey)
+export KEY URL=https://localhost:8443 RECEIVER=10.0.2.2 NODE_TLS_REJECT_UNAUTHORIZED=0 NODE_NO_WARNINGS=1
+memory() { server 'free -m; sudo docker stats --no-stream --format "{{.Name}}  {{.MemUsage}}  {{.CPUPerc}}"'; }
+
+step "Normal messages, then the largest ones"
+node $here/load.mjs normal 9001 80 500 25
+node $here/load.mjs large 9002 5 250000 20
+memory
+
+step "An update while messages keep coming"
+node $here/load.mjs update 9003 5 500 &
+load=$!
+server 'echo "// changed" | sudo tee -a server/src/main/java/io/github/todosievnikolay/signalferry/SignalFerryApplication.java > /dev/null
+    time sudo docker compose up -d --build --quiet-pull 2> /dev/null'
+memory
+kill -TERM $load
+wait $load
+
+step "Doing nothing"
+sleep 20
+server 'vmstat -w 20 2 | tail -1 | awk "{ print 100 - \$15 \"% of both cores\" }"'
+memory
+
+step "Was the memory enough?"
+server 'sudo docker compose ps --format "{{.Service}} {{.Status}}"; df -h / | tail -1'
+if server 'sudo journalctl -k | grep -iE "out of memory|oom-kill"'; then
+    echo "The memory was not enough." >&2
+    exit 1
+fi
+test "$(server 'sudo docker inspect --format "{{.RestartCount}}" $(sudo docker compose ps -q) | sort -u')" = 0
+server 'sudo scripts/backup.sh'

@@ -1,0 +1,19 @@
+# In addition to the other two files on a server with 1 or 2 GB of memory, where SignalFerry shares it with PostgreSQL and
+# with the building of updates. scripts/setup-server.sh adds this file by itself. e2e/small-server tests it with 1 GB.
+services:
+  postgres:
+    command: postgres -c shared_buffers=64MB -c max_connections=30
+
+  signalferry:
+    environment:
+      # if the memory for objects is ever used up, Docker starts the server again, and unfinished deliveries are repeated
+      JAVA_TOOL_OPTIONS: >-
+        -Xmx192m -XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ReservedCodeCacheSize=64m -XX:+ExitOnOutOfMemoryError
+      MALLOC_ARENA_MAX: 2
+      # messages can have 256 KB, so fewer of them at the same time
+      DB_POOL_SIZE: 8
+      SERVER_TOMCAT_THREADS_MAX: 25
+      SIGNALFERRY_DISPATCHER_BATCHSIZE: 25
+      SIGNALFERRY_DISPATCHER_MAXINFLIGHT: 64
+      SIGNALFERRY_DISPATCHER_MAXINFLIGHTPERTENANT: 32
+    mem_limit: ${SIGNALFERRY_MEMORY:-640m}

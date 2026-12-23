@@ -2,11 +2,13 @@
 
 You need
 
-- a server with Ubuntu 24.04 or newer, 2 cores, 4 GB of memory and 40 GB of disk, x86 or ARM
+- a server with Ubuntu 24.04 or newer, 2 cores, 4 GB of memory and 40 GB of disk, x86 or ARM. 1 GB of memory and 30 GB of
+  disk are enough to show it to people: the script then adds swap space and makes
+  [everything smaller](../docker-compose.small.yml)
 - a domain, for example `hooks.example.com`, whose A record is the address of the server. If the server has an IPv6 address
   too, add it as AAAA
 
-Some hosts, for example Oracle, also close ports in their own panel. Open 80 and 443 there for everybody.
+Some hosts, for example Azure and Oracle, also close ports in their own panel. Open 80 and 443 there for everybody.
 
 Then, as root on the server (`sudo -i` if you sign in as somebody else):
 

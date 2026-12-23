@@ -21,12 +21,27 @@ fi
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 
+compose_files=docker-compose.yml:docker-compose.server.yml
+if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)" -lt 3000 ]; then
+    compose_files=$compose_files:docker-compose.small.yml
+    # building an update needs more memory than such a server has left
+    if [ -z "$(swapon --noheadings)" ] && [ ! -e /swapfile ]; then
+        echo "Little memory: adding 2 GB of swap space in /swapfile"
+        (umask 077 && fallocate -l 2G /swapfile)
+        mkswap /swapfile > /dev/null
+        swapon /swapfile
+        echo "/swapfile none swap sw 0 0" >> /etc/fstab
+    fi
+fi
+
 echo "1/4 Programs"
 export DEBIAN_FRONTEND=noninteractive
+# a new server often installs its own updates in the first minutes
+install="apt-get install -y -qq -o DPkg::Lock::Timeout=600"
 apt-get update -qq
-apt-get install -y -qq cron curl openssl unattended-upgrades > /dev/null
+$install cron curl openssl unattended-upgrades > /dev/null
 if ! docker compose version > /dev/null 2>&1; then
-    apt-get install -y -qq docker.io docker-buildx docker-compose-v2 > /dev/null
+    $install docker.io docker-buildx docker-compose-v2 > /dev/null
 fi
 # security updates every day
 cat > /etc/apt/apt.conf.d/20auto-upgrades <<'END'
@@ -45,7 +60,7 @@ else
     (
         umask 077
         {
-            echo "COMPOSE_FILE=docker-compose.yml:docker-compose.server.yml"
+            echo "COMPOSE_FILE=$compose_files"
             echo "SIGNALFERRY_DOMAIN=$domain"
             echo "DB_PASSWORD=$(openssl rand -hex 24)"
             echo "SIGNALFERRY_ADMIN_TOKEN=$(openssl rand -hex 32)"
