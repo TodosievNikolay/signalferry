@@ -35,7 +35,8 @@ public class TenantService {
     public record NewTenant(UUID id, String name, String apiKey) {
     }
 
-    public record Listed(UUID id, String name, Instant createdAt, TenantLimits limits) {
+    /** @param messages stored in this calendar month (UTC) */
+    public record Listed(UUID id, String name, Instant createdAt, long messages, TenantLimits limits) {
     }
 
     /** @param key the full key; this is the only time it is shown */
@@ -62,11 +63,14 @@ public class TenantService {
     }
 
     Page<Listed> list(@Nullable UUID cursor, int limit) {
-        return Page.of(jdbc.sql("select t.id, t.name, t.created_at, " + LimitService.COLUMNS
-                        + " from tenant t where t.id < :cursor order by t.id desc limit :limit")
+        return Page.of(jdbc.sql("select t.id, t.name, t.created_at, " + LimitService.COLUMNS + """
+                        , (select coalesce(sum(c.messages), 0) from message_count c where c.tenant_id = t.id
+                              and c.month = date_trunc('month', now() at time zone 'UTC')::date) as messages
+                        from tenant t where t.id < :cursor order by t.id desc limit :limit""")
                 .param("cursor", cursor == null ? Page.START : cursor).param("limit", limit + 1)
                 .query((rs, row) -> new Listed(rs.getObject("id", UUID.class), rs.getString("name"),
-                        rs.getObject("created_at", OffsetDateTime.class).toInstant(), limits.read(rs)))
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(), rs.getLong("messages"),
+                        limits.read(rs)))
                 .list(), limit, Listed::id);
     }
 

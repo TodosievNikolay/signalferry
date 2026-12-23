@@ -53,6 +53,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage()));
     }
 
+    @ExceptionHandler
+    ProblemDetail usedUp(MonthlyLimitException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.PAYMENT_REQUIRED, e.getMessage());
+    }
+
     /** The details go to the log only: a stack trace or an SQL text is no business of the client. */
     @ExceptionHandler
     ProblemDetail unexpected(Exception e) {

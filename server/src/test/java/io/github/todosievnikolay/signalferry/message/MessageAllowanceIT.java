@@ -84,7 +84,7 @@ class MessageAllowanceIT {
     }
 
     private static int takeUntilRefused(MessageAllowance node, UUID tenant, int perSecond) {
-        TenantLimits limits = new TenantLimits(perSecond, 1, 1, 1);
+        TenantLimits limits = new TenantLimits(perSecond, 1, 1, 1, null, false, null);
         for (int taken = 0; ; taken++) {
             try {
                 node.take(tenant, limits);

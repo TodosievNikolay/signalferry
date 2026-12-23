@@ -31,7 +31,7 @@ public final class DevServer {
     public static void main(String[] args) throws IOException {
         startDemoReceiver(new MailServer(MAIL_PORT));
         SpringApplication application = new SpringApplication(SignalFerryApplication.class);
-        application.setAdditionalProfiles("dev");
+        application.setAdditionalProfiles("hosted", "dev");
         application.addInitializers(new TestDatabase());
         ConfigurableApplicationContext context = application.run(args);
         Member member = DemoData.create(context, RECEIVER_PORT);

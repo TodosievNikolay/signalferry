@@ -28,16 +28,7 @@
         </tr></tbody>
     </table></div>
 
-    <section>
-        <h2>Limits</h2>
-        <dl class="facts">
-            <div><dt>Messages</dt><dd th:text="|${@ui.count(limits.messagesPerSecond())} per second, up to ${@ui.count(limits.burst())} at once after a quiet moment|">100 per second</dd></div>
-            <div><dt>Payload</dt><dd th:text="|${@ui.size(limits.payloadBytes())} for one message|">256 KB</dd></div>
-            <div><dt>Endpoints</dt><dd th:text="|${@ui.count(endpoints)} of ${@ui.count(limits.endpoints())} used|">4 of 1,000 used</dd></div>
-            <div><dt>History</dt><dd th:text="|deleted after ${@ui.plural(limits.retentionDays(), 'day', 'days')}|">deleted after 30 days</dd></div>
-        </dl>
-        <p class="soft">A message over the limit is answered with 429. Wait a second and send it again.</p>
-    </section>
+    <p class="soft">How much you may send, and how much you have sent: see <a th:href="@{/app/usage}">your usage</a>.</p>
 </article>
 </body>
 </html>

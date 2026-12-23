@@ -5,7 +5,9 @@ import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
+import io.github.todosievnikolay.signalferry.tenant.TenantLimits;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
+import io.github.todosievnikolay.signalferry.usage.UsageService;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.ContentTooLargeException;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
@@ -43,11 +45,12 @@ public class MessageService {
     private final ApplicationEventPublisher events;
     private final MessageAllowance allowance;
     private final LimitService limits;
+    private final UsageService usage;
     private final TransactionTemplate transactions;
     private final EventCatalogue catalogue;
 
     MessageService(JdbcClient jdbc, ConsumerService consumers, JsonMapper json, ApplicationEventPublisher events,
-            MessageAllowance allowance, LimitService limits, TransactionTemplate transactions,
+            MessageAllowance allowance, LimitService limits, UsageService usage, TransactionTemplate transactions,
             EventCatalogue catalogue) {
         this.jdbc = jdbc;
         this.consumers = consumers;
@@ -55,6 +58,7 @@ public class MessageService {
         this.events = events;
         this.allowance = allowance;
         this.limits = limits;
+        this.usage = usage;
         this.transactions = transactions;
         this.catalogue = catalogue;
     }
@@ -78,11 +82,12 @@ public class MessageService {
         }
         allowance.take(caller.tenantId(), caller.limits());
         return transactions.execute(status ->
-                store(caller.tenantId(), consumerKey, eventType, payload, data, idempotencyKey));
+                store(caller, consumerKey, eventType, payload, data, idempotencyKey));
     }
 
-    private Accepted store(UUID tenantId, String consumerKey, String eventType, JsonNode payload, String data,
+    private Accepted store(TenantPrincipal caller, String consumerKey, String eventType, JsonNode payload, String data,
             @Nullable String idempotencyKey) {
+        UUID tenantId = caller.tenantId();
         Consumer consumer = consumers.get(tenantId, consumerKey);
         UUID id = Ids.next();
         byte[] requestHash = Hashing.sha256(eventType + "\n" + data);
@@ -91,6 +96,7 @@ public class MessageService {
             return replay(consumer, idempotencyKey, requestHash);
         }
         int deliveries = queue(tenantId, id, matchingEndpoints(consumer, eventType)).size();
+        usage.count(tenantId, caller.limits());
         return new Accepted(id, deliveries, false);
     }
 
@@ -108,8 +114,13 @@ public class MessageService {
                 ? json.createObjectNode().put("message", "This is a test event from SignalFerry.")
                 : json.readTree(catalogue.find(tenantId, example).map(EventType::example).orElseThrow(
                         () -> new InvalidRequestException("the list of events has no example of " + example)));
-        allowance.take(tenantId, limits.of(tenantId));
-        return transactions.execute(status -> storeTest(tenantId, consumerKey, endpointId, eventType, payload));
+        TenantLimits allowed = limits.of(tenantId);
+        allowance.take(tenantId, allowed);
+        return transactions.execute(status -> {
+            TestEvent test = storeTest(tenantId, consumerKey, endpointId, eventType, payload);
+            usage.count(tenantId, allowed);
+            return test;
+        });
     }
 
     private TestEvent storeTest(UUID tenantId, String consumerKey, UUID endpointId, String eventType, JsonNode payload) {

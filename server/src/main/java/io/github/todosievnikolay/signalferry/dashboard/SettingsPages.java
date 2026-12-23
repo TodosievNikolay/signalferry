@@ -7,9 +7,7 @@ import io.github.todosievnikolay.signalferry.account.InvitationService;
 import io.github.todosievnikolay.signalferry.account.Member;
 import io.github.todosievnikolay.signalferry.account.Role;
 import io.github.todosievnikolay.signalferry.account.SecondFactors;
-import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
 import io.github.todosievnikolay.signalferry.mail.Mails;
-import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
@@ -36,19 +34,15 @@ class SettingsPages {
     private final TenantService tenants;
     private final AccountService accounts;
     private final InvitationService invitations;
-    private final LimitService limits;
-    private final EndpointService endpoints;
     private final EmailConfirmations confirmations;
     private final SecondFactors secondFactors;
     private final Mails mails;
 
-    SettingsPages(TenantService tenants, AccountService accounts, InvitationService invitations, LimitService limits,
-            EndpointService endpoints, EmailConfirmations confirmations, SecondFactors secondFactors, Mails mails) {
+    SettingsPages(TenantService tenants, AccountService accounts, InvitationService invitations,
+            EmailConfirmations confirmations, SecondFactors secondFactors, Mails mails) {
         this.tenants = tenants;
         this.accounts = accounts;
         this.invitations = invitations;
-        this.limits = limits;
-        this.endpoints = endpoints;
         this.confirmations = confirmations;
         this.secondFactors = secondFactors;
         this.mails = mails;
@@ -57,8 +51,6 @@ class SettingsPages {
     @GetMapping("/app/keys")
     String keys(@AuthenticationPrincipal Member member, Model model) {
         model.addAttribute("keys", tenants.listKeys(member.tenantId()));
-        model.addAttribute("limits", limits.of(member.tenantId()));
-        model.addAttribute("endpoints", endpoints.count(member.tenantId()));
         return "keys";
     }
 

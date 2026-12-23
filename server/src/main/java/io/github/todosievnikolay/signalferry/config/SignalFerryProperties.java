@@ -21,6 +21,8 @@ import org.springframework.validation.annotation.Validated;
  * All settings; see application.yml for the defaults and their reasons.
  *
  * @param otherMasterKeys can still read what they have encrypted; needed while the master key is replaced
+ * @param plans           what a hosted installation offers, the first one for everybody who has no other; usually empty
+ * @param plansContact    the email address that people write to if they want another plan
  */
 @Validated
 @ConfigurationProperties("signalferry")
@@ -35,6 +37,8 @@ public record SignalFerryProperties(
         @NotNull @Valid Retry retry,
         @NotNull @Valid Circuit circuit,
         @NotNull @Valid Limits limits,
+        @NotNull List<@NotNull @Valid Plan> plans,
+        @Nullable String plansContact,
         @NotNull @Valid CleanUp cleanUp,
         @NotNull @Valid Mail mail,
         @NotNull @Valid Warnings warnings) {
@@ -89,13 +93,37 @@ public record SignalFerryProperties(
     }
 
     /**
-     * What every tenant may use, unless the operator has set something else for it.
+     * What every tenant may use, unless its plan says something else or the operator has set something for it.
      */
     public record Limits(
             @Min(1) int messagesPerSecond,
             @Min(1) int endpoints,
             @NotNull DataSize payload,
             @Min(1) int retentionDays) {
+    }
+
+    /**
+     * @param id        the database contains it, so it must stay the same
+     * @param price     as people read it; SignalFerry does not collect money
+     * @param softLimit whether more messages than that are accepted as well
+     */
+    public record Plan(
+            @NotBlank String id,
+            @NotBlank String name,
+            @NotBlank String price,
+            @Min(1) long messagesPerMonth,
+            boolean softLimit,
+            @NotNull @Valid Limits limits) {
+    }
+
+    @AssertTrue(message = "every plan needs an id of its own")
+    public boolean isEveryPlanUnique() {
+        return plans == null || plans.stream().map(Plan::id).distinct().count() == plans.size();
+    }
+
+    @AssertTrue(message = "plans-contact is required when there are plans")
+    public boolean isPlansContactKnown() {
+        return plans == null || plans.isEmpty() || (plansContact != null && !plansContact.isBlank());
     }
 
     /**

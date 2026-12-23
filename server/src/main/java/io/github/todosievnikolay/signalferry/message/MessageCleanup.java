@@ -37,9 +37,10 @@ class MessageCleanup {
      */
     private static final String FIND = """
             with oldest_kept as materialized (
-                select id as tenant_id,
-                       uuidv7(make_interval(days => -coalesce(retention_days, :defaultDays))) as message_id
-                from tenant
+                select t.id as tenant_id,
+                       uuidv7(make_interval(days => -coalesce(t.retention_days, p.days, :defaultDays))) as message_id
+                from tenant t
+                left join unnest(:plans, :planDays) as p(plan, days) on p.plan = coalesce(t.plan, :firstPlan::text)
             )
             select c.id as consumer_id, old.id as message_id
             from consumer c
@@ -59,6 +60,7 @@ class MessageCleanup {
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
     private final int defaultDays;
+    private final List<SignalFerryProperties.Plan> plans;
     private final int batchSize;
     private final Counter deleted;
 
@@ -67,6 +69,7 @@ class MessageCleanup {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.defaultDays = properties.limits().retentionDays();
+        this.plans = properties.plans();
         this.batchSize = properties.cleanUp().batchSize();
         this.deleted = Counter.builder("signalferry.messages.deleted")
                 .description("messages older than the retention of their tenant").register(metrics);
@@ -117,6 +120,9 @@ class MessageCleanup {
         // same moment, it is always the clean-up that gives way.
         jdbc.sql("set local lock_timeout = '200ms'").update();
         List<Old> old = jdbc.sql(FIND).param("defaultDays", defaultDays).param("batch", batchSize).param("from", from)
+                .param("plans", new SqlArrayValue("text", plans.stream().map(SignalFerryProperties.Plan::id).toArray()))
+                .param("planDays", new SqlArrayValue("int", plans.stream().map(plan -> plan.limits().retentionDays()).toArray()))
+                .param("firstPlan", plans.isEmpty() ? null : plans.getFirst().id())
                 .query((rs, row) -> new Old(rs.getObject("consumer_id", UUID.class), rs.getObject("message_id", UUID.class)))
                 .list();
         SqlArrayValue ids = new SqlArrayValue("uuid", old.stream().map(Old::messageId).toArray());

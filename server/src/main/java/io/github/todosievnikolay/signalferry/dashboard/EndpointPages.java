@@ -15,6 +15,7 @@ import io.github.todosievnikolay.signalferry.portal.PortalLimits;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
+import io.github.todosievnikolay.signalferry.web.MonthlyLimitException;
 import io.github.todosievnikolay.signalferry.web.TooManyRequestsException;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
@@ -204,6 +205,11 @@ class EndpointPages {
                     example.isEmpty() ? null : example).deliveryId());
         } catch (ConflictException | InvalidRequestException | TooManyRequestsException e) {
             redirect.addFlashAttribute("problem", sentence(e.getMessage()));
+            return "redirect:" + endpoint(scope, id);
+        } catch (MonthlyLimitException e) {
+            // the plan of the company is no business of its customers
+            redirect.addFlashAttribute("problem", scope.portal()
+                    ? "Nothing can be sent at the moment. Please tell " + scope.customer().company() + "." : sentence(e.getMessage()));
             return "redirect:" + endpoint(scope, id);
         }
     }

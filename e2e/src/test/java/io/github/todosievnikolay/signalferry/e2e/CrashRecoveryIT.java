@@ -83,6 +83,7 @@ class CrashRecoveryIT {
             assertThat(receiver.arrivals().keySet()).containsExactlyInAnyOrderElementsOf(accepted);
             assertThat(receiver.invalid()).isZero();
             assertThat(cluster.count("select count(*) from delivery where status = 'SUCCEEDED'")).isEqualTo(MESSAGES);
+            assertThat(cluster.count("select sum(messages)::bigint from message_count")).as("counted for the plan").isEqualTo(MESSAGES);
             // sending twice is allowed, but only for what the dead node was working on
             assertThat(cutOff).containsAll(duplicates);
             assertThat(cutOff.size()).as("no more than one node may have in flight").isLessThanOrEqualTo(ENDPOINTS * PER_ENDPOINT);

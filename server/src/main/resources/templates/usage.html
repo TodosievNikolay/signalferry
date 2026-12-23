@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Usage', 'usage', ~{::article})}">
+<body>
+<article>
+    <h1>Usage</h1>
+    <section class="sheet used" aria-label="This month">
+        <p class="total"><strong th:text="${@ui.count(usage.messages())}">8,412</strong>
+            <span th:text="|${usage.messagesPerMonth() == null ? '' : 'of ' + @ui.count(usage.messagesPerMonth()) + ' '}messages in ${@ui.month(usage.from())}|">of 50,000 messages in December 2026</span></p>
+        <th:block th:if="${usage.messagesPerMonth() != null}">
+            <svg class="meter" width="100%" height="10" aria-hidden="true"><rect class="track" width="100%" height="10" rx="2"/>
+                <rect th:class="${usage.usedUp() and !usage.softLimit() ? 'bad' : usage.usedUp() or usage.almostUsedUp() ? 'waiting' : 'good'}" th:width="|${usage.percent()}%|" height="10" rx="2"/></svg>
+            <p th:if="${usage.usedUp() and !usage.softLimit()}"><span th:replace="~{parts :: used}"></span></p>
+            <p class="soft" th:if="${!usage.usedUp()}" th:text="|${usage.percent()}% used. Counting starts again on ${@ui.day(usage.until())} (UTC).|">16% used.</p>
+            <p th:if="${usage.usedUp() and usage.softLimit()}">You have sent more than your plan includes. Nothing is refused.</p>
+        </th:block>
+        <p class="soft">Every message counts once, however many endpoints get it and however many attempts it needs. Tests count too.</p>
+    </section>
+
+    <section>
+        <h2>What you may use</h2>
+        <dl class="facts">
+            <div><dt>Messages</dt><dd th:text="|${@ui.count(limits.messagesPerSecond())} per second, up to ${@ui.count(limits.burst())} at once after a quiet moment|">100 per second</dd></div>
+            <div><dt>Payload</dt><dd th:text="|${@ui.size(limits.payloadBytes())} for one message|">256 KB</dd></div>
+            <div><dt>Endpoints</dt><dd th:text="|${@ui.count(endpoints)} of ${@ui.count(limits.endpoints())} used|">4 of 1,000 used</dd></div>
+            <div><dt>History</dt><dd th:text="|deleted after ${@ui.plural(limits.retentionDays(), 'day', 'days')}|">deleted after 30 days</dd></div>
+        </dl>
+        <p class="soft">A message over the limit per second is answered with 429. Wait a second and send it again.</p>
+    </section>
+
+    <section th:unless="${plans.isEmpty()}">
+        <h2>Plans</h2>
+        <div class="table plans"><table>
+            <thead><tr><td></td><th scope="col" th:each="plan : ${plans}"><strong th:text="${plan.name()}">Free</strong><th:block th:if="${plan.id() == limits.plan()}"> (yours)</th:block></th></tr></thead>
+            <tbody>
+            <tr><th scope="row">Price</th><td th:each="plan : ${plans}" th:text="${plan.price()}">€0</td></tr>
+            <tr><th scope="row">Messages in a month</th><td th:each="plan : ${plans}" th:text="${@ui.count(plan.messagesPerMonth())}">50,000</td></tr>
+            <tr><th scope="row">After that</th><td th:each="plan : ${plans}" th:text="${plan.softLimit() ? 'still accepted' : 'refused with 402'}">refused with 402</td></tr>
+            <tr><th scope="row">Messages per second</th><td th:each="plan : ${plans}" th:text="${@ui.count(plan.limits().messagesPerSecond())}">10</td></tr>
+            <tr><th scope="row">Endpoints</th><td th:each="plan : ${plans}" th:text="${@ui.count(plan.limits().endpoints())}">50</td></tr>
+            <tr><th scope="row">Payload</th><td th:each="plan : ${plans}" th:text="${@ui.size(plan.limits().payload().toBytes())}">256 KB</td></tr>
+            <tr><th scope="row">History</th><td th:each="plan : ${plans}" th:text="${@ui.plural(plan.limits().retentionDays(), 'day', 'days')}">7 days</td></tr>
+            </tbody>
+        </table></div>
+        <p>To change your plan, write to <a th:href="|mailto:${contact}|" th:text="${contact}">plans@example.com</a>.</p>
+    </section>
+
+    <section th:unless="${before.isEmpty()}">
+        <h2>Earlier months</h2>
+        <div class="table months"><table>
+            <thead><tr><th scope="col">Month</th><th scope="col" class="number">Messages</th></tr></thead>
+            <tbody><tr th:each="month : ${before}"><td th:text="${@ui.month(month.start())}">November 2026</td><td class="number" th:text="${@ui.count(month.messages())}">41,200</td></tr></tbody>
+        </table></div>
+    </section>
+</article>
+</body>
+</html>

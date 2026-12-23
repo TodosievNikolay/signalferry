@@ -112,6 +112,8 @@ signalferry:
     # never more than max-request-size
     payload: 256KB
     retention-days: ${SIGNALFERRY_RETENTION_DAYS:30}
+  # none: every tenant has the limits above, and messages are counted but not limited. See application-hosted.yml
+  plans: []
   clean-up:
     every: 10m
     batch-size: 500

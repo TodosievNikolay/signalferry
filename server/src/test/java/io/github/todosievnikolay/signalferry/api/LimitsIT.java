@@ -13,6 +13,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,16 +48,19 @@ class LimitsIT {
     @Test
     void theOperatorChangesLimitsAndTheTenantSeesThem() {
         assertThat(api.get("/v1/limits").text())
-                .isEqualTo("{\"messagesPerSecond\":10000,\"endpoints\":1000,\"payloadBytes\":20480,\"retentionDays\":30}");
+                .isEqualTo("{\"messagesPerSecond\":10000,\"endpoints\":1000,\"payloadBytes\":20480,\"retentionDays\":30,"
+                        + "\"messagesPerMonth\":null,\"softLimit\":false,\"plan\":null}");
 
         expect(200, admin.put(limitsPath, "{\"messagesPerSecond\":5,\"retentionDays\":90}"));
         assertThat(api.get("/v1/limits").text())
-                .isEqualTo("{\"messagesPerSecond\":5,\"endpoints\":1000,\"payloadBytes\":20480,\"retentionDays\":90}");
+                .isEqualTo("{\"messagesPerSecond\":5,\"endpoints\":1000,\"payloadBytes\":20480,\"retentionDays\":90,"
+                        + "\"messagesPerMonth\":null,\"softLimit\":false,\"plan\":null}");
 
         // a value that is missing goes back to the default
         Api.Response changed = expect(200, admin.put(limitsPath, "{\"endpoints\":7}"));
         assertThat(changed.text())
-                .isEqualTo("{\"messagesPerSecond\":10000,\"endpoints\":7,\"payloadBytes\":20480,\"retentionDays\":30}")
+                .isEqualTo("{\"messagesPerSecond\":10000,\"endpoints\":7,\"payloadBytes\":20480,\"retentionDays\":30,"
+                        + "\"messagesPerMonth\":null,\"softLimit\":false,\"plan\":null}")
                 .isEqualTo(api.get("/v1/limits").text());
         JsonNode newest = admin.get("/admin/tenants?limit=1").json().at("/data/0");
         assertThat(newest.get("name").asString()).isEqualTo("Acme");
@@ -68,6 +72,21 @@ class LimitsIT {
             "{\"retentionDays\":0}", "{\"retentionDays\":100000}", "{\"endpoints\":\"many\"}"})
     void senselessLimitsAreRejected(String body) {
         assertThat(admin.put(limitsPath, body).status()).isEqualTo(400);
+    }
+
+    /** This installation has no plans. The operator can still limit one tenant. */
+    @Test
+    void withoutPlansMessagesAreCountedButNotLimited() {
+        assertThat(admin.put(limitsPath.replace("limits", "plan"), "{\"plan\":\"pro\"}").text()).contains("this installation has no plans");
+        IntStream.range(0, 4).forEach(i -> expect(202, send()));
+        assertThat(api.get("/v1/usage").text()).endsWith("\"messages\":4,\"messagesPerMonth\":null,\"softLimit\":false,\"plan\":null}");
+
+        expect(200, admin.put(limitsPath, "{\"messagesPerMonth\":4}"));
+
+        Api.Response refused = send();
+        assertThat(refused.status()).isEqualTo(402);
+        assertThat(refused.json().get("detail").asString()).contains("4 messages of this month are used up; new messages are accepted")
+                .doesNotContain("plan");
     }
 
     @Test

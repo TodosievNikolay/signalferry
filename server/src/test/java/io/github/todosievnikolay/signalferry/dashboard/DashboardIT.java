@@ -233,8 +233,9 @@ class DashboardIT {
         new Api(port, Api.ADMIN_TOKEN).put("/admin/tenants/" + member.tenantId() + "/limits",
                 "{\"messagesPerSecond\":1,\"endpoints\":1,\"retentionDays\":1}");
 
-        assertThat(browser.get("/app/keys").text())
-                .contains("1 per second, up to 10 at once", "20 KB for one message", "1 of 1 used", "deleted after 1 day<");
+        assertThat(browser.get("/app/usage").text())
+                .contains("1 per second, up to 10 at once", "20 KB for one message", "1 of 1 used", "deleted after 1 day<", "<strong>0</strong>")
+                .doesNotContain("Plans", "Earlier months", "<svg class=\"meter\"", "refused");
         assertThat(browser.get("/app/deliveries").text()).contains("kept for 1 day.");
 
         Page refused = browser.submit("/app/consumers/shop/endpoints/new", "/app/consumers/shop/endpoints/new",

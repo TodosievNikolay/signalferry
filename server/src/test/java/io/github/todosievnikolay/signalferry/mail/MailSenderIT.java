@@ -143,7 +143,8 @@ class MailSenderIT {
         SignalFerryProperties defaults = TestProperties.create(false, false, TestProperties.MASTER_KEY);
         SmtpClient client = new SmtpClient(new SignalFerryProperties(defaults.adminToken(), defaults.masterKey(),
                 defaults.otherMasterKeys(), defaults.maxRequestSize(), defaults.targets(), defaults.http(),
-                defaults.dispatcher(), defaults.retry(), defaults.circuit(), defaults.limits(), defaults.cleanUp(),
+                defaults.dispatcher(), defaults.retry(), defaults.circuit(), defaults.limits(), defaults.plans(),
+                defaults.plansContact(), defaults.cleanUp(),
                 new SignalFerryProperties.Mail("localhost", SERVER.port(), "user", "not-a-real-password", Security.STARTTLS,
                         "hooks@signalferry.test", Duration.ofSeconds(2)), defaults.warnings()));
         int before = SERVER.commands().size();

@@ -4,6 +4,7 @@ import io.github.todosievnikolay.signalferry.account.DashboardProperties;
 import io.github.todosievnikolay.signalferry.account.EmailConfirmations;
 import io.github.todosievnikolay.signalferry.account.Member;
 import io.github.todosievnikolay.signalferry.delivery.Delivery;
+import io.github.todosievnikolay.signalferry.usage.UsageService;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -19,11 +20,14 @@ class OverviewController {
     private final DashboardQueries queries;
     private final EmailConfirmations confirmations;
     private final DashboardProperties properties;
+    private final UsageService usage;
 
-    OverviewController(DashboardQueries queries, EmailConfirmations confirmations, DashboardProperties properties) {
+    OverviewController(DashboardQueries queries, EmailConfirmations confirmations, DashboardProperties properties,
+            UsageService usage) {
         this.queries = queries;
         this.confirmations = confirmations;
         this.properties = properties;
+        this.usage = usage;
     }
 
     @GetMapping("/app")
@@ -37,6 +41,7 @@ class OverviewController {
             return "start";
         }
         DashboardQueries.Period period = queries.period(member.tenantId(), range);
+        model.addAttribute("usage", usage.of(member.tenantId()));
         model.addAttribute("period", period);
         model.addAttribute("ranges", DashboardQueries.Range.values());
         model.addAttribute("chart", ColumnChart.of(period.slots()));

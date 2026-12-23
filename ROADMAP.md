@@ -35,9 +35,12 @@ Done:
 - [Portal](README.md#portal-for-your-customers) where the customers of a tenant manage their endpoints themselves
 - [List of events](README.md#a-list-of-your-events) with descriptions and examples, from which customers choose, and which they can send as a test
 
+- [Plans](README.md#plans-for-paying-customers) with a number of messages per month, a page that shows the usage, and emails before
+  nothing is left
+
 Next:
 
-- Hosted version with a free and a paid plan, billing through a payment provider
+- Billing through a payment provider, and a public installation
 
 ## Ideas without a date
 

@@ -91,6 +91,10 @@ final class DemoData {
                 }
             }
         });
+        data.jdbc.sql("""
+                        insert into message_count (tenant_id, month, slot, messages)
+                        select :id, (date_trunc('month', now() at time zone 'UTC') - make_interval(months => ago))::date, 0, messages
+                        from (values (0, 41307), (1, 38112), (2, 29854), (3, 12440)) used (ago, messages)""").param("id", tenant).update();
         MessageService messages = context.getBean(MessageService.class);
         for (Endpoint endpoint : List.of(books, kettle, coffee)) {
             String consumer = endpoint == books ? "shop-17" : endpoint == kettle ? "shop-23" : "shop-42";

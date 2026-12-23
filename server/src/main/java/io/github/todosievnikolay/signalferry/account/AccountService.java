@@ -191,6 +191,14 @@ public class AccountService {
                 .param("tenantId", tenantId).query(String.class).list();
     }
 
+    /** The addresses for emails about the plan. */
+    public List<String> ownerAddresses(UUID tenantId) {
+        return jdbc.sql("""
+                        select email from member
+                        where tenant_id = :tenantId and role = 'OWNER' and email_confirmed_at is not null order by id""")
+                .param("tenantId", tenantId).query(String.class).list();
+    }
+
     @Transactional
     public void changeRole(Member caller, UUID memberId, Role role) {
         lockTeam(caller, memberId, "You cannot change your own role. Ask another owner to do it.");

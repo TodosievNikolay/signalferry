@@ -89,12 +89,37 @@ that it is really this person who asks.
 
 Every tenant may send 100 messages per second (ten times as many at once after a quiet moment), have 1,000 endpoints
 and keeps its history for 30 days. [.env.example](.env.example) shows how to change that for everybody. For one tenant,
-`GET /admin/tenants` finds its id, and this sets its limits; what is missing goes back to the default:
+`GET /admin/tenants` finds its id and shows how many messages it has sent this month. This sets its limits; what is missing
+goes back to the default:
 
 ```bash
 curl -s -X PUT localhost:8086/admin/tenants/$TENANT_ID/limits -H "Authorization: Bearer $SIGNALFERRY_ADMIN_TOKEN" \
      -H 'Content-Type: application/json' -d '{"messagesPerSecond": 500, "retentionDays": 90}'
 ```
+
+### Plans for paying customers
+
+Do other companies sign up at your installation? With `SPRING_PROFILES_ACTIVE=hosted` every tenant has a plan, and new ones
+start with the first:
+
+| | Free | Pro |
+|---|---|---|
+| Messages in a calendar month (UTC) | 50,000 | 500,000 |
+| After that | refused with 402 | still accepted |
+| Messages per second · endpoints · history | 10 · 50 · 7 days | 100 · 5,000 · 30 days |
+
+These are examples. Names, prices and numbers are in
+[application-hosted.yml](server/src/main/resources/application-hosted.yml). A page in the dashboard shows the usage and all
+plans, and the owners get an email at 80% and at 100%. SignalFerry does not collect money yet: people write to
+`SIGNALFERRY_CONTACT`, and you change the plan:
+
+```bash
+curl -s -X PUT localhost:8086/admin/tenants/$TENANT_ID/plan -H "Authorization: Bearer $SIGNALFERRY_ADMIN_TOKEN" \
+     -H 'Content-Type: application/json' -d '{"plan": "pro"}'
+```
+
+A smaller plan can have a shorter history. Then older messages are deleted within minutes, and they cannot be restored.
+Limits that you have set for one tenant come before those of its plan.
 
 ### Replacing the master key
 
@@ -160,6 +185,7 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 - API keys, invitations, and a team with three roles: owners, editors, and viewers who can only look
 - A second factor for signing in: codes from any authenticator app, and recovery codes for a lost phone
 - Emails when an endpoint keeps failing and when it is switched off, never more than one per hour
+- How many messages you have sent this month, and how many you may send
 - Light and dark, works on a phone and without JavaScript
 
 <picture>

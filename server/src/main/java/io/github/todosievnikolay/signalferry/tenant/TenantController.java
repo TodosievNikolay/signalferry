@@ -54,21 +54,37 @@ class TenantController {
     }
 
     record LimitsRequest(@Min(1) @Nullable Integer messagesPerSecond, @Min(1) @Nullable Integer endpoints,
-            @Min(1) @Nullable Integer payloadBytes, @Min(1) @Max(MAX_RETENTION_DAYS) @Nullable Integer retentionDays) {
+            @Min(1) @Nullable Integer payloadBytes, @Min(1) @Max(MAX_RETENTION_DAYS) @Nullable Integer retentionDays,
+            @Min(1) @Nullable Long messagesPerMonth) {
     }
 
     /**
-     * Sets all limits of one tenant and returns what applies now. A value that is missing goes back to the default of
-     * the installation. A shorter {@code retentionDays} deletes older messages within minutes, and they cannot be
+     * Sets all limits of one tenant and returns what applies now. A value that is missing goes back to what the plan says
+     * or to the default of the installation. A shorter {@code retentionDays} deletes older messages within minutes, and they cannot be
      * restored. New limits for messages count from the next request.
      */
     @PutMapping("/admin/tenants/{id}/limits")
     TenantLimits changeLimits(@PathVariable UUID id, @Valid @RequestBody LimitsRequest request) {
         return limits.change(id, new LimitService.Overrides(request.messagesPerSecond(), request.endpoints(),
-                request.payloadBytes(), request.retentionDays()));
+                request.payloadBytes(), request.retentionDays(), request.messagesPerMonth()));
     }
 
-    /** What your account may use. The answer to a message over the limit is 429; send it again a second later. */
+    record PlanRequest(@NotBlank String plan) {
+    }
+
+    /**
+     * Gives one tenant another plan and returns the limits that apply now. A plan with a shorter {@code retentionDays}
+     * deletes older messages within minutes, and they cannot be restored. Endpoints over the new limit keep working.
+     */
+    @PutMapping("/admin/tenants/{id}/plan")
+    TenantLimits changePlan(@PathVariable UUID id, @Valid @RequestBody PlanRequest request) {
+        return limits.changePlan(id, request.plan());
+    }
+
+    /**
+     * What your account may use. The answer to a message over the limit per second is 429; send it again a second later.
+     * The answer to a message over the limit per month is 402, unless the limit is soft.
+     */
     @GetMapping("/v1/limits")
     TenantLimits limits(@AuthenticationPrincipal TenantPrincipal caller) {
         return caller.limits();

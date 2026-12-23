@@ -2,6 +2,8 @@ package io.github.todosievnikolay.signalferry.e2e;
 
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -64,6 +66,7 @@ public final class Benchmark {
     /** What a customer notices on a normal day: the time from the API call to the arrival of the webhook. */
     private void steadyLoad(String name, IntPredicate goOn) throws Exception {
         int messages = 0;
+        Queue<String> refused = new ConcurrentLinkedQueue<>();
         try (ExecutorService clients = Executors.newCachedThreadPool()) {
             long start = System.nanoTime();
             for (; goOn.test(messages); messages++) {
@@ -72,8 +75,18 @@ public final class Benchmark {
                     Thread.sleep(Duration.ofNanos(sleep));
                 }
                 int number = messages;
-                clients.submit(() -> send(number));
+                clients.submit(() -> {
+                    try {
+                        send(number);
+                    } catch (Exception e) {
+                        refused.add(e.toString());
+                    }
+                });
             }
+        }
+        if (!refused.isEmpty()) {
+            throw new IllegalStateException(refused.size() + " of " + messages + " messages were not accepted, for example "
+                    + refused.peek());
         }
         drain();
         check(messages);

@@ -92,6 +92,28 @@ and a node takes enough for a tenth of a second at once. The table is not logged
 everybody starts with a full bucket. **Price:** a node that has taken tokens and gets no more messages keeps them, and
 until it uses them the tenant has up to a tenth of a second's worth less.
 
+### Messages of a month are counted exactly, and refused almost exactly
+
+A plan allows a number of messages per calendar month. Counting the messages in the table does not work, because old ones
+are deleted. So every message adds 1 to a counter in the same transaction that stores it. If the transaction fails, or the
+idempotency key was seen before, nothing is counted, and a crash cannot make the two numbers differ.
+
+A single counter would make all messages of a tenant wait for each other. There are 16 for each tenant and month, each
+message picks one at random, and their sum is the result. Eight runs, in turn with and without the counter and with a
+single tenant that sends as fast as it can, show no difference: 3,700 to 4,200 messages per second were accepted with it, and
+2,500 to 5,000 without.
+
+Adding them up for every message would cost more than the rest. A node knows the sum for a second, and adds what it has
+stored itself. So with several nodes or many requests at once, a few more messages than allowed can get through, in
+favour of the customer. A refused message gets 402 and not 429: programs repeat a 429 after a moment, and here that would
+not help before the next month. Paying customers are not refused at all, because a lost event costs them more than an extra
+message costs us.
+
+Plans are settings and not rows in the database, so prices change with a deployment like everything else. The database
+contains only the id of the plan. If a tenant has one that the settings do not contain, the server does not start:
+otherwise a typing mistake would put a paying customer on the free plan. **Price:** the first month after an update to this
+version starts with the messages that still exist, and months before that are missing.
+
 ### Only the clock of the database
 
 Due times and leases are compared with `now()` in SQL. Clocks of nodes that differ cannot break anything.
@@ -325,6 +347,7 @@ stored nowhere as text.
 ## Known limits
 
 - The order of messages is not guaranteed.
+- Nobody pays automatically: the operator changes plans by hand, and messages over a soft limit are only counted.
 - A new master key comes too late for somebody who has the old one and a copy of the database. Then the signing secrets
   have to be replaced as well, one endpoint after the other.
 - If the master key is lost, everything it has encrypted is lost. The server starts again only after these rows have been

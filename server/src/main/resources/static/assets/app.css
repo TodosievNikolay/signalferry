@@ -59,7 +59,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 32px 20px 72px; }
 article > * + *, section > * + * { margin-top: 14px; }
 #progress > * + * { margin-top: 14px; }
 article > section, article > h2, #progress > h2 { margin-top: 40px; }
-article > .heading + .summary { margin-top: 16px; }
+article > .heading + .summary, article > .soft + .summary { margin-top: 16px; }
 .narrow { max-width: 560px; }
 .crumbs { display: flex; gap: 6px; color: var(--soft); }
 .crumbs + h1, .crumbs + .heading { margin-top: 4px; }
@@ -190,6 +190,19 @@ summary { cursor: pointer; }
 .choices .example pre { background: var(--page); }
 .missing { padding: 14px 18px; display: grid; gap: 6px; border-left: 4px solid var(--wait); max-width: 760px; }
 .missing ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+
+/* usage */
+.used { padding: 20px 22px; }
+.meter { display: block; }
+.meter .track { fill: light-dark(#dde5ec, #2a3743); }
+.meter .good { fill: var(--good); }
+.meter .waiting { fill: var(--wait); }
+.meter .bad { fill: var(--bad); }
+.notice.almost { border-left-color: var(--wait); }
+.plans { max-width: 640px; }
+.plans thead strong { color: var(--ink); }
+.plans tbody th { white-space: normal; }
+.months { max-width: 360px; }
 
 /* overview */
 .summary { padding: 20px 22px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 20px 36px; }

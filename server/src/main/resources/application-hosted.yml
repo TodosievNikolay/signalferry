@@ -1,0 +1,27 @@
+# For an installation that other companies pay for. Switch it on with SPRING_PROFILES_ACTIVE=hosted.
+signalferry:
+  # the email address that people write to if they want another plan
+  plans-contact: ${SIGNALFERRY_CONTACT:}
+  # The first plan is for everybody who has no other. An id must stay the same, because the database contains it.
+  plans:
+    - id: free
+      name: Free
+      price: €0
+      messages-per-month: 50000
+      soft-limit: false
+      limits:
+        messages-per-second: 10
+        endpoints: 50
+        payload: 256KB
+        retention-days: 7
+    - id: pro
+      name: Pro
+      price: €19 per month
+      messages-per-month: 500000
+      # events of a paying customer are not refused
+      soft-limit: true
+      limits:
+        messages-per-second: 100
+        endpoints: 5000
+        payload: 256KB
+        retention-days: 30

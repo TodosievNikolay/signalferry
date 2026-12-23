@@ -4,6 +4,7 @@ import io.github.todosievnikolay.signalferry.delivery.Outcome;
 import io.github.todosievnikolay.signalferry.message.Envelope;
 import io.github.todosievnikolay.signalferry.message.EventType;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -21,6 +22,9 @@ public class Ui {
 
     private static final DateTimeFormatter UTC =
             DateTimeFormatter.ofPattern("d MMM, HH:mm:ss 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
+
+    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH);
 
     private static final PrettyPrinter PRINTER = new DefaultPrettyPrinter(
             Separators.createDefaultInstance().withObjectNameValueSpacing(Separators.Spacing.AFTER));
@@ -51,8 +55,16 @@ public class Ui {
     }
 
     /** Only whole kilobytes, because limits are set like that. */
-    public String size(int bytes) {
+    public String size(long bytes) {
         return bytes % 1024 == 0 ? count(bytes / 1024) + " KB" : plural(bytes, "byte", "bytes");
+    }
+
+    public String month(LocalDate day) {
+        return MONTH.format(day);
+    }
+
+    public String day(LocalDate day) {
+        return DAY.format(day);
     }
 
     public String duration(int millis) {

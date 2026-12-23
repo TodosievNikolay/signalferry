@@ -81,6 +81,8 @@
     <button class="button quiet small" type="submit">Send a new link</button>
 </form>
 
+<th:block th:fragment="used">All messages of <th:block th:text="${@ui.month(usage.from())}">December 2026</th:block> are used up. <strong>New ones are refused</strong> until <th:block th:text="${@ui.day(usage.until())}">1 January</th:block> (UTC).</th:block>
+
 <!-- The whole body, because that is what the program of a customer has to read -->
 <details th:fragment="example(type)" class="example" th:if="${type.example() != null}"><summary>Example</summary><pre><code th:text="${@ui.example(type)}">{}</code></pre></details>
 
