@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Consumers', 'consumers', ~{::article})}">
 <body>
 <article>
-    <div class="heading"><h1>Consumers</h1><a class="button" th:href="@{/app/new-consumer}">Add a consumer</a></div>
+    <div class="heading"><h1>Consumers</h1><a class="button" th:if="${role.canEdit()}" th:href="@{/app/new-consumer}">Add a consumer</a></div>
     <form class="filters" method="get" th:action="@{/app/consumers}" role="search">
         <label>Id or name <input type="search" name="search" maxlength="200" th:value="${search}"></label>
         <button class="button quiet" type="submit">Search</button>

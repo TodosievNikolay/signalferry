@@ -10,7 +10,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Slows down guessing passwords and keeps strangers from using our emails to bother somebody. The counters are in the database, so more nodes do not mean more guesses.
+ * Slows down guessing passwords and codes, and keeps strangers from using our emails to bother somebody. The counters
+ * are in the database, so more nodes do not mean more guesses.
  *
  * <p>There is no limit for an email address alone: with one, anybody could lock somebody else out.
  */
@@ -23,6 +24,9 @@ class Throttle {
     static final int FORGOTTEN_PER_ADDRESS = 10;
     static final int MAILS_PER_MAILBOX = 5;
     static final int INVITATIONS_PER_TENANT = 20;
+    static final int PASSWORD_CHECKS_PER_MEMBER = 10;
+    /** Within a day. A guess is right in 3 of 1,000,000 cases, so a year of guessing succeeds in about 3 of 100. */
+    static final int CODES_PER_MEMBER = 30;
     private static final Duration WINDOW = Duration.ofMinutes(15);
 
     private final JdbcClient jdbc;
@@ -63,6 +67,26 @@ class Throttle {
         return count(Hashing.sha256("invitation\n" + tenantId), Duration.ofDays(1)) <= INVITATIONS_PER_TENANT;
     }
 
+    /** For members who are signed in and enter their password once more. */
+    boolean allowPasswordCheck(UUID memberId) {
+        return count(passwordKey(memberId)) <= PASSWORD_CHECKS_PER_MEMBER;
+    }
+
+    void passwordWasRight(UUID memberId) {
+        jdbc.sql("delete from throttle where key = :key").param("key", passwordKey(memberId)).update();
+    }
+
+    /** @return how many codes from the app were wrong or are being checked, with this one */
+    int countCode(UUID memberId) {
+        return count(codeKey(memberId), Duration.ofDays(1));
+    }
+
+    /** Only takes back its own try: the wrong ones may be from somebody else who goes on guessing. */
+    void codeWasRight(UUID memberId) {
+        jdbc.sql("update throttle set tries = greatest(tries - 1, 0) where key = :key")
+                .param("key", codeKey(memberId)).update();
+    }
+
     @Scheduled(fixedDelayString = "1h")
     void cleanUp() {
         jdbc.sql("delete from throttle where window_ends_at <= now()").update();
@@ -83,6 +107,14 @@ class Throttle {
                         returning tries""")
                 .param("key", key).param("windowMs", window.toMillis())
                 .query(Integer.class).single();
+    }
+
+    private static byte[] passwordKey(UUID memberId) {
+        return Hashing.sha256("password\n" + memberId);
+    }
+
+    private static byte[] codeKey(UUID memberId) {
+        return Hashing.sha256("code\n" + memberId);
     }
 
     private static byte[] accountKey(String email, String address) {

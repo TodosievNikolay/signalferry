@@ -27,6 +27,7 @@
     <properties>
         <java.version>25</java.version>
         <springdoc.version>3.3.0</springdoc.version>
+        <zxing.version>3.6.0</zxing.version>
         <embedded-postgres.version>2.2.3</embedded-postgres.version>
         <postgres-binaries.version>18.7.0</postgres-binaries.version>
     </properties>
@@ -47,6 +48,11 @@
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>core</artifactId>
+                <version>${zxing.version}</version>
             </dependency>
             <!-- real PostgreSQL binaries, so integration tests need no Docker -->
             <dependency>

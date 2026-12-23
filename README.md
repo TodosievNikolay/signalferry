@@ -68,7 +68,7 @@ curl -s localhost:8086/v1/deliveries -H "Authorization: Bearer $KEY"
 ```
 
 With Docker: `cp .env.example .env`, fill in the three secrets, `docker compose up --build`. Sign-up is off by default,
-so the operator creates a tenant as above and then a link for its first member, who invites the others in the dashboard:
+so the operator creates a tenant as above and then a link for its first owner, who invites the others in the dashboard:
 
 ```bash
 curl -s localhost:8086/admin/tenants/$TENANT_ID/invitations -H "Authorization: Bearer $SIGNALFERRY_ADMIN_TOKEN" \
@@ -83,6 +83,9 @@ dashboard, and the operator creates one for whoever has forgotten the password:
 curl -s localhost:8086/admin/password-resets -H "Authorization: Bearer $SIGNALFERRY_ADMIN_TOKEN" \
      -H 'Content-Type: application/json' -d '{"email": "you@example.com"}'
 ```
+
+The same call to `/admin/second-factor-resets` helps somebody who has lost the phone and the recovery codes. Make sure
+that it is really this person who asks.
 
 Every tenant may send 100 messages per second (ten times as many at once after a quiet moment), have 1,000 endpoints
 and keeps its history for 30 days. [.env.example](.env.example) shows how to change that for everybody. For one tenant,
@@ -99,7 +102,8 @@ curl -s -X PUT localhost:8086/admin/tenants/$TENANT_ID/limits -H "Authorization:
 - Every delivery with every attempt and the answer of the receiver; one click sends it again
 - Test event for a new endpoint; the page follows the attempts live
 - Pause endpoints, replace signing secrets, replay everything that failed during an outage
-- API keys, team, invitations
+- API keys, invitations, and a team with three roles: owners, editors, and viewers who can only look
+- A second factor for signing in: codes from any authenticator app, and recovery codes for a lost phone
 - Emails when an endpoint keeps failing and when it is switched off, never more than one per hour
 - Light and dark, works on a phone and without JavaScript
 

@@ -111,6 +111,7 @@ tbody tr:hover { background: light-dark(#f6f9fb, #1b2631); }
 .when { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .endpoint { max-width: 380px; }
 .endpoint a, .endpoint .soft { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.email { overflow-wrap: anywhere; }
 .answer { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pager { display: flex; gap: 10px; }
 
@@ -131,6 +132,8 @@ h1.url { font-size: 20px; letter-spacing: 0; font-weight: 600; }
 .button.danger { background: transparent; border-color: var(--bad); color: var(--bad-text); }
 .button.danger:hover { background: var(--bad); color: #fff; }
 .button.small { min-height: 30px; padding: 0 12px; font-size: 14px; }
+.link { padding: 0; border: 0; background: none; color: var(--soft); font: inherit; text-decoration: underline; text-decoration-color: var(--field); text-underline-offset: 3px; cursor: pointer; }
+.link:hover { color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .stack { display: grid; gap: 6px; }
 .stack label { margin-top: 10px; }
@@ -151,7 +154,10 @@ input[readonly] { background: transparent; border-style: dashed; }
 .error { font-size: 14px; font-weight: 500; color: var(--bad-text); }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .filters label { min-width: min(240px, 100%); }
+.filters .short { min-width: 0; }
 .filters > a { align-self: center; }
+/* white in the dark mode too: many scanners cannot read an inverted code */
+.qr { display: block; border: 1px solid var(--line); border-radius: 6px; }
 
 /* settings that open on demand; nothing dangerous is one click away */
 .settings details { border-top: 1px solid var(--line); margin-top: 0; }

@@ -243,7 +243,7 @@ class AccountIT {
         Browser browser = signedIn();
         String withdrawn = invite(browser, "a-" + email);
         String expired = invite(browser, "b-" + email);
-        String id = browser.get("/app/team").find("<td>a-[\\s\\S]*?invitations/([0-9a-f-]{36})/withdraw");
+        String id = browser.get("/app/team").find("<td class=\"email\">a-[\\s\\S]*?invitations/([0-9a-f-]{36})/withdraw");
 
         browser.submit("/app/team", "/app/team/invitations/" + id + "/withdraw");
         assertThat(new Browser(port).get(withdrawn).status()).isEqualTo(404);
@@ -262,9 +262,9 @@ class AccountIT {
         assertThat(browser.get(link).text()).contains("but you are signed in as", "Sign out first");
         assertThat(browser.submit("/app", link, "password", PASSWORD).location()).isEqualTo(link);
         assertThat(accounts.list(owner.tenantId())).hasSize(1);
-        assertThat(browser.submit("/app/team", "/app/team/invitations", "email", email).text())
+        assertThat(browser.submit("/app/team", "/app/team/invitations", "role", "EDITOR", "email", email).text())
                 .contains("There is already an account with this email address.");
-        assertThat(browser.submit("/app/team", "/app/team/invitations", "email", "no address").text())
+        assertThat(browser.submit("/app/team", "/app/team/invitations", "role", "EDITOR", "email", "no address").text())
                 .contains("This is not an email address.");
     }
 
@@ -303,7 +303,7 @@ class AccountIT {
     }
 
     private static String invite(Browser browser, String email) {
-        return browser.submit("/app/team", "/app/team/invitations", "email", email).find("http://localhost:8086(/join/[\\w-]+)");
+        return browser.submit("/app/team", "/app/team/invitations", "role", "EDITOR", "email", email).find("http://localhost:8086(/join/[\\w-]+)");
     }
 
     private int sessions() {

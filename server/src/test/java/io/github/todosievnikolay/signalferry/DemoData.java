@@ -44,6 +44,12 @@ final class DemoData {
         Member member = context.getBean(AccountService.class).signUp("Fjord Commerce", EMAIL, PASSWORD);
         UUID tenant = member.tenantId();
         data.jdbc.sql("update member set email_confirmed_at = now() where id = :id").param("id", member.id()).update();
+        // colleagues with fewer rights and the same password, to see the dashboard with their eyes
+        data.jdbc.sql("""
+                        insert into member (id, tenant_id, email, role, password_hash, email_confirmed_at)
+                        select uuidv7(), tenant_id, colleague.email, colleague.role, password_hash, now()
+                        from member, (values ('editor@example.com', 'EDITOR'), ('viewer@example.com', 'VIEWER')) colleague (email, role)
+                        where member.id = :id""").param("id", member.id()).update();
         context.getBean(TenantService.class).createKey(tenant, "production");
         context.getBean(TenantService.class).createKey(tenant, "staging");
         for (String[] shop : new String[][] {{"shop-17", "Lighthouse Books"}, {"shop-23", "Kettle & Co"},

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Recovery codes', 'account', ~{::article})}">
+<body>
+<article class="narrow">
+    <h1 th:text="${heading}">The second factor is on</h1>
+    <div class="once" role="status">
+        <p><strong>Save these recovery codes now.</strong> They replace your phone if you lose it. Each one works once, and they are not shown again.</p>
+        <div class="code"><pre id="codes"><code th:text="${codes}">abcd-efgh</code></pre>
+            <button class="button quiet" type="button" data-copy="codes">Copy</button></div>
+        <p>Keep them away from the password, for example printed or in a password manager on another device.</p>
+    </div>
+    <p><a class="button" th:href="@{/app/account}">I have saved them</a></p>
+</article>
+</body>
+</html>

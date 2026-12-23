@@ -82,7 +82,7 @@ class DashboardIT {
         List<String> pages = List.of("/app", "/app?range=WEEK", "/app/consumers", "/app/consumers?search=sho",
                 "/app/new-consumer", "/app/consumers/shop", "/app/consumers/shop/endpoints/new", endpointPath(endpoint),
                 endpointPath(endpoint) + "/edit", "/app/deliveries", "/app/deliveries?status=PENDING&consumer=shop&endpoint="
-                + endpoint.id(), deliveryPath(message), "/app/keys", "/app/team", "/app/account");
+                + endpoint.id(), deliveryPath(message), "/app/keys", "/app/team", "/app/account", "/app/account/second-factor");
 
         assertThat(pages).allSatisfy(path -> {
             Page page = browser.get(path);
@@ -114,7 +114,7 @@ class DashboardIT {
         fail(message, Instant.now());
         String delivery = deliveryPath(message);
         String keyId = browser.get("/app/keys").find("/app/keys/([0-9a-f-]{36})/revoke");
-        browser.submit("/app/team", "/app/team/invitations", "email", "colleague-" + member.email());
+        browser.submit("/app/team", "/app/team/invitations", "role", "EDITOR", "email", "colleague-" + member.email());
         String invitation = browser.get("/app/team").find("/app/team/invitations/([0-9a-f-]{36})/withdraw");
         String email = "stranger-" + member.email();
         accounts.signUp("Stranger", email, PASSWORD);
@@ -132,8 +132,8 @@ class DashboardIT {
         }
         for (String action : List.of(path + "/test", path + "/pause", path + "/activate", path + "/replay",
                 path + "/rotate-secret", path + "/edit", path + "/delete", delivery + "/retry", "/app/keys/" + keyId + "/revoke",
-                "/app/team/invitations/" + invitation + "/withdraw", "/app/team/" + member.id() + "/remove")) {
-            assertThat(stranger.submit("/app", action, "hours", "24", "url", URL, "description", "", "eventTypes", "").status())
+                "/app/team/invitations/" + invitation + "/withdraw", "/app/team/" + member.id() + "/remove", "/app/team/" + member.id() + "/role")) {
+            assertThat(stranger.submit("/app", action, "role", "VIEWER", "hours", "24", "url", URL, "description", "", "eventTypes", "").status())
                     .as(action).isEqualTo(404);
         }
 

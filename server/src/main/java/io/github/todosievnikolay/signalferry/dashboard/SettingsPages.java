@@ -5,6 +5,8 @@ import io.github.todosievnikolay.signalferry.account.EmailConfirmations;
 import io.github.todosievnikolay.signalferry.account.Emails;
 import io.github.todosievnikolay.signalferry.account.InvitationService;
 import io.github.todosievnikolay.signalferry.account.Member;
+import io.github.todosievnikolay.signalferry.account.Role;
+import io.github.todosievnikolay.signalferry.account.SecondFactors;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
 import io.github.todosievnikolay.signalferry.mail.Mails;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
@@ -37,16 +39,18 @@ class SettingsPages {
     private final LimitService limits;
     private final EndpointService endpoints;
     private final EmailConfirmations confirmations;
+    private final SecondFactors secondFactors;
     private final Mails mails;
 
     SettingsPages(TenantService tenants, AccountService accounts, InvitationService invitations, LimitService limits,
-            EndpointService endpoints, EmailConfirmations confirmations, Mails mails) {
+            EndpointService endpoints, EmailConfirmations confirmations, SecondFactors secondFactors, Mails mails) {
         this.tenants = tenants;
         this.accounts = accounts;
         this.invitations = invitations;
         this.limits = limits;
         this.endpoints = endpoints;
         this.confirmations = confirmations;
+        this.secondFactors = secondFactors;
         this.mails = mails;
     }
 
@@ -60,6 +64,7 @@ class SettingsPages {
 
     /** No redirect, for the same reason as with signing secrets: the key is shown once and stored nowhere. */
     @PostMapping("/app/keys")
+    @RequiresRole(Role.OWNER)
     String createKey(@AuthenticationPrincipal Member member, @RequestParam String name, Model model) {
         String text = name.replace("\0", "").strip();
         text = text.isEmpty() ? "unnamed" : text.substring(0, Math.min(text.length(), MAX_NAME));
@@ -68,6 +73,7 @@ class SettingsPages {
     }
 
     @PostMapping("/app/keys/{id}/revoke")
+    @RequiresRole(Role.OWNER)
     String revokeKey(@AuthenticationPrincipal Member member, @PathVariable UUID id, RedirectAttributes redirect) {
         tenants.revokeKey(member.tenantId(), id);
         redirect.addFlashAttribute("notice", "Key revoked. It stopped working at once.");
@@ -76,38 +82,50 @@ class SettingsPages {
 
     @GetMapping("/app/team")
     String team(@AuthenticationPrincipal Member member, Model model) {
-        return team(member, "", Map.of(), model);
+        return team(member, "", Role.EDITOR, Map.of(), model);
     }
 
     @PostMapping("/app/team/invitations")
-    String invite(@AuthenticationPrincipal Member member, @RequestParam String email, Model model,
+    @RequiresRole(Role.OWNER)
+    String invite(@AuthenticationPrincipal Member member, @RequestParam String email, @RequestParam Role role, Model model,
             HttpServletResponse response, RedirectAttributes redirect) {
         String error = "This is not an email address.";
         if (Emails.looksValid(email)) {
             try {
                 if (mails.enabled()) {
-                    invitations.inviteByEmail(member, email);
+                    invitations.inviteByEmail(member, email, role);
                     redirect.addFlashAttribute("notice", "Invitation sent to " + email.strip() + ".");
                     return "redirect:/app/team";
                 }
-                model.addAttribute("created", invitations.invite(member.tenantId(), email));
-                return team(member, "", Map.of(), model);
+                model.addAttribute("created", invitations.invite(member.tenantId(), email, role));
+                return team(member, "", Role.EDITOR, Map.of(), model);
             } catch (ConflictException e) {
                 error = e.getMessage();
             }
         }
         response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
-        return team(member, email, Map.of("email", error), model);
+        return team(member, email, role, Map.of("email", error), model);
     }
 
     @PostMapping("/app/team/invitations/{id}/withdraw")
+    @RequiresRole(Role.OWNER)
     String withdraw(@AuthenticationPrincipal Member member, @PathVariable UUID id, RedirectAttributes redirect) {
         invitations.withdraw(member.tenantId(), id);
         redirect.addFlashAttribute("notice", "Invitation withdrawn. The link does not work any more.");
         return "redirect:/app/team";
     }
 
+    @PostMapping("/app/team/{id}/role")
+    @RequiresRole(Role.OWNER)
+    String changeRole(@AuthenticationPrincipal Member member, @PathVariable UUID id, @RequestParam Role role,
+            RedirectAttributes redirect) {
+        accounts.changeRole(member, id, role);
+        redirect.addFlashAttribute("notice", "Role changed. It counts from now on.");
+        return "redirect:/app/team";
+    }
+
     @PostMapping("/app/team/{id}/remove")
+    @RequiresRole(Role.OWNER)
     String remove(@AuthenticationPrincipal Member member, @PathVariable UUID id, RedirectAttributes redirect) {
         accounts.remove(member, id);
         redirect.addFlashAttribute("notice", "Member removed and signed out everywhere.");
@@ -120,6 +138,7 @@ class SettingsPages {
     }
 
     @PostMapping("/app/account/confirmation")
+    @RequiresRole(Role.VIEWER)
     String confirmEmail(@AuthenticationPrincipal Member member, RedirectAttributes redirect) {
         if (confirmations.request(member)) {
             redirect.addFlashAttribute("notice", "Sent. Open the link in the email to confirm your address.");
@@ -130,6 +149,7 @@ class SettingsPages {
     }
 
     @PostMapping("/app/account/warnings")
+    @RequiresRole(Role.VIEWER)
     String warnings(@AuthenticationPrincipal Member member, @RequestParam(defaultValue = "false") boolean wanted,
             RedirectAttributes redirect) {
         accounts.setWantsWarnings(member, wanted);
@@ -139,6 +159,7 @@ class SettingsPages {
     }
 
     @PostMapping("/app/account/password")
+    @RequiresRole(Role.VIEWER)
     String changePassword(@AuthenticationPrincipal Member member, @RequestParam String current,
             @RequestParam String next, HttpSession session, Model model, HttpServletResponse response,
             RedirectAttributes redirect) {
@@ -155,15 +176,18 @@ class SettingsPages {
     private String account(Member member, Map<String, String> errors, Model model) {
         model.addAttribute("mail", mails.enabled());
         model.addAttribute("unconfirmed", confirmations.isMissing(member));
+        model.addAttribute("secondFactor", secondFactors.isActive(member.id()));
         model.addAttribute("wantsWarnings", accounts.wantsWarnings(member));
         model.addAttribute("errors", errors);
         return "account";
     }
 
-    private String team(Member member, String email, Map<String, String> errors, Model model) {
+    private String team(Member member, String email, Role newRole, Map<String, String> errors, Model model) {
         model.addAttribute("members", accounts.list(member.tenantId()));
         model.addAttribute("invitations", invitations.list(member.tenantId()));
         model.addAttribute("email", email);
+        model.addAttribute("newRole", newRole);
+        model.addAttribute("roles", Role.values());
         model.addAttribute("mail", mails.enabled());
         model.addAttribute("errors", errors);
         return "team";

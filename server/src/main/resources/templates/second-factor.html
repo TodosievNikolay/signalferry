@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Second factor', 'account', ~{::article})}">
+<body>
+<article class="narrow">
+    <p class="crumbs"><a th:href="@{/app/account}">Your account</a></p>
+    <h1>Second factor</h1>
+
+    <th:block th:unless="${active}">
+        <p>Signing in asks for a code from an app on your phone after the password. Then a stolen password alone opens nothing.</p>
+        <p class="soft">Any authenticator app works, for example Aegis, 2FAS, Google Authenticator or the one in your password manager.</p>
+        <form class="stack" th:action="@{/app/account/second-factor/start}" method="post">
+            <input class="hidden" type="email" name="username" autocomplete="username" readonly tabindex="-1" aria-hidden="true" th:value="${member.email()}">
+            <label>Your password <input type="password" name="password" autocomplete="current-password" required th:aria-describedby="${errors.get('password') != null ? 'password-error' : null}"></label>
+            <p th:replace="~{parts :: error('password-error', ${errors.get('password')})}"></p>
+            <div class="actions"><button class="button" type="submit">Set up the app</button></div>
+        </form>
+    </th:block>
+
+    <th:block th:if="${active}">
+        <p>It is on: signing in asks for a code from your phone after the password.</p>
+        <dl class="facts"><div><dt>Recovery codes</dt><dd th:text="|${codesLeft} left|">10 left</dd></div></dl>
+        <section class="settings">
+            <h2>Settings</h2>
+            <details th:open="${errors.get('renew') != null}"><summary>Create new recovery codes</summary>
+                <form class="stack" th:action="@{/app/account/second-factor/recovery-codes}" method="post">
+                    <p>The old ones stop working at once.</p>
+                    <label>Code from your app or a recovery code <input name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="40" required th:aria-describedby="${errors.get('renew') != null ? 'renew-error' : null}"></label>
+                    <p th:replace="~{parts :: error('renew-error', ${errors.get('renew')})}"></p>
+                    <div class="actions"><button class="button" type="submit">Create new codes</button></div>
+                </form></details>
+            <details th:open="${errors.get('off') != null}"><summary>Turn off the second factor</summary>
+                <form class="stack" th:action="@{/app/account/second-factor/off}" method="post">
+                    <p>To move to a new phone, turn it off and set it up again there.</p>
+                    <label>Code from your app or a recovery code <input name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="40" required th:aria-describedby="${errors.get('off') != null ? 'off-error' : null}"></label>
+                    <p th:replace="~{parts :: error('off-error', ${errors.get('off')})}"></p>
+                    <div class="actions"><button class="button danger" type="submit">Turn off</button></div>
+                </form></details>
+        </section>
+    </th:block>
+</article>
+</body>
+</html>

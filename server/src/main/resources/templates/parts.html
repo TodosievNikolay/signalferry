@@ -59,7 +59,7 @@
 
 <form th:fragment="unconfirmed" class="notice ask" th:if="${unconfirmed}" th:action="@{/app/account/confirmation}" method="post">
     <p><strong th:text="${member.email()}">a@example.com</strong> is not confirmed yet. Open the link in the email from SignalFerry.
-        Until then you get no warnings about endpoints and cannot invite others.</p>
+        Until then you get no warnings about endpoints<th:block th:if="${role.canManage()}"> and cannot invite others</th:block>.</p>
     <button class="button quiet small" type="submit">Send a new link</button>
 </form>
 

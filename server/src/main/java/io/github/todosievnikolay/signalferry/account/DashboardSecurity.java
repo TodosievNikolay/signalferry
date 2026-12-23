@@ -6,17 +6,16 @@ import java.io.IOException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.LockedException;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
-import org.springframework.security.web.savedrequest.CookieRequestCache;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 
@@ -33,22 +32,24 @@ class DashboardSecurity {
 
     @Bean
     @Order(0)
-    SecurityFilterChain dashboardChain(HttpSecurity http, DashboardProperties properties) throws Exception {
+    SecurityFilterChain dashboardChain(HttpSecurity http, DashboardProperties properties, SignIn signIn) throws Exception {
         return http
-                .securityMatcher("/", "/login", "/logout", "/signup", "/join/*", "/forgot-password", "/reset-password/*",
-                        "/confirm-email/*", "/app", "/app/**", "/assets/**")
+                .securityMatcher("/", "/login", SignIn.CODE_PAGE, "/logout", "/signup", "/join/*", "/forgot-password",
+                        "/reset-password/*", "/confirm-email/*", "/app", "/app/**", "/assets/**")
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/", "/login", "/signup", "/join/*", "/forgot-password", "/reset-password/*",
-                                "/confirm-email/*", "/assets/**").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers("/", "/login", SignIn.CODE_PAGE, "/signup", "/join/*", "/forgot-password",
+                                "/reset-password/*", "/confirm-email/*", "/assets/**").permitAll()
+                        // "authenticated" would let people in who still owe the code of the second factor
+                        .anyRequest().access((authentication, request) ->
+                                new AuthorizationDecision(authentication.get().getPrincipal() instanceof Member)))
                 .formLogin(form -> form
-                        .loginPage("/login").usernameParameter("email").defaultSuccessUrl("/app")
+                        .loginPage("/login").usernameParameter("email").successHandler(signIn)
                         .failureHandler((request, response, exception) -> response.sendRedirect(
                                 exception instanceof LockedException ? "/login?throttled" : "/login?wrong")))
                 .logout(logout -> logout.logoutUrl("/logout").logoutSuccessUrl("/login?out"))
                 // both in cookies: a session in the database for every visitor of the login page would be a gift to bots
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens(properties)))
-                .requestCache(cache -> cache.requestCache(requestCache(properties)))
+                .requestCache(cache -> cache.requestCache(signIn.requestCache()))
                 .exceptionHandling(handling -> handling.accessDeniedHandler(DashboardSecurity::denied))
                 .headers(headers -> headers
                         .contentSecurityPolicy(policy -> policy.policyDirectives(CONTENT_POLICY))
@@ -75,23 +76,15 @@ class DashboardSecurity {
         return repository;
     }
 
-    /** Brings people back to the page they wanted before they had to sign in. */
-    private static CookieRequestCache requestCache(DashboardProperties properties) {
-        CookieRequestCache cache = new CookieRequestCache();
-        cache.setRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/app/**"));
-        cache.setCookieCustomizer(cookie -> {
-            cookie.setAttribute("SameSite", "Lax");
-            cookie.setSecure(properties.https());
-        });
-        return cache;
-    }
-
-    /** Usually a form that was open for longer than the session. */
+    /** Usually a form that was open for longer than the session, or somebody who still has to enter a code. */
     private static void denied(HttpServletRequest request, HttpServletResponse response, AccessDeniedException e)
             throws IOException {
         // the request itself does not know the person yet: tokens of forms are checked before that filter
-        if (SecurityContextHolder.getContext().getAuthentication() == null) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
             response.sendRedirect("/login?expired");
+        } else if (authentication.getPrincipal() instanceof HalfSignedIn) {
+            response.sendRedirect(SignIn.CODE_PAGE);
         } else {
             response.sendError(HttpStatus.FORBIDDEN.value());
         }

@@ -8,6 +8,8 @@ import io.github.todosievnikolay.signalferry.support.Browser;
 import io.github.todosievnikolay.signalferry.support.Browser.Page;
 import io.github.todosievnikolay.signalferry.support.MailServer;
 import io.github.todosievnikolay.signalferry.support.MailTest;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,8 @@ class AccountMailIT {
     private AccountService accounts;
     @Autowired
     private EmailConfirmations confirmations;
+    @Autowired
+    private SecondFactors secondFactors;
     @Autowired
     private Throttle throttle;
     @Autowired
@@ -61,7 +65,7 @@ class AccountMailIT {
         Browser browser = new Browser(port);
         browser.submit("/signup", "/signup", "company", "Acme", "email", email, "password", PASSWORD);
         assertThat(browser.get("/app").text()).contains("is not confirmed yet");
-        assertThat(browser.submit("/app/team", "/app/team/invitations", "email", "new-" + email).text())
+        assertThat(browser.submit("/app/team", "/app/team/invitations", "role", "EDITOR", "email", "new-" + email).text())
                 .contains("Confirm your own email address first");
         String link = SERVER.await(email, 1).link();
 
@@ -122,6 +126,41 @@ class AccountMailIT {
         assertThat(new Browser(port).get(link).location()).isEqualTo("/forgot-password?ended");
         assertThat(new Browser(port).get(older).location()).isEqualTo("/forgot-password?ended");
         assertThat(SERVER.await(email, 4).subject()).isEqualTo("Your password was changed");
+    }
+
+    @Test
+    void theMemberHearsAboutEveryChangeOfTheSecondFactor() {
+        Member member = member();
+        String key = secondFactors.start(member, PASSWORD).key().replace(" ", "");
+        byte[] secret = SecondFactorIT.fromBase32(key);
+        long step = Totp.step(Instant.now());
+
+        List<String> codes = secondFactors.confirm(member, Totp.code(secret, step), "").orElseThrow();
+        assertThat(SERVER.await(email, 2).subject()).isEqualTo("Second factor turned on");
+        secondFactors.check(member.id(), codes.getFirst());
+        MailServer.Mail used = SERVER.await(email, 3);
+        assertThat(used.subject()).isEqualTo("A recovery code was used");
+        assertThat(used.text()).contains("Codes that are left: 9.", "Set a new password: http").doesNotContain(codes.getFirst(), key);
+
+        jdbc.sql("update throttle set tries = :tries where key = :key").param("tries", Throttle.CODES_PER_MEMBER - 2)
+                .param("key", codeCounter(member)).update();
+        for (int i = 0; i < 4; i++) {
+            secondFactors.check(member.id(), "123456");
+        }
+        assertThat(SERVER.await(email, 4).subject()).isEqualTo("Too many wrong codes");
+
+        assertThat(secondFactors.turnOff(member, codes.getLast())).isEqualTo(SecondFactors.Check.RIGHT);
+        SERVER.await(email, 6);
+        assertThat(SERVER.mailsTo(email)).extracting(MailServer.Mail::subject).containsExactlyInAnyOrder("Confirm your email address",
+                "Second factor turned on", "A recovery code was used", "Too many wrong codes", "A recovery code was used",
+                "Second factor turned off");
+    }
+
+    /** One wrong code creates the counter of this member. */
+    private byte[] codeCounter(Member member) {
+        jdbc.sql("delete from throttle").update();
+        secondFactors.check(member.id(), "12345 6");
+        return jdbc.sql("select key from throttle").query(byte[].class).single();
     }
 
     @Test
@@ -204,7 +243,7 @@ class AccountMailIT {
         Browser browser = signedIn();
 
         assertThat(browser.get("/app/team").text()).contains("Send an invitation");
-        assertThat(browser.submit("/app/team", "/app/team/invitations", "email", colleague).location()).isEqualTo("/app/team");
+        assertThat(browser.submit("/app/team", "/app/team/invitations", "role", "EDITOR", "email", colleague).location()).isEqualTo("/app/team");
         assertThat(browser.get("/app/team").text()).contains("Invitation sent to " + colleague, "Open invitation")
                 .doesNotContain("/join/");
 
@@ -222,7 +261,7 @@ class AccountMailIT {
             throttle.allowInvitation(member.tenantId());
         }
 
-        Page refused = signedIn().submit("/app/team", "/app/team/invitations", "email", "colleague-" + email);
+        Page refused = signedIn().submit("/app/team", "/app/team/invitations", "role", "EDITOR", "email", "colleague-" + email);
 
         assertThat(refused.status()).isEqualTo(422);
         assertThat(refused.text()).contains("which is the limit", "value=\"colleague-" + email).doesNotContain("Open invitation");

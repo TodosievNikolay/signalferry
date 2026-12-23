@@ -22,11 +22,14 @@ class AccountAdminController {
 
     private final InvitationService invitations;
     private final PasswordResets resets;
+    private final SecondFactors secondFactors;
     private final TenantService tenants;
 
-    AccountAdminController(InvitationService invitations, PasswordResets resets, TenantService tenants) {
+    AccountAdminController(InvitationService invitations, PasswordResets resets, SecondFactors secondFactors,
+            TenantService tenants) {
         this.invitations = invitations;
         this.resets = resets;
+        this.secondFactors = secondFactors;
         this.tenants = tenants;
     }
 
@@ -35,14 +38,15 @@ class AccountAdminController {
     }
 
     /**
-     * How the first person gets into the dashboard when sign-up is switched off. The answer contains a link that is
-     * valid for seven days. Give it to this person only: whoever has it can join.
+     * How the first person gets into the dashboard when sign-up is switched off, or a new owner when the only one is
+     * gone. The answer contains a link that is valid for seven days. Give it to this person only: whoever has it joins
+     * as an owner.
      */
     @PostMapping("/admin/tenants/{id}/invitations")
     @ResponseStatus(HttpStatus.CREATED)
     InvitationService.NewInvitation invite(@PathVariable UUID id, @Valid @RequestBody EmailRequest request) {
         tenants.name(id);
-        return invitations.invite(id, request.email());
+        return invitations.invite(id, request.email(), Role.OWNER);
     }
 
     /**
@@ -53,5 +57,15 @@ class AccountAdminController {
     @ResponseStatus(HttpStatus.CREATED)
     PasswordResets.NewLink resetPassword(@Valid @RequestBody EmailRequest request) {
         return resets.createLink(request.email());
+    }
+
+    /**
+     * For somebody who has lost the phone and the recovery codes: signing in asks only for the password again. Make
+     * sure that it is really this person who asks.
+     */
+    @PostMapping("/admin/second-factor-resets")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resetSecondFactor(@Valid @RequestBody EmailRequest request) {
+        secondFactors.reset(request.email());
     }
 }

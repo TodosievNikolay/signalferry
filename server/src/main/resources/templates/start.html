@@ -8,13 +8,13 @@
         <li th:classappend="${setup.key()} ? 'done'">
             <h2>Create an API key</h2>
             <p>Your application uses it to send events.</p>
-            <p><a class="button" th:classappend="${setup.key()} ? 'quiet'" th:href="@{/app/keys}" th:text="${setup.key()} ? 'API keys' : 'Create a key'">Create a key</a></p>
+            <p><a class="button" th:classappend="${setup.key()} ? 'quiet'" th:href="@{/app/keys}" th:text="${setup.key() or !role.canManage()} ? 'API keys' : 'Create a key'">Create a key</a></p>
         </li>
         <li th:classappend="${setup.consumer()} ? 'done'">
             <h2>Add a consumer</h2>
             <p>A consumer is one of your customers. Use your own id for it, so you have nothing to look up later.</p>
-            <p><a class="button" th:classappend="${setup.consumer() or !setup.key()} ? 'quiet'" th:href="${setup.consumer()} ? @{/app/consumers} : @{/app/new-consumer}"
-                  th:text="${setup.consumer()} ? 'Consumers' : 'Add a consumer'">Add a consumer</a></p>
+            <p><a class="button" th:classappend="${setup.consumer() or !setup.key()} ? 'quiet'" th:href="${setup.consumer() or !role.canEdit()} ? @{/app/consumers} : @{/app/new-consumer}"
+                  th:text="${setup.consumer() or !role.canEdit()} ? 'Consumers' : 'Add a consumer'">Add a consumer</a></p>
         </li>
         <li th:classappend="${setup.endpoint()} ? 'done'">
             <h2>Add an endpoint</h2>

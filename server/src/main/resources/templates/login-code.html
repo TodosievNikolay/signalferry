@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: plain('Enter the code', ~{::section})}">
+<body>
+<section>
+    <h1>Enter the code</h1>
+    <p>Open the authenticator app on your phone and enter the six digits for SignalFerry.</p>
+    <form class="stack" th:action="@{/login/code}" method="post">
+        <label>Code <input name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="40" required autofocus aria-describedby="code-hint"></label>
+        <p class="hint" id="code-hint" th:if="${error == null}">No phone at hand? Enter one of your recovery codes instead.</p>
+        <p th:replace="~{parts :: error('code-hint', ${error})}"></p>
+        <button class="button" type="submit">Sign in</button>
+    </form>
+    <form th:action="@{/logout}" method="post"><button class="link" type="submit">Sign in as somebody else</button></form>
+</section>
+</body>
+</html>

@@ -8,6 +8,7 @@
             <strong th:text="${member.email()}">b@example.com</strong>. Sign out first and open the link again.</p>
         <form th:action="@{/logout}" method="post"><button class="button" type="submit">Sign out</button></form>
     </th:block>
+    <p th:if="${member == null}" th:text="|You join as ${invitation.role().person()}, who ${invitation.role().rights()}.|">You join as an editor.</p>
     <form class="stack" th:if="${member == null}" th:action="@{/join/{token}(token=${token})}" method="post">
         <label>Email address <input type="email" name="shown" autocomplete="username" readonly th:value="${invitation.email()}"></label>
         <label>Choose a password <input type="password" name="password" autocomplete="new-password" minlength="12" required

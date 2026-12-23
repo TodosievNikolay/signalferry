@@ -30,6 +30,11 @@ class HtmlExceptionHandler {
     }
 
     @ExceptionHandler
+    ModelAndView forbidden(ForbiddenException e) {
+        return page(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
+    @ExceptionHandler
     ModelAndView conflict(ConflictException e) {
         return page(HttpStatus.CONFLICT, e.getMessage());
     }

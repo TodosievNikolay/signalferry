@@ -1,6 +1,7 @@
 package io.github.todosievnikolay.signalferry.dashboard;
 
 import io.github.todosievnikolay.signalferry.account.Member;
+import io.github.todosievnikolay.signalferry.account.Role;
 import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
@@ -53,6 +54,7 @@ class ConsumerPages {
 
     /** Not below /app/consumers, where "new" is a possible key of a consumer. */
     @GetMapping("/app/new-consumer")
+    @RequiresRole(Role.EDITOR)
     String create(Model model) {
         return form(model, "", "", Map.of());
     }

@@ -17,7 +17,7 @@
             <th:block th:case="'PAUSED'">New webhooks wait in the queue until you activate the endpoint.</th:block>
             <th:block th:case="'DISABLED'"><span th:text="|Switched off because ${endpoint.statusReason()}.|"></span> New events are not kept for it.</th:block>
         </p>
-        <div class="actions">
+        <div class="actions" th:if="${role.canEdit()}">
             <form th:if="${endpoint.status().name() == 'ACTIVE'}" th:action="|${path}/test|" method="post"><button class="button" type="submit">Send test event</button></form>
             <form th:if="${endpoint.status().name() != 'ACTIVE' or state.name() == 'RESTING'}" th:action="|${path}/activate|" method="post"><button class="button" th:classappend="${state.name() == 'RESTING'} ? 'quiet'" type="submit" th:text="${state.name() == 'RESTING'} ? 'Try again now' : 'Activate'">Activate</button></form>
             <form th:if="${endpoint.status().name() == 'ACTIVE'}" th:action="|${path}/pause|" method="post"><button class="button quiet" type="submit">Pause</button></form>
@@ -35,11 +35,11 @@
     <section>
         <div class="heading"><h2>Latest deliveries</h2>
             <a th:if="${deliveries.nextCursor() != null}" th:href="@{/app/deliveries(consumer=${consumer.key()},endpoint=${endpoint.id()})}">All deliveries</a></div>
-        <p class="soft" th:if="${deliveries.data().isEmpty()}">Nothing yet. Send a test event to see whether the endpoint answers.</p>
+        <p class="soft" th:if="${deliveries.data().isEmpty()}">Nothing yet.<th:block th:if="${role.canEdit()}"> Send a test event to see whether the endpoint answers.</th:block></p>
         <th:block th:unless="${deliveries.data().isEmpty()}" th:replace="~{parts :: deliveries(${deliveries.data()}, false)}"></th:block>
     </section>
 
-    <section class="settings">
+    <section class="settings" th:if="${role.canEdit()}">
         <h2>Settings</h2>
         <details><summary>Send failed deliveries again</summary>
             <form class="stack" th:action="|${path}/replay|" method="post">

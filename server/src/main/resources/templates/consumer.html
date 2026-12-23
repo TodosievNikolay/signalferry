@@ -5,7 +5,7 @@
     <p class="crumbs"><a th:href="@{/app/consumers}">Consumers</a></p>
     <div class="heading">
         <h1><span th:text="${consumer.key()}">shop-42</span> <small th:text="${consumer.name()}">Shop 42</small></h1>
-        <a class="button" th:href="@{/app/consumers/{c}/endpoints/new(c=${consumer.key()})}">Add an endpoint</a>
+        <a class="button" th:if="${role.canEdit()}" th:href="@{/app/consumers/{c}/endpoints/new(c=${consumer.key()})}">Add an endpoint</a>
     </div>
     <h2>Endpoints</h2>
     <p class="soft" th:if="${rows.isEmpty()}">No endpoints yet, so events for this consumer go nowhere.</p>
@@ -25,7 +25,7 @@
     <p class="soft" th:unless="${rows.isEmpty()}">The numbers are from the last 24 hours. <a th:href="@{/app/deliveries(consumer=${consumer.key()})}">All deliveries of this consumer</a></p>
     <nav th:replace="~{parts :: pager(${nextCursor}, ${firstPage}, @{/app/consumers/{c}(c=${consumer.key()})})}"></nav>
 
-    <section class="settings">
+    <section class="settings" th:if="${role.canEdit()}">
         <h2>Settings</h2>
         <details><summary>Change the name</summary>
             <form class="stack" th:action="@{/app/consumers/{c}/rename(c=${consumer.key()})}" method="post">

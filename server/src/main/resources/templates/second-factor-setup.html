@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Set up the app', 'account', ~{::article})}">
+<body>
+<article class="narrow">
+    <p class="crumbs"><a th:href="@{/app/account}">Your account</a> <a th:href="@{/app/account/second-factor}">Second factor</a></p>
+    <h1>Set up the app</h1>
+    <th:block th:if="${setup != null}">
+        <p>Scan this code with the authenticator app on your phone. It is shown only now.</p>
+        <svg class="qr" th:viewBox="|0 0 ${setup.qr().size()} ${setup.qr().size()}|" width="220" height="220" role="img" aria-label="QR code for the authenticator app. The key below is the same as text.">
+            <rect width="100%" height="100%" fill="#fff"/><path th:attr="d=${setup.qr().path()}" fill="#000" shape-rendering="crispEdges"/>
+        </svg>
+        <p><a th:href="${setup.uri()}">Open it in the app on this phone</a>, or type the key:</p>
+        <div class="code"><pre id="secret"><code th:text="${setup.key()}">ABCD EFGH</code></pre>
+            <button class="button quiet" type="button" data-copy="secret">Copy</button></div>
+    </th:block>
+    <form class="stack" th:action="@{/app/account/second-factor/confirm}" method="post">
+        <label>The six digits that the app shows now <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required th:autofocus="${setup == null}" aria-describedby="code-hint"></label>
+        <p class="hint" id="code-hint" th:if="${error == null}">Only then the second factor is on. Your sessions in other browsers end.</p>
+        <p th:replace="~{parts :: error('code-hint', ${error})}"></p>
+        <div class="actions"><button class="button" type="submit">Turn on</button>
+            <a class="button quiet" th:if="${setup == null}" th:href="@{/app/account/second-factor}">Start again</a></div>
+    </form>
+</article>
+</body>
+</html>

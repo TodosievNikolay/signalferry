@@ -41,33 +41,34 @@ public class InvitationService {
     }
 
     /** @param url shown only once: whoever has it can join */
-    public record NewInvitation(UUID id, String email, String url, Instant expiresAt) {
+    public record NewInvitation(UUID id, String email, Role role, String url, Instant expiresAt) {
     }
 
-    public record Listed(UUID id, String email, Instant expiresAt) {
+    public record Listed(UUID id, String email, Role role, Instant expiresAt) {
     }
 
-    public record Open(String company, String email) {
+    public record Open(String company, String email, Role role) {
     }
 
     /** For somebody who passes the link on. */
     @Transactional
-    public NewInvitation invite(UUID tenantId, String email) {
-        return create(tenantId, email, false);
+    public NewInvitation invite(UUID tenantId, String email, Role role) {
+        return create(tenantId, email, role, false);
     }
 
     /** Only the invited person gets the link, so using it also confirms the address. */
     @Transactional
-    public void inviteByEmail(Member caller, String email) {
+    public void inviteByEmail(Member caller, String email, Role role) {
         if (confirmations.isMissing(caller)) {
             throw new ConflictException("Confirm your own email address first, see your account.");
         }
-        NewInvitation invitation = create(caller.tenantId(), email, true);
+        NewInvitation invitation = create(caller.tenantId(), email, role, true);
         if (!throttle.allowInvitation(caller.tenantId())) {
             throw new ConflictException("Your team has sent " + Throttle.INVITATIONS_PER_TENANT
                     + " invitations within a day, which is the limit. Try again tomorrow.");
         }
-        String company = Mails.oneLine(accounts.companyOf(caller).orElseThrow(() -> new NotFoundException("account")), MAX_COMPANY);
+        String company = Mails.oneLine(accounts.accessOf(caller).map(AccountService.Access::company)
+                .orElseThrow(() -> new NotFoundException("account")), MAX_COMPANY);
         mails.send(invitation.email(), "Invitation to SignalFerry", """
                 Hello,
 
@@ -80,7 +81,7 @@ public class InvitationService {
                 """.formatted(caller.email(), company, invitation.url()), VALID_FOR);
     }
 
-    private NewInvitation create(UUID tenantId, String email, boolean emailed) {
+    private NewInvitation create(UUID tenantId, String email, Role role, boolean emailed) {
         String address = Emails.normalise(email);
         if (accounts.exists(address)) {
             throw new ConflictException("There is already an account with this email address.");
@@ -88,22 +89,23 @@ public class InvitationService {
         String token = Tokens.next();
         UUID id = Ids.next();
         Instant expiresAt = jdbc.sql("""
-                        insert into invitation (id, tenant_id, email, token_hash, emailed, expires_at)
-                        values (:id, :tenantId, :email, :hash, :emailed, now() + :validMs * interval '1 millisecond')
+                        insert into invitation (id, tenant_id, email, role, token_hash, emailed, expires_at)
+                        values (:id, :tenantId, :email, :role, :hash, :emailed, now() + :validMs * interval '1 millisecond')
                         returning expires_at""")
                 .param("id", id).param("tenantId", tenantId).param("email", address)
-                .param("hash", Hashing.sha256(token)).param("emailed", emailed).param("validMs", VALID_FOR.toMillis())
+                .param("role", role.name()).param("hash", Hashing.sha256(token)).param("emailed", emailed)
+                .param("validMs", VALID_FOR.toMillis())
                 .query(OffsetDateTime.class).single().toInstant();
-        return new NewInvitation(id, address, properties.link("/join/" + token), expiresAt);
+        return new NewInvitation(id, address, role, properties.link("/join/" + token), expiresAt);
     }
 
     public List<Listed> list(UUID tenantId) {
         return jdbc.sql("""
-                        select id, email, expires_at from invitation
+                        select id, email, role, expires_at from invitation
                         where tenant_id = :tenantId and expires_at > now() order by id desc""")
                 .param("tenantId", tenantId)
                 .query((rs, row) -> new Listed(rs.getObject("id", UUID.class), rs.getString("email"),
-                        rs.getObject("expires_at", OffsetDateTime.class).toInstant()))
+                        Role.valueOf(rs.getString("role")), rs.getObject("expires_at", OffsetDateTime.class).toInstant()))
                 .list();
     }
 
@@ -118,26 +120,27 @@ public class InvitationService {
 
     Open open(String token) {
         return jdbc.sql("""
-                        select t.name, i.email from invitation i join tenant t on t.id = i.tenant_id
+                        select t.name, i.email, i.role from invitation i join tenant t on t.id = i.tenant_id
                         where i.token_hash = :hash and i.expires_at > now()""")
                 .param("hash", Hashing.sha256(token))
-                .query((rs, row) -> new Open(rs.getString("name"), rs.getString("email")))
+                .query((rs, row) -> new Open(rs.getString("name"), rs.getString("email"),
+                        Role.valueOf(rs.getString("role"))))
                 .optional().orElseThrow(() -> new NotFoundException("invitation"));
     }
 
     /** Deleting the row first makes the link work once, even if it is used twice at the same moment. */
     @Transactional
     Member accept(String token, String password) {
-        record Used(UUID tenantId, String email, boolean emailed) {
+        record Used(UUID tenantId, String email, Role role, boolean emailed) {
         }
         Used used = jdbc.sql("""
                         delete from invitation where token_hash = :hash and expires_at > now()
-                        returning tenant_id, email, emailed""")
+                        returning tenant_id, email, role, emailed""")
                 .param("hash", Hashing.sha256(token))
                 .query((rs, row) -> new Used(rs.getObject("tenant_id", UUID.class), rs.getString("email"),
-                        rs.getBoolean("emailed")))
+                        Role.valueOf(rs.getString("role")), rs.getBoolean("emailed")))
                 .optional().orElseThrow(() -> new NotFoundException("invitation"));
-        return accounts.add(used.tenantId(), used.email(), password, used.emailed());
+        return accounts.add(used.tenantId(), used.email(), password, used.role(), used.emailed());
     }
 
     @Scheduled(fixedDelayString = "1h")

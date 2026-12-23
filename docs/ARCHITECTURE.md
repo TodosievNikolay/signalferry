@@ -143,6 +143,30 @@ the database, and a try is counted before the password is checked, because many 
 otherwise. There is no limit for an account alone: anybody could use it to lock the owner out. **Price:** somebody with
 very many addresses gets more guesses, which is what the minimum of 12 characters is for.
 
+### Roles are read for every request, and what is not marked is closed
+
+The session knows who somebody is, but not what they may do. The role comes from the database with every page, so a new
+role counts at once and nobody has to sign in again. One place checks it for the whole dashboard: everybody may look,
+editors may act, and an action for owners or for everybody has to say so. An action that somebody forgets to mark is
+therefore closed for viewers, and a test goes through all actions that exist.
+
+Only owners create API keys, because a key goes on working after its creator has left the team. Nobody can change or
+remove their own membership. That is enough to keep at least one owner in every team, together with a lock for two
+owners who remove each other at the same moment.
+
+### Somebody who still owes the code is not a member
+
+After the right password, an account with a second factor gets a session with a principal of another type. Every page
+asks for a `Member`, so none can mistake one for the other, not even one that is written later. The code turns it into a
+real session with a new id.
+
+- A code works once. The database accepts only a time step after the last one, so two nodes cannot accept the same code.
+- Six digits can be guessed, so an account gets 30 wrong ones per day, wherever they come from. A right code in between
+  does not start the count again. On average a year of guessing succeeds in about 3 of 100 cases, and the member gets an
+  email on the first day.
+- Recovery codes have 79 random bits and need no limit. So whoever uses up the 30 tries cannot lock the member out.
+- Turning the second factor on needs the password, everything else about it needs a code: a session alone is not enough.
+
 ### Emails wait in the database
 
 An email is a row that is written in the transaction of its reason, and a job hands it to the mail server a moment
@@ -183,6 +207,7 @@ stored nowhere as text.
 - Signing secrets are encrypted with AES-256-GCM. The endpoint id is part of the authenticated data, so a ciphertext
   copied to another endpoint cannot be read.
 - Every query of the API and the dashboard contains the tenant id. Objects of others answer `404`, not `403`.
+- The secret of the second factor is encrypted in the same way, and recovery codes are stored as SHA-256 only.
 - Passwords are hashed with BCrypt (strength 12). An unknown address takes as long as a wrong password.
 - The content security policy allows only scripts and styles from own files, so injected text cannot run.
 - Links in emails use the configured public address and never the `Host` header of a request.
@@ -194,7 +219,11 @@ stored nowhere as text.
 - The master key cannot be rotated yet.
 - Members cannot change their email address yet.
 - An email that the mail server accepted and could not deliver later is not noticed: bounces are not read.
-- All members of a team have the same rights. Sign-up and invitations reveal whether an address has an account.
+- An API key can do everything that an editor can, for all consumers. There are no keys that can only send or only read.
+- Viewers see the payloads of messages too.
+- An owner sees who has a second factor, but cannot demand it from the team yet.
+- The codes of the second factor need a server clock that is right to within half a minute.
+- Sign-up and invitations reveal whether an address has an account.
 - Behind a reverse proxy, `SIGNALFERRY_FORWARD_HEADERS=native` is needed. Otherwise all visitors share the address of
   the proxy, and the limit for sign-ins hits everybody at once.
 - Every claim looks at all active endpoints. This was measured with 50 of them, not with tens of thousands.

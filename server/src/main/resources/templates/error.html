@@ -4,8 +4,8 @@
 <section th:switch="${status}">
     <th:block th:case="404"><h1>Nothing here</h1>
         <p>This page does not exist, or it was deleted, or the link has ended.</p></th:block>
-    <th:block th:case="403"><h1>This form is too old</h1>
-        <p>Go back, reload the page and send the form again.</p></th:block>
+    <th:block th:case="403"><h1 th:text="${detail} ? 'Not with your role' : 'This form is too old'">This form is too old</h1>
+        <p th:unless="${detail}">Go back, reload the page and send the form again.</p></th:block>
     <th:block th:case="409"><h1>That did not work</h1></th:block>
     <th:block th:case="400"><h1>That did not work</h1></th:block>
     <th:block th:case="*"><h1>Something went wrong</h1>

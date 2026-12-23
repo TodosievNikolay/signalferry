@@ -7,34 +7,42 @@
         <p>Send this link to <strong th:text="${created.email()}">a@example.com</strong>:</p>
         <div class="code"><pre id="link"><code th:text="${created.url()}">https://</code></pre>
             <button class="button quiet" type="button" data-copy="link">Copy</button></div>
-        <p>It works once, for seven days, and is not shown again. Whoever has the link can join.</p>
+        <p>It works once, for seven days, and is not shown again. Whoever has the link joins as <span th:text="${created.role().person()}">an editor</span>.</p>
     </div>
     <div class="table"><table>
-        <thead><tr><th scope="col">Email address</th><th scope="col" class="wide">Since</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead>
+        <thead><tr><th scope="col">Email address</th><th scope="col">Role</th><th scope="col" class="wide">Second factor</th><th scope="col" class="wide">Since</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead>
         <tbody>
         <tr th:each="row : ${members}">
-            <td th:text="${row.email()}">a@example.com</td>
+            <td class="email" th:text="${row.email()}">a@example.com</td>
+            <td th:text="${row.role().label()}">Owner</td>
+            <td class="wide" th:text="${row.secondFactor()} ? 'On' : 'Off'">On</td>
             <td class="wide when"><time th:replace="~{parts :: moment(${row.createdAt()})}"></time></td>
             <td th:if="${row.id() == member.id()}" class="soft">This is you</td>
-            <td th:unless="${row.id() == member.id()}"><details class="inline"><summary>Remove</summary>
-                <form th:action="@{/app/team/{id}/remove(id=${row.id()})}" method="post"><p>This person is signed out everywhere and loses access.</p>
-                    <button class="button danger" type="submit">Remove from the team</button></form></details></td>
+            <td th:unless="${row.id() == member.id()}"><details class="inline" th:if="${role.canManage()}"><summary>Change</summary>
+                <form th:action="@{/app/team/{id}/role(id=${row.id()})}" method="post">
+                    <label>Role <select name="role"><option th:each="option : ${roles}" th:value="${option}" th:text="${option.label()}" th:selected="${option == row.role()}">Editor</option></select></label>
+                    <button class="button quiet" type="submit">Save the role</button></form>
+                <form th:action="@{/app/team/{id}/remove(id=${row.id()})}" method="post"><p>Or take away the access. This person is then signed out everywhere.</p>
+                    <button class="button danger" type="submit">Remove</button></form></details></td>
         </tr>
         </tbody>
     </table></div>
-    <p class="soft">Everybody in the team can do everything, including this page.</p>
+    <dl class="facts soft"><div th:each="option : ${roles}"><dt th:text="${option.label()}">Owner</dt><dd th:text="${option.rights()}">everything</dd></div></dl>
+    <p class="soft" th:unless="${role.canManage()}">Only an owner can change the team.</p>
 
-    <section>
+    <section th:if="${role.canManage()}">
         <h2>Invite somebody</h2>
         <form class="filters" th:action="@{/app/team/invitations}" method="post">
             <label>Email address <input type="email" name="email" required maxlength="254" autocomplete="off" th:value="${email}" th:aria-describedby="${errors.get('email') != null ? 'email-error' : null}"></label>
+            <label class="short">Role <select name="role"><option th:each="option : ${roles}" th:value="${option}" th:text="${option.label()}" th:selected="${option == newRole}">Editor</option></select></label>
             <button class="button" type="submit" th:text="${mail} ? 'Send an invitation' : 'Create a link'">Create a link</button>
         </form>
         <p th:replace="~{parts :: error('email-error', ${errors.get('email')})}"></p>
         <div class="table" th:unless="${invitations.isEmpty()}"><table>
-            <thead><tr><th scope="col">Open invitation</th><th scope="col">Valid until</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead>
-            <tbody><tr th:each="row : ${invitations}"><td th:text="${row.email()}">b@example.com</td>
-                <td class="when"><time th:replace="~{parts :: moment(${row.expiresAt()})}"></time></td>
+            <thead><tr><th scope="col">Open invitation</th><th scope="col">Role</th><th scope="col" class="wide">Valid until</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead>
+            <tbody><tr th:each="row : ${invitations}"><td class="email" th:text="${row.email()}">b@example.com</td>
+                <td th:text="${row.role().label()}">Editor</td>
+                <td class="wide when"><time th:replace="~{parts :: moment(${row.expiresAt()})}"></time></td>
                 <td><form th:action="@{/app/team/invitations/{id}/withdraw(id=${row.id()})}" method="post"><button class="button quiet small" type="submit">Withdraw</button></form></td></tr></tbody>
         </table></div>
     </section>

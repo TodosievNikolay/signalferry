@@ -1,6 +1,7 @@
 package io.github.todosievnikolay.signalferry.dashboard;
 
 import io.github.todosievnikolay.signalferry.account.Member;
+import io.github.todosievnikolay.signalferry.account.Role;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.delivery.DeliveryService;
 import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
@@ -88,6 +89,7 @@ class EndpointPages {
     }
 
     @GetMapping("/new")
+    @RequiresRole(Role.EDITOR)
     String create(@AuthenticationPrincipal Member member, @PathVariable String consumer, Model model) {
         return form(member, consumer, null, new Form("", "", ""), Map.of(), model);
     }
@@ -126,6 +128,7 @@ class EndpointPages {
     }
 
     @GetMapping("/{id}/edit")
+    @RequiresRole(Role.EDITOR)
     String edit(@AuthenticationPrincipal Member member, @PathVariable String consumer, @PathVariable UUID id, Model model) {
         Endpoint endpoint = endpoints.get(member.tenantId(), consumer, id);
         return form(member, consumer, endpoint, new Form(endpoint.url(), endpoint.description(),

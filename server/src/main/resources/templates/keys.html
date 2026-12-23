@@ -9,7 +9,8 @@
             <button class="button quiet" type="button" data-copy="key">Copy</button></div>
         <p><strong>Copy it now.</strong> Only its hash is stored, so nobody can show it again.</p>
     </div>
-    <form class="filters" th:action="@{/app/keys}" method="post">
+    <p class="soft" th:unless="${role.canManage()}">Only an owner can create and revoke keys.</p>
+    <form class="filters" th:if="${role.canManage()}" th:action="@{/app/keys}" method="post">
         <label>Name of the new key <input name="name" required maxlength="200" autocomplete="off" placeholder="production"></label>
         <button class="button" type="submit">Create a key</button>
     </form>
@@ -21,7 +22,7 @@
             <td class="code-text" th:text="|${key.prefix()}…|">sf_abc</td>
             <td class="wide when"><time th:replace="~{parts :: moment(${key.createdAt()})}"></time></td>
             <td th:if="${key.revokedAt() != null}" class="soft">Revoked <time th:replace="~{parts :: moment(${key.revokedAt()})}"></time></td>
-            <td th:if="${key.revokedAt() == null}"><details class="inline"><summary>Revoke</summary>
+            <td th:if="${key.revokedAt() == null}"><th:block th:unless="${role.canManage()}">Works</th:block><details class="inline" th:if="${role.canManage()}"><summary>Revoke</summary>
                 <form th:action="@{/app/keys/{id}/revoke(id=${key.id()})}" method="post"><p>Applications that use it stop working at once.</p>
                     <button class="button danger" type="submit">Revoke this key</button></form></details></td>
         </tr></tbody>
