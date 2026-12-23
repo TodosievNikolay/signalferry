@@ -7,3 +7,5 @@ target/
 .DS_Store
 .env
 backups/
+node_modules/
+dist/

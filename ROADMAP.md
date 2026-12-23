@@ -30,14 +30,14 @@ Next:
 
 Done:
 
-- [Client library for Java](README.md#sending-from-java); it is not on Maven Central yet
+- Client libraries for [Java](README.md#sending-from-java) and [TypeScript](README.md#sending-from-typescript); they are not
+  on Maven Central and npm yet
 - [Portal](README.md#portal-for-your-customers) where the customers of a tenant manage their endpoints themselves
 
 Next:
 
 - Hosted version with a free and a paid plan, billing through a payment provider
 - A list of event types, so that customers can choose in the portal and do not have to type them
-- Client library for TypeScript
 
 ## Ideas without a date
 

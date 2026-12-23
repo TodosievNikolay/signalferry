@@ -18,11 +18,32 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # for the test of the TypeScript library against the real server
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - name: Install pg_dump of PostgreSQL 18 for the test of the backup
         run: |
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y -qq postgresql-client-18
       - run: sh mvnw -B -ntp verify
+
+  typescript:
+    name: TypeScript library on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24, 26]
+    defaults:
+      run:
+        working-directory: client-ts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
 
   docker:
     name: Docker image starts and becomes healthy

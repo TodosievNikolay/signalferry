@@ -21,6 +21,7 @@ that others need.
 |---|---|
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
 | `client` | Java library for sending. No dependencies, Java 17, because it runs inside other applications |
+| `client-ts` | TypeScript library for sending and for checking signatures. No dependencies, not part of the Maven build |
 | `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `portal` (links and sign-in for customers), `mail`, `encryption`, `dashboard` (the pages of both) |
 | `e2e` | Starts real server processes: crash test, replacement of the master key, backup, benchmark |
 
@@ -233,6 +234,22 @@ been carried out, because there was no connection or the limit was reached.
 The client has no dependencies, so it cannot disagree with the application about the version of a JSON library. It reads
 the few answers of the API with a small reader of its own, and the payload is passed on as text. **Price:** the caller
 turns objects into JSON.
+
+### The TypeScript library uses only what every platform has
+
+It is written by hand and not generated from the API description: a generator knows the addresses and the fields, but not
+which calls may be repeated. It uses `fetch` and Web Crypto and is compiled without the types of Node, so nothing else can
+slip in. The tests run it with Node only.
+
+`fetch` does not say in a standard way whether a request has left the computer. The library knows the codes of Node for
+"there was no connection", and everything else counts as "may have been carried out". So on another platform it gives up
+on creating an endpoint where it could have tried again, but it never creates two.
+
+`verifyWebhook` returns the content of the webhook. A function that only throws could be called without `await`, and then
+the program would go on with a request that nobody has checked.
+
+**Price:** two libraries have to be changed when the API grows. A scenario for each of them runs against the real server,
+so a difference is noticed.
 
 ### Emails wait in the database
 

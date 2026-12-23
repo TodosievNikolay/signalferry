@@ -1,0 +1,77 @@
+# SignalFerry for TypeScript and JavaScript
+
+Sends webhooks through [SignalFerry](https://github.com/TodosievNikolay/signalferry) and checks the signatures of received
+ones. No dependencies, Node 22.12 or newer.
+
+## Sending
+
+```ts
+import { RefusedError, SignalFerryClient } from "signalferry";
+
+const ferry = new SignalFerryClient({
+  address: "https://hooks.example.com",
+  apiKey: process.env.SIGNALFERRY_API_KEY!, // for your server only, never for a web page
+});
+
+await ferry.putConsumer("shop-42", "Shop 42");
+const { secret } = await ferry.createEndpoint("shop-42", {
+  url: "https://shop.example.com/hooks",
+  eventTypes: ["order.*"],
+}); // the receiver needs the secret, and it is shown only once
+
+await ferry.send("shop-42", { eventType: "order.created", payload: order, key: "order-17-created" });
+```
+
+**The key belongs to the event.** With the same key a message is delivered only once, so your application can send it again
+after a crash. Without one, the library makes up a random key, which protects only the repetitions within one call.
+
+**A failed call is repeated** for up to 30 seconds (`retryForMs`), but only if this cannot do anything twice. After that
+there are two errors for two situations:
+
+| | |
+|---|---|
+| `RefusedError` | Something in the request is wrong, see `status` and `errors`. It would fail again |
+| `UnavailableError` | There was no answer. Send the message again later with the same key |
+
+**Lists** load page after page while you read them:
+
+```ts
+for await (const delivery of ferry.deliveries({ status: "FAILED" })) {
+  console.log(delivery.eventType, delivery.lastError);
+}
+```
+
+**Several nodes without a load balancer:** `address` can be a list. If a node does not answer, the next one is asked.
+
+`createPortalLink` lets a customer into the portal, where it manages its endpoints itself. Check first that the person may
+do that.
+
+## Receiving
+
+```ts
+import express from "express";
+import { verifyWebhook, WebhookVerificationError } from "signalferry/webhook";
+
+app.post("/hooks", express.raw({ type: "application/json" }), async (request, response) => {
+  try {
+    const { id, type, data } = await verifyWebhook({ secret, headers: request.headers, body: request.body });
+    // the same webhook can arrive twice: skip an id that you have handled
+    response.sendStatus(204);
+  } catch (error) {
+    response.sendStatus(error instanceof WebhookVerificationError ? 400 : 500);
+  }
+});
+```
+
+The signature covers the exact bytes, so give it the raw body and not the parsed one. In handlers with a web `Request`, that
+is `await request.text()`.
+
+## Working on it
+
+```bash
+npm ci
+npm test
+```
+
+`npm pack` builds the package. The scenario against a real server is `test/live.ts`; `./mvnw verify` in the main folder
+starts it.

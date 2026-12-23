@@ -220,6 +220,22 @@ The library also manages endpoints, reads deliveries, sends them again and creat
 `./mvnw install -pl client -am -DskipTests` puts `io.github.todosievnikolay.signalferry:signalferry-client` into your
 local repository.
 
+## Sending from TypeScript
+
+[`client-ts`](client-ts) has no dependencies either and follows the same rules: what is repeated, for how long, and which
+errors there are. It needs Node 22.12 or newer, and works from JavaScript too.
+
+```ts
+const ferry = new SignalFerryClient({ address: "https://hooks.example.com", apiKey }); // one for the whole application
+
+await ferry.putConsumer("shop-42", "Shop 42");
+await ferry.createEndpoint("shop-42", { url: "https://shop.example.com/hooks", eventTypes: ["order.*"] });
+
+await ferry.send("shop-42", { eventType: "order.created", payload: order, key: "order-17-created" });
+```
+
+It is not on npm yet. `npm ci && npm pack` in `client-ts` makes a file that `npm install` accepts.
+
 ## Receiving webhooks
 
 The `signature` module has no dependencies and works with Java 17 or newer:
@@ -227,6 +243,12 @@ The `signature` module has no dependencies and works with Java 17 or newer:
 ```java
 WebhookVerifier verifier = new WebhookVerifier(SigningSecret.parse("whsec_..."));
 verifier.verify(webhookId, webhookTimestamp, webhookSignature, rawBody); // throws if the request is not genuine
+```
+
+The same in TypeScript, where you get the content only after the check:
+
+```ts
+const { id, type, data } = await verifyWebhook({ secret: "whsec_...", headers: request.headers, body: rawBody });
 ```
 
 Any other [Standard Webhooks library](https://github.com/standard-webhooks/standard-webhooks) works too. A webhook can
@@ -253,7 +275,9 @@ network or a long backlog.
 ./mvnw verify    # unit tests, integration tests with a real PostgreSQL, crash test
 ```
 
-The test of the backup needs the programs of PostgreSQL 18 (`pg_dump`) and is skipped without them.
+The test of the backup needs the programs of PostgreSQL 18 (`pg_dump`), and the test of the TypeScript library against the
+real server needs Node 22.18 or newer. They are skipped without them. The other tests of this library run with `npm ci` and
+`npm test` in `client-ts`.
 
 ## More
 
