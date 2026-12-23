@@ -80,10 +80,20 @@ jobs:
   server:
     name: A new server is set up and answers with https
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.server.yml:docker-compose.ci.yml
     steps:
       - uses: actions/checkout@v7
+      # https://github.com/actions/runner-images/issues/15496
+      - name: Leave port 443 of the other addresses to the runner, which uses it itself
+        run: |
+          cat > docker-compose.ci.yml <<'END'
+          services:
+            caddy:
+              ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"]
+          END
       # for "localhost" Caddy makes the certificate itself
-      - run: sudo scripts/setup-server.sh localhost
+      - run: sudo --preserve-env=COMPOSE_FILE scripts/setup-server.sh localhost
       - name: Visitors get https
         run: |
           curl --retry 30 --retry-delay 1 --retry-all-errors -kfsS https://localhost/login | grep 'name="password"'
@@ -105,16 +115,16 @@ jobs:
           done
       - name: A request during an update waits
         run: |
-          sudo docker compose up -d --no-deps --force-recreate signalferry &
+          sudo --preserve-env=COMPOSE_FILE docker compose up -d --no-deps --force-recreate signalferry &
           sleep 3
           curl -kfsS --max-time 90 -o /dev/null -w 'answered after %{time_total} s\n' https://localhost/login
           wait
       - name: Running the script again changes no secret, and the backup works
         run: |
           before=$(sudo sha256sum .env)
-          sudo scripts/setup-server.sh localhost
+          sudo --preserve-env=COMPOSE_FILE scripts/setup-server.sh localhost
           test "$(sudo sha256sum .env)" = "$before"
           test "$(sudo stat -c %a .env)" = 600
           sudo scripts/backup.sh
       - if: failure()
-        run: sudo docker compose logs
+        run: sudo --preserve-env=COMPOSE_FILE docker compose logs

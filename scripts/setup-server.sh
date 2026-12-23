@@ -61,7 +61,11 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 END
 
 echo "3/4 Building and starting, this takes some minutes"
-docker compose up -d --build --quiet-pull
+if ! docker compose up -d --build --quiet-pull; then
+    echo "This did not work, see the message above. If it is about a port: these programs use 80 and 443 now." >&2
+    ss -ltnp 'sport = :80 or sport = :443' >&2
+    exit 1
+fi
 
 echo "4/4 Waiting for the first answer"
 if ! curl --retry 60 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:8086/actuator/health 2> /dev/null; then
