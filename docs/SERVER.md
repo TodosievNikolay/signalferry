@@ -6,7 +6,9 @@ You need
 - a domain, for example `hooks.example.com`, whose A record is the address of the server. If the server has an IPv6 address
   too, add it as AAAA
 
-Then, as root on the server:
+Some hosts, for example Oracle, also close ports in their own panel. Open 80 and 443 there for everybody.
+
+Then, as root on the server (`sudo -i` if you sign in as somebody else):
 
 ```bash
 git clone https://github.com/TodosievNikolay/signalferry.git /opt/signalferry

@@ -78,12 +78,23 @@ jobs:
         run: docker compose logs
 
   server:
-    name: A new server is set up and answers with https
-    runs-on: ubuntu-latest
+    name: A new server with ${{ matrix.os }} is set up and answers with https
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     env:
       COMPOSE_FILE: docker-compose.yml:docker-compose.server.yml:docker-compose.ci.yml
     steps:
       - uses: actions/checkout@v7
+      - name: Remove Docker, because a new server has none
+        run: |
+          sudo systemctl stop docker.socket docker containerd
+          sudo apt-get purge -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin > /dev/null || true
+          sudo rm -rf /etc/docker /var/lib/docker /var/lib/containerd /usr/libexec/docker /usr/local/lib/docker ~/.docker
+          hash -r
+          if command -v docker; then exit 1; fi
       # https://github.com/actions/runner-images/issues/15496
       - name: Leave port 443 of the other addresses to the runner, which uses it itself
         run: |
