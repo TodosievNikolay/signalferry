@@ -20,10 +20,11 @@ Done:
 - Email: warnings about endpoints, invitations, password reset, confirmation of addresses
 - Roles in a team, and a second factor for signing in
 - Replacing the master key while everything keeps running
+- Backups, and a test that loses the database and restores it
 
 Next:
 
-- Load test over a real network, a backup that has been restored at least once
+- Load test over a real network
 
 ## Stage 4: earning money
 

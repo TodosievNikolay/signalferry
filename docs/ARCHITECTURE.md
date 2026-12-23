@@ -21,7 +21,7 @@ that others need.
 |---|---|
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
 | `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `mail`, `encryption`, `dashboard` (pages) |
-| `e2e` | Starts real server processes: crash test, replacement of the master key, benchmark |
+| `e2e` | Starts real server processes: crash test, replacement of the master key, backup, benchmark |
 
 **Data:** a *tenant* sends webhooks and has *consumers* (its customers), who have *endpoints*. A *message* creates one
 *delivery* per matching endpoint, and every try is an *attempt*.
@@ -181,6 +181,19 @@ one for each member. **Price:** three rounds of restarts if there are several no
 A server compares the database with its keys before it starts to work. Without a key that is needed it stops with the id
 of that key. Otherwise it would use up the attempts of every delivery without sending anything.
 
+### A backup leaves out what must not come back
+
+A backup is one file from `pg_dump`. It shows a single moment, although messages keep coming meanwhile. Sessions, links
+for a new password, waiting emails and counters of wrong tries are left out: a session that has ended or a link that has
+been used would work again after restoring.
+
+Restoring writes into a new database first and changes the names at the end. So a damaged file changes nothing, and
+somebody who has picked the wrong one can go back.
+
+**Price:** with one backup per day, up to a day is lost. Archiving the log of PostgreSQL all the time reduces that to
+minutes, but it is one more system to run and to watch. Many providers of PostgreSQL offer it, and SignalFerry works with
+it as it is.
+
 ### Emails wait in the database
 
 An email is a row that is written in the transaction of its reason, and a job hands it to the mail server a moment
@@ -234,6 +247,7 @@ stored nowhere as text.
   have to be replaced as well, one endpoint after the other.
 - If the master key is lost, everything it has encrypted is lost. The server starts again only after these rows have been
   deleted, and every endpoint needs a new signing secret.
+- Restoring a backup brings back API keys that were revoked after it was made.
 - Members cannot change their email address yet.
 - An email that the mail server accepted and could not deliver later is not noticed: bounces are not read.
 - An API key can do everything that an editor can, for all consumers. There are no keys that can only send or only read.

@@ -116,6 +116,40 @@ Keep the old key in a safe place for as long as you keep backups from that time.
 database needs does not start and tells you the id of the key. A [test](e2e/src/test/java/io/github/todosievnikolay/signalferry/e2e/MasterKeyRotationIT.java)
 goes through these steps while messages keep coming.
 
+### Backups
+
+[scripts/backup.sh](scripts/backup.sh) writes a backup into `backups` while everything keeps running, reads it once to be
+sure that it is complete, and deletes backups after 14 days. Run it every day, for example with cron:
+
+```
+0 3 * * * /opt/signalferry/scripts/backup.sh
+```
+
+Copy the files to another computer, and protect them: they contain the payloads of your customers. Keep the master key
+somewhere else. Without it, nobody can use the signing secrets in a backup, and neither can you.
+
+Restoring is a matter of seconds or minutes, and the database that is there now stays under another name:
+
+```bash
+docker compose stop signalferry     # on a new computer: docker compose up -d --wait postgres
+scripts/restore.sh backups/signalferry-2026-12-24T03-00-00Z.dump
+docker compose up -d
+```
+
+Afterwards everything is as it was at the time of the backup. So:
+
+- **Send all messages since then again, with the same `Idempotency-Key`.** Messages that are in the backup are recognised.
+  Others may arrive a second time with a new `webhook-id`.
+- Deliveries that were waiting at that time are sent. If they had arrived in the meantime, they arrive twice with the
+  same `webhook-id`.
+- API keys that were revoked since then work again, removed members are back, and passwords, roles and second factors are
+  the old ones. Repeat what matters.
+- Everybody has to sign in again, and links for a new password do not work any more.
+
+A [test](e2e/src/test/java/io/github/todosievnikolay/signalferry/e2e/BackupIT.java) loses the whole database and starts
+again from a backup on another server. With 500,000 messages of half a kilobyte, a backup took 13 s and 167 MB, and
+restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
+
 ## Dashboard
 
 - Overview of a day or a week: what was delivered, what is still being retried, what failed for good
@@ -164,6 +198,8 @@ network or a long backlog.
 ```bash
 ./mvnw verify    # unit tests, integration tests with a real PostgreSQL, crash test
 ```
+
+The test of the backup needs the programs of PostgreSQL 18 (`pg_dump`) and is skipped without them.
 
 ## More
 

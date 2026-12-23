@@ -18,6 +18,10 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Install pg_dump of PostgreSQL 18 for the test of the backup
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-18
       - run: sh mvnw -B -ntp verify
 
   docker:
@@ -37,5 +41,17 @@ jobs:
         run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8086/actuator/health
       - name: The dashboard shows its login page
         run: curl -fsS http://localhost:8086/login | grep 'name="password"'
+      - name: A backup survives the loss of the database
+        run: |
+          token=$(grep '^SIGNALFERRY_ADMIN_TOKEN=' .env | cut -d= -f2-)
+          curl -fsS localhost:8086/admin/tenants -H "Authorization: Bearer $token" \
+               -H 'Content-Type: application/json' -d '{"name": "Survivor"}' > /dev/null
+          backup=$(scripts/backup.sh)
+          docker compose down -v
+          docker compose up -d --wait postgres
+          scripts/restore.sh "$backup"
+          docker compose up -d
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8086/actuator/health
+          curl -fsS localhost:8086/admin/tenants -H "Authorization: Bearer $token" | grep Survivor
       - if: failure()
         run: docker compose logs

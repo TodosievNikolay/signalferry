@@ -32,6 +32,7 @@ public final class Cluster implements AutoCloseable {
     static final HttpClient HTTP = HttpClient.newHttpClient();
 
     private static final String ADMIN_TOKEN = "e2e-admin-token-0123456789";
+    private static final String DATABASE = "signalferry";
     private static final Duration START_TIMEOUT = Duration.ofSeconds(60);
 
     private final EmbeddedPostgres postgres;
@@ -43,6 +44,18 @@ public final class Cluster implements AutoCloseable {
                 // off by default in this test database; without them the numbers of the benchmark would be a lie
                 .setServerConfig("fsync", "on").setServerConfig("synchronous_commit", "on")
                 .start();
+        try (Connection connection = postgres.getPostgresDatabase().getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.execute("create database " + DATABASE);
+        } catch (SQLException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** How programs of PostgreSQL find the database. */
+    public Map<String, String> databaseSettings() {
+        return Map.of("PGHOST", "localhost", "PGPORT", Integer.toString(postgres.getPort()), "PGUSER", "postgres",
+                "PGPASSWORD", "postgres", "PGDATABASE", DATABASE);
     }
 
     public record Node(int port, Process process) {
@@ -101,7 +114,7 @@ public final class Cluster implements AutoCloseable {
         command.addAll(Arrays.asList(settings));
         ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile());
         builder.environment().putAll(Map.of(
-                "DB_URL", postgres.getJdbcUrl("postgres", "postgres"), "DB_USER", "postgres", "DB_PASSWORD", "postgres",
+                "DB_URL", postgres.getJdbcUrl("postgres", DATABASE), "DB_USER", "postgres", "DB_PASSWORD", "postgres",
                 "SIGNALFERRY_ADMIN_TOKEN", ADMIN_TOKEN,
                 "SIGNALFERRY_MASTER_KEY", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "SIGNALFERRY_ALLOW_HTTP", "true", "SIGNALFERRY_ALLOW_PRIVATE_NETWORKS", "true"));
@@ -165,7 +178,7 @@ public final class Cluster implements AutoCloseable {
 
     /** Runs a query that returns one value. */
     public String query(String sql) throws SQLException {
-        try (Connection connection = postgres.getPostgresDatabase().getConnection();
+        try (Connection connection = postgres.getDatabase("postgres", DATABASE).getConnection();
                 Statement statement = connection.createStatement();
                 ResultSet result = statement.executeQuery(sql)) {
             result.next();
@@ -174,7 +187,7 @@ public final class Cluster implements AutoCloseable {
     }
 
     public void execute(String sql) throws SQLException {
-        try (Connection connection = postgres.getPostgresDatabase().getConnection();
+        try (Connection connection = postgres.getDatabase("postgres", DATABASE).getConnection();
                 Statement statement = connection.createStatement()) {
             statement.execute(sql);
         }

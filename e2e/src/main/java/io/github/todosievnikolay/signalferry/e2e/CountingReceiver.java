@@ -37,7 +37,12 @@ public final class CountingReceiver implements AutoCloseable {
                 byte[] body = exchange.getRequestBody().readAllBytes();
                 var headers = exchange.getRequestHeaders();
                 String id = headers.getFirst("webhook-id");
-                verifiers.get(exchange.getRequestURI().getPath()).verify(id, headers.getFirst("webhook-timestamp"),
+                WebhookVerifier verifier = verifiers.get(exchange.getRequestURI().getPath());
+                if (verifier == null) {
+                    exchange.sendResponseHeaders(503, -1);
+                    return;
+                }
+                verifier.verify(id, headers.getFirst("webhook-timestamp"),
                         headers.getFirst("webhook-signature"), body);
                 if (arrivals.computeIfAbsent(id, key -> new AtomicInteger()).incrementAndGet() == 1) {
                     Instant created = Instant.parse(Cluster.JSON.readTree(body).get("timestamp").asString());
@@ -60,6 +65,7 @@ public final class CountingReceiver implements AutoCloseable {
         return "http://127.0.0.1:" + server.getAddress().getPort() + "/" + name;
     }
 
+    /** Until then the endpoint is like a receiver that is down. */
     public void expect(String name, String secret) {
         verifiers.put("/" + name, new WebhookVerifier(SigningSecret.parse(secret)));
     }
