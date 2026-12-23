@@ -156,6 +156,7 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 - Every delivery with every attempt and the answer of the receiver; one click sends it again
 - Test event for a new endpoint; the page follows the attempts live
 - Pause endpoints, replace signing secrets, replay everything that failed during an outage
+- A list of your events with descriptions and examples, from which customers choose
 - API keys, invitations, and a team with three roles: owners, editors, and viewers who can only look
 - A second factor for signing in: codes from any authenticator app, and recovery codes for a lost phone
 - Emails when an endpoint keeps failing and when it is switched off, never more than one per hour
@@ -180,6 +181,7 @@ Without Java it is `POST /v1/consumers/shop-42/portal-links`. A link works for 1
 send it to somebody. Your team can create one by hand on the page of the consumer.
 
 - The portal shows your name and only the data of this one customer
+- They choose the events of an endpoint from your list, with a description and an example of each
 - **Check in your application who may open it:** whoever has the link can change the endpoints of this customer
 - `DELETE` on the same address ends all links and signs everybody out
 - One customer can have 20 endpoints, see `signalferry.portal` in [application.yml](server/src/main/resources/application.yml)
@@ -188,6 +190,19 @@ send it to somebody. Your team can create one by hand on the page of the consume
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/portal-dark.png">
   <img src="docs/images/portal-light.png" alt="The portal of a customer: its endpoints with their state and what was delivered in the last 24 hours">
 </picture>
+
+## A list of your events
+
+Without a list, your customers have to know the names of your events and type them. Describe the events in the dashboard, or
+let your application do it every time it starts:
+
+```java
+ferry.putEventType("order.created", "A customer has placed an order.", """
+        {"orderId": 4711, "total": 49.90}"""); // invented, because every customer can see it
+```
+
+Or `PUT /v1/event-types/order.created`. The list describes and does not restrict: an event that is missing in it is
+delivered as well, and the dashboard tells you about it.
 
 ## Sending from Java
 

@@ -154,6 +154,21 @@ test("does not repeat what the server refuses", async () => {
   assert.equal(server.requests.length, 2);
 });
 
+test("an event can be described twice", async () => {
+  server.loseTheAnswer().answer(200, { name: "order.paid", description: "", example: { total: 1 } });
+
+  const type = await client.putEventType("order.paid", { example: { total: 1 } });
+
+  assert.deepEqual(type, { name: "order.paid", description: "", example: { total: 1 } });
+  assert.deepEqual(server.requests.map(({ call, body }) => [call, body]),
+    Array(2).fill(["PUT /v1/event-types/order.paid", '{"example":{"total":1}}']));
+  for (const name of ["", ".", "..", "order.*", "../consumers", "a/b", "order.", "order.paid\n"]) {
+    await assert.rejects(client.putEventType(name), TypeError, name);
+    await assert.rejects(client.deleteEventType(name), TypeError, name);
+  }
+  assert.equal(server.requests.length, 2);
+});
+
 test("does not create two endpoints when an answer is lost", async () => {
   server.loseTheAnswer();
 

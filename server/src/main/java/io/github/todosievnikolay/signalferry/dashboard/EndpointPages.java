@@ -7,6 +7,8 @@ import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointLimitException;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointStatus;
+import io.github.todosievnikolay.signalferry.message.EventCatalogue;
+import io.github.todosievnikolay.signalferry.message.EventType;
 import io.github.todosievnikolay.signalferry.message.EventTypes;
 import io.github.todosievnikolay.signalferry.message.MessageService;
 import io.github.todosievnikolay.signalferry.portal.PortalLimits;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,22 +52,43 @@ class EndpointPages {
     private final MessageService messages;
     private final DashboardQueries queries;
     private final PortalLimits portal;
+    private final EventCatalogue catalogue;
 
     EndpointPages(EndpointService endpoints, ConsumerService consumers, DeliveryService deliveries,
-            MessageService messages, DashboardQueries queries, PortalLimits portal) {
+            MessageService messages, DashboardQueries queries, PortalLimits portal, EventCatalogue catalogue) {
         this.endpoints = endpoints;
         this.consumers = consumers;
         this.deliveries = deliveries;
         this.messages = messages;
         this.queries = queries;
         this.portal = portal;
+        this.catalogue = catalogue;
     }
 
-    /** What people typed, kept as it is so that a mistake can be corrected. */
-    public record Form(String url, String description, String eventTypes) {
+    /**
+     * What people typed, kept as it is so that a mistake can be corrected.
+     *
+     * @param eventTypes names with commas between them, which is also how Spring passes on several check boxes
+     * @param events     "every" or "some"; null if the form has a text field, because there is no list
+     */
+    public record Form(String url, String description, String eventTypes, @Nullable String events) {
 
-        List<String> types() {
+        static Form of(Endpoint endpoint) {
+            return new Form(endpoint.url(), endpoint.description(), String.join(", ", endpoint.eventTypes()), null);
+        }
+
+        /** Which of the two is selected. */
+        public boolean onlySome() {
+            return events == null ? !chosen().isEmpty() : events.equals("some");
+        }
+
+        List<String> chosen() {
             return Arrays.stream(eventTypes.split("[,;\\s]+")).filter(type -> !type.isEmpty()).distinct().toList();
+        }
+
+        /** Check boxes keep their state while they are hidden, but then they do not count. */
+        List<String> types() {
+            return onlySome() ? chosen() : List.of();
         }
 
         Map<String, String> errors() {
@@ -73,6 +97,9 @@ class EndpointPages {
                     .filter(type -> type.length() > EventTypes.MAX_LENGTH || !type.matches(EventTypes.FILTER_PATTERN)).findFirst();
             wrong.ifPresent(type -> errors.put("eventTypes",
                     "\"" + type + "\" is not an event type. Examples: invoice.paid, invoice.*"));
+            if (types().isEmpty() && onlySome()) {
+                errors.put("eventTypes", "Choose at least one event, or every event.");
+            }
             if (types().size() > MAX_EVENT_TYPES) {
                 errors.put("eventTypes", MAX_EVENT_TYPES + " event types are the limit. Use invoice.* for a whole group.");
             }
@@ -94,14 +121,15 @@ class EndpointPages {
     @GetMapping("/new")
     @RequiresRole(Role.EDITOR)
     String create(@RequestAttribute Scope scope, Model model) {
-        return form(scope, null, new Form("", "", ""), Map.of(), model);
+        return form(scope, null, new Form("", "", "", null), Map.of(), model);
     }
 
     /** Answers with the page itself and no redirect: the secret is shown once and must not end up in the session. */
     @PostMapping("/new")
-    String create(@RequestAttribute Scope scope, @RequestParam String url,
-            @RequestParam String description, @RequestParam String eventTypes, Model model, HttpServletResponse response) {
-        Form form = new Form(url, description, eventTypes);
+    String create(@RequestAttribute Scope scope, @RequestParam String url, @RequestParam String description,
+            @RequestParam(defaultValue = "") String eventTypes, @RequestParam(required = false) @Nullable String events,
+            Model model, HttpServletResponse response) {
+        Form form = new Form(url, description, eventTypes, events);
         Map<String, String> errors = form.errors();
         if (errors.isEmpty()) {
             try {
@@ -137,16 +165,16 @@ class EndpointPages {
     @RequiresRole(Role.EDITOR)
     String edit(@RequestAttribute Scope scope, @PathVariable UUID id, Model model) {
         Endpoint endpoint = endpoints.get(scope.tenantId(), scope.requiredConsumer(), id);
-        return form(scope, endpoint, new Form(endpoint.url(), endpoint.description(),
-                String.join(", ", endpoint.eventTypes())), Map.of(), model);
+        return form(scope, endpoint, Form.of(endpoint), Map.of(), model);
     }
 
     @PostMapping("/{id}/edit")
     String edit(@RequestAttribute Scope scope, @PathVariable UUID id,
-            @RequestParam String url, @RequestParam String description, @RequestParam String eventTypes, Model model,
-            HttpServletResponse response, RedirectAttributes redirect) {
+            @RequestParam String url, @RequestParam String description,
+            @RequestParam(defaultValue = "") String eventTypes, @RequestParam(required = false) @Nullable String events,
+            Model model, HttpServletResponse response, RedirectAttributes redirect) {
         Endpoint endpoint = endpoints.get(scope.tenantId(), scope.requiredConsumer(), id);
-        Form form = new Form(url, description, eventTypes);
+        Form form = new Form(url, description, eventTypes, events);
         Map<String, String> errors = form.errors();
         if (errors.isEmpty()) {
             try {
@@ -240,6 +268,8 @@ class EndpointPages {
         model.addAttribute("consumer", consumers.get(scope.tenantId(), scope.requiredConsumer()));
         model.addAttribute("endpoint", endpoint);
         model.addAttribute("form", form);
+        List<EventType> list = catalogue.list(scope.tenantId());
+        model.addAttribute("choices", list.isEmpty() ? List.of() : EventChoice.of(list, form.chosen()));
         model.addAttribute("errors", errors);
         return "endpoint-form";
     }

@@ -140,6 +140,20 @@ test("manages endpoints", async () => {
   assert.deepEqual((await ferry.createEndpoint("shop-1", { url })).endpoint.eventTypes, []);
 });
 
+test("describes events", async () => {
+  const example = { total: 49.9, text: '"é\n', list: [true, null, {}] };
+  const paid = await ferry.putEventType("order.paid", { description: "Paid", example });
+  const created = await ferry.putEventType("order.created");
+  assert.deepEqual(paid, { name: "order.paid", description: "Paid", example });
+  assert.deepEqual(created, { name: "order.created", description: "", example: null });
+  assert.deepEqual(await collect(ferry.eventTypes()), [created, paid]);
+
+  await ferry.deleteEventType("order.created");
+  assert.deepEqual(await collect(ferry.eventTypes()), [paid]);
+  await refused(404, ferry.deleteEventType("order.created"));
+  await refused(400, ferry.putEventType("order.created", { description: "x".repeat(501) }));
+});
+
 test("lets a customer into the portal", async () => {
   const link = await ferry.createPortalLink("shop-1", { returnUrl: "https://acme.example", validMinutes: 7 * 24 * 60 });
   const days = (link.expiresAt.getTime() - Date.now()) / 86_400_000;

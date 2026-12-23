@@ -1,0 +1,61 @@
+package io.github.todosievnikolay.signalferry.message;
+
+import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
+import io.github.todosievnikolay.signalferry.web.Page;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+
+@RestController
+@RequestMapping("/v1/event-types")
+@Tag(name = "Event types")
+class EventTypeController {
+
+    private final EventCatalogue catalogue;
+
+    EventTypeController(EventCatalogue catalogue) {
+        this.catalogue = catalogue;
+    }
+
+    record PutEventTypeRequest(
+            @Nullable @Size(max = EventCatalogue.MAX_DESCRIPTION) @Pattern(regexp = "[^\\x00]*") String description,
+            @Nullable JsonNode example) {
+    }
+
+    /**
+     * Describes an event for your customers, who see the list in the portal and choose from it. The example is an invented
+     * payload: every customer can see it. Events that are not in the list are delivered as well.
+     */
+    @PutMapping("/{name}")
+    EventType put(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String name,
+            @Valid @RequestBody PutEventTypeRequest request) {
+        return catalogue.put(caller.tenantId(), name, request.description() == null ? "" : request.description(),
+                request.example());
+    }
+
+    /** All of them at once, sorted by name. */
+    @GetMapping
+    Page<EventType> list(@AuthenticationPrincipal TenantPrincipal caller) {
+        return new Page<>(catalogue.list(caller.tenantId()), null);
+    }
+
+    /** Only the description goes: endpoints that have chosen this event still get it. */
+    @DeleteMapping("/{name}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String name) {
+        catalogue.delete(caller.tenantId(), name);
+    }
+}

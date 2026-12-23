@@ -94,7 +94,7 @@ class RolesIT {
 
         assertThat(actions).allSatisfy(action -> {
             // nothing has this id, so an allowed action answers anything but 403
-            String path = action.replace("{id}", UUID.randomUUID().toString()).replace("{consumer}", "nobody");
+            String path = action.replace("{id}", UUID.randomUUID().toString()).replace("{consumer}", "nobody").replace("{name}", "a.b");
             Map<Browser, Boolean> allowed = Map.of(viewer, forEverybody.contains(action), editor, !forOwners.contains(action),
                     ownersBrowser, true);
             allowed.forEach((browser, expected) -> {
@@ -108,20 +108,22 @@ class RolesIT {
     void aViewerSeesEverythingAndNoButtonThatFails() {
         Api api = new Api(port, ownersBrowser.submit("/app/keys", "/app/keys", "name", "test").find("<code>(sf_[^<]+)</code>"));
         api.createConsumer("shop");
+        Api.expect(200, api.put("/v1/event-types/order.paid", "{}"));
         String endpoint = "/app/consumers/shop/endpoints/" + api.createEndpoint("shop", "https://example.com/hooks").id();
         String delivery = "/app/deliveries/" + api.deliveryOf(api.send("shop", "a.b", "{\"total\":1}")).get("id").asString();
         Browser viewer = colleague(Role.VIEWER).browser();
         Browser editor = colleague(Role.EDITOR).browser();
 
         for (String path : List.of("/app", "/app/consumers", "/app/consumers/shop", endpoint, "/app/deliveries", delivery,
-                "/app/keys", "/app/team")) {
+                "/app/events", "/app/keys", "/app/team")) {
             Page page = viewer.get(path);
             assertThat(page.status()).as(path).isEqualTo(200);
             assertThat(page.text()).as(path).doesNotContainPattern("method=\"post\"(?! *><input type=\"hidden\" name=\"_csrf\"[^>]*><button type=\"submit\">Sign out)")
-                    .doesNotContain("/app/new-consumer", "/endpoints/new", "/edit\"");
+                    .doesNotContain("/app/new-consumer", "/endpoints/new", "/events/new", "/edit\"");
         }
         assertThat(viewer.get(delivery).text()).contains("total");
-        for (String form : List.of("/app/new-consumer", "/app/consumers/shop/endpoints/new", endpoint + "/edit")) {
+        for (String form : List.of("/app/new-consumer", "/app/consumers/shop/endpoints/new", endpoint + "/edit",
+                "/app/events/new", "/app/events/order.paid/edit")) {
             Page page = viewer.get(form);
             assertThat(page.status()).as(form).isEqualTo(403);
             assertThat(page.text()).contains("Not with your role", "only editors and owners");

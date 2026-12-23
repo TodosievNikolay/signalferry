@@ -81,6 +81,9 @@
     <button class="button quiet small" type="submit">Send a new link</button>
 </form>
 
+<!-- The whole body, because that is what the program of a customer has to read -->
+<details th:fragment="example(type)" class="example" th:if="${type.example() != null}"><summary>Example</summary><pre><code th:text="${@ui.example(type)}">{}</code></pre></details>
+
 <p th:fragment="error(id, text)" class="error" th:id="${id}" th:if="${text != null}" th:text="${text}"></p>
 
 </body>

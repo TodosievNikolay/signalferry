@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${create ? 'Add an event' : form.name()}, 'events', ~{::article})}">
+<body>
+<article class="narrow">
+    <p class="crumbs"><a th:href="@{/app/events}">Events</a></p>
+    <h1 th:text="${create ? 'Add an event' : form.name()}">Add an event</h1>
+    <form class="stack" method="post" th:action="${create} ? @{/app/events/new} : @{/app/events/{name}/edit(name=${form.name()})}">
+        <th:block th:if="${create}">
+            <label>Name <input name="name" required maxlength="200" autocomplete="off" spellcheck="false" autofocus aria-describedby="name-hint" th:value="${form.name()}"></label>
+            <p class="hint" id="name-hint" th:if="${errors.get('name') == null}">Exactly as your application sends it, for example order.created.</p>
+            <p th:replace="~{parts :: error('name-hint', ${errors.get('name')})}"></p>
+        </th:block>
+        <label>Description <span class="optional">optional</span> <input name="description" maxlength="500" autocomplete="off" th:value="${form.description()}" aria-describedby="description-hint"></label>
+        <p class="hint" id="description-hint" th:if="${errors.get('description') == null}">When it happens, in the words of your customers.</p>
+        <p th:replace="~{parts :: error('description-hint', ${errors.get('description')})}"></p>
+        <label>Example of the payload <span class="optional">optional</span> <textarea name="example" rows="9" autocomplete="off" spellcheck="false" aria-describedby="example-hint" placeholder="{ }" th:text="${form.example()}"></textarea></label>
+        <p class="hint" id="example-hint" th:if="${errors.get('example') == null}">JSON with invented values: every customer can see it.</p>
+        <p th:replace="~{parts :: error('example-hint', ${errors.get('example')})}"></p>
+        <p th:replace="~{parts :: error('form-error', ${errors.get('form')})}"></p>
+        <div class="actions"><button class="button" type="submit" th:text="${create ? 'Add event' : 'Save changes'}">Add event</button>
+            <a class="button quiet" th:href="@{/app/events}">Cancel</a></div>
+    </form>
+    <section class="settings" th:unless="${create}">
+        <details><summary>Remove from the list</summary>
+            <form class="stack" th:action="@{/app/events/{name}/delete(name=${form.name()})}" method="post">
+                <p>Only the description goes. If your application still sends this event, endpoints that have chosen it get it as before.</p>
+                <div class="actions"><button class="button danger" type="submit">Remove</button></div>
+            </form></details>
+    </section>
+</article>
+</body>
+</html>

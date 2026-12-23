@@ -171,6 +171,25 @@ class SignalFerryClientTest {
     }
 
     @Test
+    void anEventCanBeDescribedTwice() {
+        server.loseTheAnswer().answer(200, "{\"name\":\"order.paid\",\"description\":\"\",\"example\":{\"total\": 1.50}}");
+
+        assertThat(client.putEventType("order.paid", "", "{\"total\":1.50}").example()).isEqualTo("{\"total\":1.50}");
+
+        assertThat(server.requests).hasSize(2).allSatisfy(request -> {
+            assertThat(request.method() + " " + request.path()).isEqualTo("PUT /v1/event-types/order.paid");
+            assertThat(request.body()).isEqualTo("{\"description\":\"\",\"example\":{\"total\":1.50}}");
+        });
+        assertThatIllegalArgumentException().isThrownBy(() -> client.putEventType("order.paid", "", "{oops}"))
+                .withMessageStartingWith("the example is not JSON: ");
+        for (String name : List.of("", ".", "..", "order.*", "../consumers", "a/b", "order.")) {
+            assertThatIllegalArgumentException().as(name).isThrownBy(() -> client.putEventType(name, "", null));
+            assertThatIllegalArgumentException().as(name).isThrownBy(() -> client.deleteEventType(name));
+        }
+        assertThat(server.requests).hasSize(2);
+    }
+
+    @Test
     void aRepeatedDeleteMayFindNothing() {
         server.loseTheAnswer().answer(404, "{\"detail\":\"endpoint not found\"}")
                 .answer(404, "{\"detail\":\"endpoint not found\"}");

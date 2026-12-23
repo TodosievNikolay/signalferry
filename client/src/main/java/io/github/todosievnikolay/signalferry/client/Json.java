@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Just enough JSON to talk to SignalFerry. A real JSON library would be a dependency, and its version would have to fit
@@ -47,6 +48,39 @@ final class Json {
             throw reader.unexpected();
         }
         return value;
+    }
+
+    /**
+     * For text from the caller that becomes a part of a request.
+     *
+     * @throws IllegalArgumentException if it is not JSON
+     */
+    static String check(String text, String what) {
+        try {
+            parse(text);
+            return text;
+        } catch (SyntaxException e) {
+            throw new IllegalArgumentException(what + " is not JSON: " + e.getMessage());
+        }
+    }
+
+    /** The opposite of {@link #parse}. */
+    private static String write(Object value) {
+        if (value instanceof String text) {
+            return quote(text);
+        }
+        if (value instanceof Number number) {
+            return number.text();
+        }
+        if (value instanceof List<?> elements) {
+            return elements.stream().map(Json::write).collect(Collectors.joining(",", "[", "]"));
+        }
+        if (value instanceof Map<?, ?> fields) {
+            return fields.entrySet().stream().map(field -> quote((String) field.getKey()) + ":" + write(field.getValue()))
+                    .collect(Collectors.joining(",", "{", "}"));
+        }
+        // true, false or null
+        return String.valueOf(value);
     }
 
     /** Reads a value and the space behind it. */
@@ -241,6 +275,12 @@ final class Json {
                 }
             }
             return unknown;
+        }
+
+        /** Any value as JSON text. */
+        String json(String name) {
+            Object value = values.get(name);
+            return value == null ? null : write(value);
         }
 
         Fields object(String name) {

@@ -42,6 +42,18 @@ class JsonTest {
     }
 
     @Test
+    void givesAnyValueBackAsText() {
+        String value = "{\"b\":[1.10,-2e5,\"\\\"\\\\\",true,false,null,[],{}],\"a\":{\"é\":\"\"}}";
+
+        Json.Fields fields = Json.Fields.of("{\"value\": " + value.replace(",", " ,\n ") + ", \"text\": \"x\", \"no\": null}");
+
+        assertThat(fields.json("value")).isEqualTo(value);
+        assertThat(fields.json("text")).isEqualTo("\"x\"");
+        assertThat(fields.json("no")).isNull();
+        assertThat(fields.json("missing")).isNull();
+    }
+
+    @Test
     void whatIsWrittenCanBeRead() {
         String text = "quote \" backslash \\ line\n tab\t zero\0 é 😀 </script>";
 

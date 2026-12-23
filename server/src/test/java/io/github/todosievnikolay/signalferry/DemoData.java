@@ -6,6 +6,7 @@ import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
+import io.github.todosievnikolay.signalferry.message.EventCatalogue;
 import io.github.todosievnikolay.signalferry.message.MessageService;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
 import java.time.Duration;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /** An invented company with a week of history, so that the dashboard of the development server is not empty. */
 final class DemoData {
@@ -55,6 +57,17 @@ final class DemoData {
         for (String[] shop : new String[][] {{"shop-17", "Lighthouse Books"}, {"shop-23", "Kettle & Co"},
                 {"shop-31", "North Pier Bikes"}, {"shop-42", "Harbour Coffee"}}) {
             consumers.put(tenant, shop[0], shop[1]);
+        }
+        EventCatalogue events = context.getBean(EventCatalogue.class);
+        JsonMapper json = context.getBean(JsonMapper.class);
+        // order.cancelled is missing on purpose: the page for events notices it
+        for (String[] event : new String[][] {
+                {"order.created", "A customer has placed an order. It is not paid yet.",
+                        "{\"orderId\":4711,\"total\":49.90,\"currency\":\"EUR\",\"items\":[{\"sku\":\"MUG-01\",\"quantity\":2}]}"},
+                {"order.paid", "The money for an order has arrived.", "{\"orderId\":4711,\"total\":49.90,\"currency\":\"EUR\"}"},
+                {"order.shipped", "A parcel is on its way.", "{\"orderId\":4711,\"carrier\":\"Fjord Post\",\"tracking\":\"FP-000-EXAMPLE\"}"},
+                {"invoice.paid", "A monthly invoice has been paid.", "{\"invoiceId\":\"2026-01-17\",\"total\":19.00,\"currency\":\"EUR\"}"}}) {
+            events.put(tenant, event[0], event[1], json.readTree(event[2]));
         }
         Endpoint books = endpoints.create(tenant, "shop-17", receiver + "/ok", "Warehouse", List.of()).endpoint();
         Endpoint kettle = endpoints.create(tenant, "shop-23", receiver + "/flaky", "Order sync", List.of("order.*")).endpoint();

@@ -43,6 +43,16 @@ for await (const delivery of ferry.deliveries({ status: "FAILED" })) {
 
 **Several nodes without a load balancer:** `address` can be a list. If a node does not answer, the next one is asked.
 
+**A list of your events** lets customers choose in the portal instead of typing names. Your application can write it every
+time it starts:
+
+```ts
+await ferry.putEventType("order.created", {
+  description: "A customer has placed an order.",
+  example: { orderId: 4711, total: 49.9 }, // invented, because every customer can see it
+});
+```
+
 `createPortalLink` lets a customer into the portal, where it manages its endpoints itself. Check first that the person may
 do that.
 

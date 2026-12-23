@@ -3,6 +3,7 @@ package io.github.todosievnikolay.signalferry.dashboard;
 import io.github.todosievnikolay.signalferry.account.AccountService;
 import io.github.todosievnikolay.signalferry.account.Member;
 import io.github.todosievnikolay.signalferry.account.Role;
+import io.github.todosievnikolay.signalferry.message.EventCatalogue;
 import io.github.todosievnikolay.signalferry.portal.PortalUser;
 import io.github.todosievnikolay.signalferry.web.ForbiddenException;
 import io.github.todosievnikolay.signalferry.web.SignedOutException;
@@ -23,9 +24,11 @@ import org.springframework.web.servlet.HandlerMapping;
 class PageFrame {
 
     private final AccountService accounts;
+    private final EventCatalogue catalogue;
 
-    PageFrame(AccountService accounts) {
+    PageFrame(AccountService accounts, EventCatalogue catalogue) {
         this.accounts = accounts;
+        this.catalogue = catalogue;
     }
 
     /**
@@ -39,6 +42,8 @@ class PageFrame {
             model.addAttribute("company", customer.company());
             // a customer may do everything with its own endpoints and nothing else exists in the portal
             model.addAttribute("role", Role.EDITOR);
+            // an empty page would only be embarrassing for the company
+            model.addAttribute("hasEvents", !catalogue.isEmpty(customer.tenantId()));
             request.setAttribute("scope", Scope.of(customer));
             return;
         }

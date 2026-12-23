@@ -29,6 +29,7 @@ import java.util.stream.Stream;
 public final class SignalFerryClient {
 
     private static final Pattern CONSUMER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,99}");
+    private static final Pattern EVENT_TYPE = Pattern.compile("[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*");
     private static final int PAGE_SIZE = 100;
 
     private final Transport transport;
@@ -170,6 +171,32 @@ public final class SignalFerryClient {
     }
 
     /**
+     * Describes an event for your customers, who see the list in the portal and choose from it. Your application can do
+     * this every time it starts. It has no influence on what is delivered: events without a description arrive as well.
+     *
+     * @param name        for example {@code order.created}
+     * @param description when it happens, or an empty text
+     * @param example     an invented payload as JSON text, which every customer can see; or null
+     */
+    public EventType putEventType(String name, String description, String example) {
+        Json.Writer body = Json.writer().with("description", description);
+        if (example != null) {
+            body = body.raw("example", Json.check(example, "the example"));
+        }
+        return call("PUT", eventTypePath(name), body.toString(), true, EventType::read);
+    }
+
+    /** Sorted by name. */
+    public Stream<EventType> eventTypes() {
+        return pages("/v1/event-types", "", EventType::read);
+    }
+
+    /** Removes only the description: endpoints that have chosen this event still get it. */
+    public void deleteEventType(String name) {
+        delete(eventTypePath(name));
+    }
+
+    /**
      * @param eventTypes which events to send to this URL, for example {@code order.created} or {@code invoice.*};
      *                   empty means all of them
      */
@@ -287,6 +314,13 @@ public final class SignalFerryClient {
                     + "and starts with a letter or a digit");
         }
         return "/v1/consumers/" + key;
+    }
+
+    private static String eventTypePath(String name) {
+        if (!EVENT_TYPE.matcher(name).matches()) {
+            throw new IllegalArgumentException("an event type looks like order.created");
+        }
+        return "/v1/event-types/" + name;
     }
 
     private static String endpointPath(String consumer, UUID id) {

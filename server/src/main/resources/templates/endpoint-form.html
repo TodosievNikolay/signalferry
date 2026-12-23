@@ -8,8 +8,26 @@
         <label>URL <input name="url" inputmode="url" required maxlength="2000" autocomplete="off" spellcheck="false" placeholder="https://" autofocus
                th:value="${form.url()}" th:aria-describedby="${errors.get('url') != null ? 'url-error' : null}"></label>
         <p th:replace="~{parts :: error('url-error', ${errors.get('url')})}"></p>
-        <label>Events <span class="optional">optional</span> <input name="eventTypes" autocomplete="off" spellcheck="false" aria-describedby="types-hint" th:value="${form.eventTypes()}"></label>
-        <p class="hint" id="types-hint" th:if="${errors.get('eventTypes') == null}">For example: order.*, invoice.paid. Empty means every event.</p>
+        <th:block th:if="${choices.isEmpty()}">
+            <label>Events <span class="optional">optional</span> <input name="eventTypes" autocomplete="off" spellcheck="false" aria-describedby="types-hint" th:value="${form.eventTypes()}"></label>
+            <p class="hint" id="types-hint" th:if="${errors.get('eventTypes') == null}">For example: order.*, invoice.paid. Empty means every event.</p>
+        </th:block>
+        <!-- app.css hides the list as long as every event is selected -->
+        <fieldset class="choices" th:unless="${choices.isEmpty()}" th:aria-describedby="${errors.get('eventTypes') != null ? 'types-hint' : null}">
+            <legend>Events</legend>
+            <label class="check"><input type="radio" name="events" value="every" th:checked="${!form.onlySome()}"> Every event, also new ones</label>
+            <label class="check"><input type="radio" name="events" value="some" th:checked="${form.onlySome()}"> Only some</label>
+            <ul class="sheet">
+                <li th:each="choice : ${choices}">
+                    <label class="check"><input type="checkbox" name="eventTypes" th:value="${choice.value()}" th:checked="${choice.checked()}">
+                        <span><span class="code-text" th:text="${choice.value()}">order.created</span>
+                            <span class="soft" th:if="${choice.type() != null}" th:text="${choice.type().description()}"></span>
+                            <span class="soft" th:if="${choice.group()}">Every event of this group, also new ones</span>
+                            <span class="soft" th:if="${choice.type() == null and !choice.group()}">Not in the list of events</span></span></label>
+                    <th:block th:if="${choice.type() != null}"><details th:replace="~{parts :: example(${choice.type()})}"></details></th:block>
+                </li>
+            </ul>
+        </fieldset>
         <p th:replace="~{parts :: error('types-hint', ${errors.get('eventTypes')})}"></p>
         <label>Description <span class="optional">optional</span> <input name="description" maxlength="500" autocomplete="off" th:value="${form.description()}"></label>
         <p th:replace="~{parts :: error('description-error', ${errors.get('description')})}"></p>

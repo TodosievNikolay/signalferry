@@ -33,12 +33,12 @@ Done:
 - Client libraries for [Java](README.md#sending-from-java) and [TypeScript](README.md#sending-from-typescript); they are not
   on Maven Central and npm yet
 - [Portal](README.md#portal-for-your-customers) where the customers of a tenant manage their endpoints themselves
+- [List of events](README.md#a-list-of-your-events) with descriptions and examples, from which customers choose
 
 Next:
 
 - Hosted version with a free and a paid plan, billing through a payment provider
-- A list of event types, so that customers can choose in the portal and do not have to type them
 
 ## Ideas without a date
 
-Strict order per key · payload transformation · other targets than HTTP (SQS, Pub/Sub) · receiving webhooks
+Test event with the example of a chosen type · strict order per key · payload transformation · other targets than HTTP (SQS, Pub/Sub) · receiving webhooks

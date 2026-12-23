@@ -16,6 +16,15 @@ export interface Accepted {
   readonly replayed: boolean;
 }
 
+/** What you tell your customers about one kind of event. */
+export interface EventType {
+  /** For example `order.created`. */
+  readonly name: string;
+  readonly description: string;
+  /** An invented payload, or null. */
+  readonly example: unknown;
+}
+
 /**
  * - `PAUSED`: switched off by you; new messages wait.
  * - `DISABLED`: switched off by SignalFerry because the receiver is gone; new messages are not kept for it.
@@ -159,6 +168,11 @@ export class Fields {
     return known.find((value) => value === text) ?? "UNKNOWN";
   }
 
+  /** Anything, or null. */
+  value(name: string): unknown {
+    return this.#values[name] ?? null;
+  }
+
   object(name: string): Fields {
     return new Fields(this.#values[name]);
   }
@@ -194,6 +208,10 @@ export class Fields {
 
 export function readConsumer(fields: Fields): Consumer {
   return { key: fields.text("key"), name: fields.text("name"), createdAt: fields.time("createdAt") };
+}
+
+export function readEventType(fields: Fields): EventType {
+  return { name: fields.text("name"), description: fields.text("description"), example: fields.value("example") };
 }
 
 export function readEndpoint(fields: Fields): Endpoint {

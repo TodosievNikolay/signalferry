@@ -29,12 +29,7 @@ public final class Message {
     public static Message of(String eventType, String payload) {
         Objects.requireNonNull(eventType, "eventType");
         Objects.requireNonNull(payload, "payload");
-        try {
-            Json.parse(payload);
-        } catch (Json.SyntaxException e) {
-            throw new IllegalArgumentException("the payload is not JSON: " + e.getMessage());
-        }
-        return new Message(eventType, payload, UUID.randomUUID().toString());
+        return new Message(eventType, Json.check(payload, "the payload"), UUID.randomUUID().toString());
     }
 
     /**

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Events', 'events', ~{::article})}">
+<body>
+<article>
+    <div class="heading">
+        <h1>Events</h1>
+        <a class="button" th:if="${!scope.portal() and role.canEdit()}" th:href="@{/app/events/new}">Add an event</a>
+    </div>
+    <p th:if="${scope.portal()}"><span th:text="${company}">Acme</span> can send you these events. For every endpoint you choose which of them it gets.</p>
+    <p th:unless="${scope.portal()}">Describe the events that your application sends. Your customers see this list in the portal and choose from it.</p>
+    <p class="soft" th:if="${types.isEmpty()}">The list is empty<th:block th:unless="${scope.portal()}">, so your customers have to know the names and type them</th:block>.</p>
+
+    <div class="sheet missing" th:unless="${missing.isEmpty()}">
+        <p>Sent lately, but not in this list. Your customers do not know about it:</p>
+        <ul><li th:each="name : ${missing}"><a th:if="${role.canEdit()}" class="code-text" th:href="@{/app/events/new(name=${name})}" th:text="${name}">order.created</a><span th:unless="${role.canEdit()}" class="code-text" th:text="${name}"></span></li></ul>
+    </div>
+
+    <ul class="events" th:unless="${types.isEmpty()}">
+        <li th:each="type : ${types}">
+            <div class="heading"><h2 class="code-text" th:text="${type.name()}">order.created</h2>
+                <a th:if="${!scope.portal() and role.canEdit()}" th:href="@{/app/events/{name}/edit(name=${type.name()})}">Edit</a></div>
+            <p th:unless="${type.description().isEmpty()}" th:text="${type.description()}"></p>
+            <details th:replace="~{parts :: example(${type})}"></details>
+        </li>
+    </ul>
+</article>
+</body>
+</html>

@@ -160,6 +160,20 @@ tested without anybody thinking of it.
 A customer shares the limits of the tenant with all others. So the portal has limits of its own: 20 endpoints, and 60 test
 events or repeated deliveries in 15 minutes.
 
+### The list of events describes and does not restrict
+
+It would be easy to refuse messages whose type is not in the list. But then a new version of an application loses events
+because somebody has forgotten a description. So sending and delivering never look at the list. The dashboard compares it
+with the latest messages and shows what is missing. It takes a sample, the last 50 messages of each of the 100 newest
+consumers, because an exact answer would need another index on the table that grows fastest.
+
+The dashboard does not offer a real message as an example, although that would be convenient: every customer of the tenant
+sees the examples, and a real payload belongs to one of them.
+
+In the form of an endpoint, "every event" is a choice of its own. With check boxes alone, taking away the last one would
+turn "only invoices" into "everything". A filter of the endpoint that is not in the list stays there as one more check
+box, so nobody loses it by saving the form.
+
 ### Sessions are in PostgreSQL
 
 Any node can answer any request, and a restart signs nobody out. Ending the sessions of a removed member or after a new
@@ -312,6 +326,7 @@ stored nowhere as text.
 - An email that the mail server accepted and could not deliver later is not noticed: bounces are not read.
 - Everybody who comes into the portal for a customer has the same rights, and the log does not say who did something.
 - In the portal, customers see the descriptions of their endpoints, also those that the team has written.
+- All customers of a tenant see the same list of events. An event that only some of them may know about should not be in it.
 - Customers get no emails about their endpoints. Only the team does.
 - An API key can do everything that an editor can, for all consumers. There are no keys that can only send or only read.
 - Viewers see the payloads of messages too.

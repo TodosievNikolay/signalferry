@@ -1,10 +1,13 @@
 package io.github.todosievnikolay.signalferry.dashboard;
 
 import io.github.todosievnikolay.signalferry.delivery.Outcome;
+import io.github.todosievnikolay.signalferry.message.Envelope;
+import io.github.todosievnikolay.signalferry.message.EventType;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.PrettyPrinter;
@@ -21,6 +24,8 @@ public class Ui {
 
     private static final PrettyPrinter PRINTER = new DefaultPrettyPrinter(
             Separators.createDefaultInstance().withObjectNameValueSpacing(Separators.Spacing.AFTER));
+
+    private static final Instant EXAMPLE_TIME = Instant.parse("2026-01-31T09:30:15.250Z");
 
     private final JsonMapper json;
 
@@ -73,6 +78,16 @@ public class Ui {
 
     /** For reading only: the request contains the text as it was stored, because the signature covers every byte. */
     public String pretty(String text) {
+        return pretty(json, text);
+    }
+
+    /** The whole body of a webhook with the example as its payload. */
+    public String example(EventType type) {
+        return pretty(json.writeValueAsString(
+                Envelope.of(json, type.name(), EXAMPLE_TIME, json.readTree(Objects.requireNonNull(type.example())))));
+    }
+
+    static String pretty(JsonMapper json, String text) {
         try {
             return json.writer().with(PRINTER).writeValueAsString(json.readTree(text));
         } catch (JacksonException e) {

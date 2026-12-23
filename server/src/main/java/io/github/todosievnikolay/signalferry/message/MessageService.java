@@ -13,7 +13,6 @@ import io.github.todosievnikolay.signalferry.web.Page;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -124,18 +123,11 @@ public class MessageService {
                         values (:id, :tenantId, :consumerId, :eventType, :body, :idempotencyKey, :requestHash)
                         on conflict (consumer_id, idempotency_key) where idempotency_key is not null do nothing""")
                 .param("id", id).param("tenantId", tenantId).param("consumerId", consumerId)
-                .param("eventType", eventType).param("body", envelope(eventType, payload))
+                .param("eventType", eventType)
+                // built once, so every retry sends the same bytes
+                .param("body", json.writeValueAsString(Envelope.of(json, eventType, Instant.now(), payload)))
                 .param("idempotencyKey", idempotencyKey).param("requestHash", requestHash)
                 .update() == 1;
-    }
-
-    /** The body format recommended by Standard Webhooks. It is built once, so every retry sends the same bytes. */
-    private String envelope(String eventType, JsonNode payload) {
-        ObjectNode envelope = json.createObjectNode();
-        envelope.put("type", eventType);
-        envelope.put("timestamp", Instant.now().truncatedTo(ChronoUnit.MILLIS).toString());
-        envelope.set("data", payload);
-        return json.writeValueAsString(envelope);
     }
 
     private Accepted replay(Consumer consumer, @Nullable String idempotencyKey, byte[] requestHash) {

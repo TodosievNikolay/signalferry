@@ -1,12 +1,13 @@
 import {
   type Accepted, type Consumer, type CreatedEndpoint, type Delivery, type DeliveryDetails, type DeliveryStatus,
-  type Endpoint, Fields, type PortalLink, readConsumer, readCreatedEndpoint, readDelivery, readDeliveryDetails,
-  readEndpoint, readPortalLink,
+  type Endpoint, type EventType, Fields, type PortalLink, readConsumer, readCreatedEndpoint, readDelivery,
+  readDeliveryDetails, readEndpoint, readEventType, readPortalLink,
 } from "./answers.ts";
 import { UnavailableError } from "./errors.ts";
 import { type Answer, type Call, Transport } from "./transport.ts";
 
 const CONSUMER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const EVENT_TYPE = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
 const ID = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const VISIBLE_ASCII = /^[\x21-\x7E]+$/;
 /** The longest time that timers can wait. */
@@ -46,6 +47,13 @@ export interface Message {
    * and sends the event again after the restart.
    */
   key?: string;
+}
+
+export interface EventDescription {
+  /** When the event happens. */
+  description?: string;
+  /** An invented payload. Every customer can see it, so do not use a real one. */
+  example?: object;
 }
 
 export interface NewEndpoint {
@@ -183,6 +191,28 @@ export class SignalFerryClient {
     await this.#delete(`${consumerPath(consumer)}/portal-links`);
   }
 
+  /**
+   * Describes an event for your customers, who see the list in the portal and choose from it. Your application can do
+   * this every time it starts. It has no influence on what is delivered: events without a description arrive as well.
+   *
+   * @param name for example `order.created`
+   */
+  async putEventType(name: string, event: EventDescription = {}): Promise<EventType> {
+    const { description, example } = event;
+    return this.#call({ method: "PUT", path: eventTypePath(name), repeatable: true }, readEventType,
+      { description, example });
+  }
+
+  /** Sorted by name. */
+  eventTypes(): AsyncIterable<EventType> {
+    return this.#pages("/v1/event-types", {}, readEventType);
+  }
+
+  /** Removes only the description: endpoints that have chosen this event still get it. */
+  async deleteEventType(name: string): Promise<void> {
+    await this.#delete(eventTypePath(name));
+  }
+
   async createEndpoint(consumer: string, endpoint: NewEndpoint): Promise<CreatedEndpoint> {
     const { url, description, eventTypes } = endpoint;
     return this.#call({ method: "POST", path: `${consumerPath(consumer)}/endpoints`, repeatable: false },
@@ -312,6 +342,13 @@ function consumerPath(key: string): string {
       + "and starts with a letter or a digit");
   }
   return `/v1/consumers/${key}`;
+}
+
+function eventTypePath(name: string): string {
+  if (!EVENT_TYPE.test(name)) {
+    throw new TypeError("an event type looks like order.created");
+  }
+  return `/v1/event-types/${name}`;
 }
 
 function endpointPath(consumer: string, id: string): string {

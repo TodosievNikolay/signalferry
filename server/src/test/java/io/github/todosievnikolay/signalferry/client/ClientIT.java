@@ -132,6 +132,21 @@ class ClientIT {
     }
 
     @Test
+    void describesEvents() {
+        String example = "{\"total\":49.90,\"text\":\"\\\"é\\\\\",\"list\":[true,null,{}]}";
+        EventType paid = ferry.putEventType("order.paid", "Paid", " " + example + "\n");
+        EventType created = ferry.putEventType("order.created", "", null);
+        assertThat(paid).isEqualTo(new EventType("order.paid", "Paid", example));
+        assertThat(created).isEqualTo(new EventType("order.created", "", null));
+        assertThat(ferry.eventTypes()).containsExactly(created, paid);
+
+        ferry.deleteEventType("order.created");
+        assertThat(ferry.eventTypes()).containsExactly(paid);
+        assertRefused(404, () -> ferry.deleteEventType("order.created"));
+        assertRefused(400, () -> ferry.putEventType("order.created", "x".repeat(501), null));
+    }
+
+    @Test
     void letsACustomerIntoThePortal() {
         PortalLink link = ferry.createPortalLink("shop-1", null, Duration.ofDays(7));
         assertThat(link.expiresAt()).isBetween(Instant.now().plus(Duration.ofDays(6)), Instant.now().plus(Duration.ofDays(8)));

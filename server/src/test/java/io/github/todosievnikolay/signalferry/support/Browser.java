@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /** A small browser without JavaScript: it keeps cookies and fills in the hidden token of forms. */
 public final class Browser {
@@ -60,9 +61,7 @@ public final class Browser {
         if (opened.status() != 200) {
             throw new AssertionError(page + " answered " + opened.status() + " " + opened.location());
         }
-        Map<String, String> fields = fields(namesAndValues);
-        fields.put("_csrf", opened.find(TOKEN.pattern()));
-        return post(action, fields);
+        return post(action, fields(namesAndValues) + "&_csrf=" + encode(opened.find(TOKEN.pattern())));
     }
 
     /** Without the token of the form, like a page of somebody else would do it. */
@@ -78,9 +77,7 @@ public final class Browser {
         return this;
     }
 
-    private Page post(String path, Map<String, String> fields) {
-        String body = fields.entrySet().stream().map(field -> encode(field.getKey()) + "=" + encode(field.getValue()))
-                .collect(Collectors.joining("&"));
+    private Page post(String path, String body) {
         return send(HttpRequest.newBuilder(uri(path)).header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(body)));
     }
@@ -119,12 +116,11 @@ public final class Browser {
         return URI.create("http://localhost:" + port + path);
     }
 
-    private static Map<String, String> fields(String... namesAndValues) {
-        Map<String, String> fields = new LinkedHashMap<>();
-        for (int i = 0; i < namesAndValues.length; i += 2) {
-            fields.put(namesAndValues[i], namesAndValues[i + 1]);
-        }
-        return fields;
+    /** A name can be there several times, like the name of check boxes. */
+    private static String fields(String... namesAndValues) {
+        return IntStream.range(0, namesAndValues.length / 2)
+                .mapToObj(i -> encode(namesAndValues[2 * i]) + "=" + encode(namesAndValues[2 * i + 1]))
+                .collect(Collectors.joining("&"));
     }
 
     private static String encode(String text) {
