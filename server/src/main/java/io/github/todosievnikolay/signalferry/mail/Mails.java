@@ -1,6 +1,6 @@
 package io.github.todosievnikolay.signalferry.mail;
 
-import io.github.todosievnikolay.signalferry.config.Encryption;
+import io.github.todosievnikolay.signalferry.encryption.Encryption;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.config.SignalFerryProperties;
 import java.nio.charset.StandardCharsets;

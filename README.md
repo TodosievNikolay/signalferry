@@ -96,6 +96,26 @@ curl -s -X PUT localhost:8086/admin/tenants/$TENANT_ID/limits -H "Authorization:
      -H 'Content-Type: application/json' -d '{"messagesPerSecond": 500, "retentionDays": 90}'
 ```
 
+### Replacing the master key
+
+The master key encrypts signing secrets, waiting emails and the secrets of second factors. You can replace it while
+everything keeps running. Create a new one with `openssl rand -base64 32` and restart your nodes one after the other with
+these settings. Finish each step on all nodes before the next one:
+
+| Step | `SIGNALFERRY_MASTER_KEY` | `SIGNALFERRY_OTHER_MASTER_KEYS` | |
+|---|---|---|---|
+| 1 | old key | new key | Every node learns to read the new key. With a single node you can skip this step |
+| 2 | new key | old key | The new key encrypts from now on, and a job encrypts everything again that needs the old one |
+| 3 | new key | empty | As soon as `waiting` is 0 in the answer below |
+
+```bash
+curl -s localhost:8086/admin/master-keys -H "Authorization: Bearer $SIGNALFERRY_ADMIN_TOKEN"
+```
+
+Keep the old key in a safe place for as long as you keep backups from that time. A server without a key that the
+database needs does not start and tells you the id of the key. A [test](e2e/src/test/java/io/github/todosievnikolay/signalferry/e2e/MasterKeyRotationIT.java)
+goes through these steps while messages keep coming.
+
 ## Dashboard
 
 - Overview of a day or a week: what was delivered, what is still being retried, what failed for good

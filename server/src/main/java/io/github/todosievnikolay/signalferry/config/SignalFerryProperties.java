@@ -17,12 +17,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;
 import org.springframework.validation.annotation.Validated;
 
-/** All settings; see application.yml for the defaults and their reasons. */
+/**
+ * All settings; see application.yml for the defaults and their reasons.
+ *
+ * @param otherMasterKeys can still read what they have encrypted; needed while the master key is replaced
+ */
 @Validated
 @ConfigurationProperties("signalferry")
 public record SignalFerryProperties(
         @NotBlank @Size(min = 24, message = "must be at least 24 characters long") String adminToken,
         @NotBlank String masterKey,
+        @NotNull List<@NotBlank String> otherMasterKeys,
         @NotNull DataSize maxRequestSize,
         @NotNull @Valid Targets targets,
         @NotNull @Valid Http http,

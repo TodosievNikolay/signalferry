@@ -19,6 +19,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,7 +35,7 @@ public final class Cluster implements AutoCloseable {
     private static final Duration START_TIMEOUT = Duration.ofSeconds(60);
 
     private final EmbeddedPostgres postgres;
-    private final List<Node> nodes = new ArrayList<>();
+    private final List<Node> nodes = new CopyOnWriteArrayList<>();
 
     public Cluster() throws IOException {
         postgres = EmbeddedPostgres.builder()
@@ -48,6 +50,12 @@ public final class Cluster implements AutoCloseable {
         /** Like {@code kill -9}: no shutdown hooks, no chance to finish anything. */
         public void kill() throws InterruptedException {
             process.destroyForcibly().waitFor();
+        }
+
+        /** Asks the node to finish its work and end. Windows has no such signal: there it is the same as a kill. */
+        public void stop() throws InterruptedException {
+            process.destroy();
+            process.waitFor();
         }
 
         public HttpResponse<String> call(String method, String path, String token, String body, String... headers)
@@ -69,6 +77,11 @@ public final class Cluster implements AutoCloseable {
                 throw new IllegalStateException(method + " " + path + ": " + response.statusCode() + " " + response.body());
             }
             return JSON.readTree(response.body());
+        }
+
+        /** How many values in the database still need another master key than the one of this node. */
+        public long valuesWithOtherMasterKeys() throws IOException, InterruptedException {
+            return json("GET", "/admin/master-keys", ADMIN_TOKEN, "").get("waiting").asLong();
         }
 
         public String createTenant() throws IOException, InterruptedException {
@@ -125,6 +138,29 @@ public final class Cluster implements AutoCloseable {
             }
         }
         throw new IllegalStateException("build the server first: ./mvnw install -DskipTests");
+    }
+
+    /**
+     * Sends a message like a careful client. If a node dies during the call, the client cannot know whether the message
+     * was stored. It asks the next node with the same idempotency key, which is safe in both cases.
+     *
+     * @return the id of the message
+     */
+    public static String send(List<Node> nodes, String key, String consumer, int number, AtomicInteger failovers)
+            throws InterruptedException {
+        for (Node node : nodes) {
+            try {
+                HttpResponse<String> response = node.call("POST", "/v1/consumers/" + consumer + "/messages", key,
+                        "{\"eventType\":\"order.created\",\"payload\":{\"n\":" + number + "}}",
+                        "Idempotency-Key", "order-" + number);
+                if (response.statusCode() == 202) {
+                    return JSON.readTree(response.body()).get("id").asString();
+                }
+            } catch (IOException e) {
+                failovers.incrementAndGet();
+            }
+        }
+        throw new IllegalStateException("no node accepted message " + number);
     }
 
     /** Runs a query that returns one value. */

@@ -61,8 +61,10 @@ springdoc:
 signalferry:
   # No defaults on purpose: the server refuses to start without its own secrets.
   admin-token: ${SIGNALFERRY_ADMIN_TOKEN:}
-  # 32 random bytes in base64 (openssl rand -base64 32); encrypts the signing secrets in the database
+  # 32 random bytes in base64 (openssl rand -base64 32); encrypts signing secrets, emails and second factors in the database
   master-key: ${SIGNALFERRY_MASTER_KEY:}
+  # separated by commas; they only read, see "Replacing the master key" in README.md
+  other-master-keys: ${SIGNALFERRY_OTHER_MASTER_KEYS:}
   max-request-size: 256KB
   dashboard:
     # where people open the dashboard: used in invitation links, and https here makes the cookies secure

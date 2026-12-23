@@ -3,7 +3,7 @@ package io.github.todosievnikolay.signalferry.endpoint;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.todosievnikolay.signalferry.config.Encryption;
+import io.github.todosievnikolay.signalferry.encryption.Encryption;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
 import io.github.todosievnikolay.signalferry.support.TestProperties;
 import java.util.Base64;

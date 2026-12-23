@@ -2,8 +2,6 @@ package io.github.todosievnikolay.signalferry.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -43,7 +41,8 @@ class CrashRecoveryIT {
             long leasedAtTheKill;
             try (ExecutorService clients = Executors.newFixedThreadPool(16)) {
                 List<Future<Void>> calls = IntStream.range(0, MESSAGES).mapToObj(i -> clients.submit(() -> {
-                    accepted.add(sendLikeACarefulClient(victim, survivor, key, i, failovers));
+                    accepted.add(Cluster.send(i % 2 == 0 ? List.of(victim, survivor) : List.of(survivor, victim), key,
+                            "shop-" + i % ENDPOINTS, i, failovers));
                     return (Void) null;
                 })).toList();
 
@@ -74,27 +73,5 @@ class CrashRecoveryIT {
             // sending twice is allowed, but only for requests that were in flight when the node died
             assertThat(duplicates).isLessThanOrEqualTo(leasedAtTheKill);
         }
-    }
-
-    /**
-     * If the node dies during the call, the client cannot know whether the message was stored. It asks the other node
-     * with the same idempotency key, which is safe in both cases.
-     */
-    private static String sendLikeACarefulClient(Cluster.Node first, Cluster.Node second, String key, int number,
-            AtomicInteger failovers) throws Exception {
-        List<Cluster.Node> order = number % 2 == 0 ? List.of(first, second) : List.of(second, first);
-        for (Cluster.Node node : order) {
-            try {
-                HttpResponse<String> response = node.call("POST", "/v1/consumers/shop-" + number % ENDPOINTS + "/messages",
-                        key, "{\"eventType\":\"order.created\",\"payload\":{\"n\":" + number + "}}",
-                        "Idempotency-Key", "order-" + number);
-                if (response.statusCode() == 202) {
-                    return Cluster.JSON.readTree(response.body()).get("id").asString();
-                }
-            } catch (IOException e) {
-                failovers.incrementAndGet();
-            }
-        }
-        throw new IllegalStateException("no node accepted message " + number);
     }
 }

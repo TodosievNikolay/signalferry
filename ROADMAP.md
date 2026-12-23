@@ -19,10 +19,10 @@ Done:
 - Limits per tenant: messages per second, endpoints, payload size, share of the queue
 - Email: warnings about endpoints, invitations, password reset, confirmation of addresses
 - Roles in a team, and a second factor for signing in
+- Replacing the master key while everything keeps running
 
 Next:
 
-- Rotation of the master key, which also encrypts waiting emails and the secrets of the second factor
 - Load test over a real network, a backup that has been restored at least once
 
 ## Stage 4: earning money

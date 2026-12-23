@@ -1,6 +1,6 @@
 package io.github.todosievnikolay.signalferry.mail;
 
-import io.github.todosievnikolay.signalferry.config.Encryption;
+import io.github.todosievnikolay.signalferry.encryption.Encryption;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;

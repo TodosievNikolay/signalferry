@@ -13,8 +13,10 @@ public final class TestProperties {
     private TestProperties() {
     }
 
-    public static SignalFerryProperties create(boolean allowHttp, boolean allowPrivateNetworks, String masterKey) {
-        return new SignalFerryProperties("test-admin-token-0123456789", masterKey, DataSize.ofKilobytes(256),
+    public static SignalFerryProperties create(boolean allowHttp, boolean allowPrivateNetworks, String masterKey,
+            String... otherMasterKeys) {
+        return new SignalFerryProperties("test-admin-token-0123456789", masterKey, List.of(otherMasterKeys),
+                DataSize.ofKilobytes(256),
                 new SignalFerryProperties.Targets(allowHttp, allowPrivateNetworks),
                 new SignalFerryProperties.Http(Duration.ofMillis(500), Duration.ofMillis(700)),
                 new SignalFerryProperties.Dispatcher(true, 16, 4, 8, 10, Duration.ofMillis(50), Duration.ofSeconds(2),

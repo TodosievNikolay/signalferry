@@ -20,8 +20,8 @@ that others need.
 | Module | Content |
 |---|---|
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
-| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `mail`, `dashboard` (pages) |
-| `e2e` | Starts real server processes: crash test and benchmark |
+| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `mail`, `encryption`, `dashboard` (pages) |
+| `e2e` | Starts real server processes: crash test, replacement of the master key, benchmark |
 
 **Data:** a *tenant* sends webhooks and has *consumers* (its customers), who have *endpoints*. A *message* creates one
 *delivery* per matching endpoint, and every try is an *attempt*.
@@ -167,6 +167,20 @@ real session with a new id.
 - Recovery codes have 79 random bits and need no limit. So whoever uses up the 30 tries cannot lock the member out.
 - Turning the second factor on needs the password, everything else about it needs a code: a session alone is not enough.
 
+### Every encrypted value knows its master key
+
+A value starts with the id of the key that has encrypted it. One key encrypts, and any number of others can still read.
+So nodes with old and new settings work side by side, and a job encrypts the remaining values again in small batches. It
+skips rows that somebody else has locked and comes back to them later.
+
+The usual alternative is a data key in the database that is itself encrypted with the master key. Then only this one
+value has to be encrypted again. But whoever has seen the old master key and a copy of the database also has the data
+key, so after a leak everything needs a new key anyway. There are few values: usually one for each endpoint and at most
+one for each member. **Price:** three rounds of restarts if there are several nodes.
+
+A server compares the database with its keys before it starts to work. Without a key that is needed it stops with the id
+of that key. Otherwise it would use up the attempts of every delivery without sending anything.
+
 ### Emails wait in the database
 
 An email is a row that is written in the transaction of its reason, and a job hands it to the mail server a moment
@@ -216,7 +230,10 @@ stored nowhere as text.
 ## Known limits
 
 - The order of messages is not guaranteed.
-- The master key cannot be rotated yet.
+- A new master key comes too late for somebody who has the old one and a copy of the database. Then the signing secrets
+  have to be replaced as well, one endpoint after the other.
+- If the master key is lost, everything it has encrypted is lost. The server starts again only after these rows have been
+  deleted, and every endpoint needs a new signing secret.
 - Members cannot change their email address yet.
 - An email that the mail server accepted and could not deliver later is not noticed: bounces are not read.
 - An API key can do everything that an editor can, for all consumers. There are no keys that can only send or only read.

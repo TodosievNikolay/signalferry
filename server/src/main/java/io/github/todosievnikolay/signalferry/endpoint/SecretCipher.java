@@ -1,6 +1,6 @@
 package io.github.todosievnikolay.signalferry.endpoint;
 
-import io.github.todosievnikolay.signalferry.config.Encryption;
+import io.github.todosievnikolay.signalferry.encryption.Encryption;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
 import java.util.UUID;
 import org.springframework.stereotype.Component;

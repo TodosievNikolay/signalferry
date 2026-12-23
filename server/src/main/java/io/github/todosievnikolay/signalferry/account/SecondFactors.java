@@ -1,6 +1,6 @@
 package io.github.todosievnikolay.signalferry.account;
 
-import io.github.todosievnikolay.signalferry.config.Encryption;
+import io.github.todosievnikolay.signalferry.encryption.Encryption;
 import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
@@ -116,23 +116,19 @@ public class SecondFactors {
      * @return the recovery codes, or nothing if the code is wrong
      */
     public Optional<List<String>> confirm(Member member, String code, String sessionId) {
-        byte[] encrypted = jdbc.sql("""
-                        select secret from second_factor
-                        where member_id = :id and confirmed_at is null and created_at > now() - interval '1 hour'""")
-                .param("id", member.id()).query(byte[].class).optional().orElseThrow(SecondFactors::setupEnded);
-        OptionalLong step = Totp.find(encryption.decrypt(encrypted, member.id()), normalise(code), Instant.now());
-        if (step.isEmpty()) {
-            return Optional.empty();
-        }
         return Optional.ofNullable(transaction.execute(status -> {
-            // the secret too: somebody could have started again in another window
-            int confirmed = jdbc.sql("""
-                            update second_factor set confirmed_at = now(), last_step = :step
-                            where member_id = :id and confirmed_at is null and secret = :secret""")
-                    .param("id", member.id()).param("step", step.getAsLong()).param("secret", encrypted).update();
-            if (confirmed == 0) {
-                throw setupEnded();
+            // locked, because somebody could start again in another window at the same moment
+            byte[] encrypted = jdbc.sql("""
+                            select secret from second_factor
+                            where member_id = :id and confirmed_at is null and created_at > now() - interval '1 hour'
+                            for update""")
+                    .param("id", member.id()).query(byte[].class).optional().orElseThrow(SecondFactors::setupEnded);
+            OptionalLong step = Totp.find(encryption.decrypt(encrypted, member.id()), normalise(code), Instant.now());
+            if (step.isEmpty()) {
+                return null;
             }
+            jdbc.sql("update second_factor set confirmed_at = now(), last_step = :step where member_id = :id")
+                    .param("id", member.id()).param("step", step.getAsLong()).update();
             sessions.endAllExcept(member.id(), sessionId);
             accounts.tell(member.id(), "Second factor turned on", """
                     from now on, signing in to your SignalFerry account needs a code from your phone after the password. \
