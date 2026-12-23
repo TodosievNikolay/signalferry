@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: nameless(${left} ? 'Signed out' : 'Access has ended', ~{::section})}">
+<body>
+<section>
+    <h1 th:text="${left} ? 'You are signed out' : 'Your access has ended'">Your access has ended</h1>
+    <p>To manage your webhooks again, go back to where you found the link and open it from there.</p>
+</section>
+</body>
+</html>

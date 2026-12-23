@@ -3,10 +3,12 @@ package io.github.todosievnikolay.signalferry.dashboard;
 import io.github.todosievnikolay.signalferry.account.AccountService;
 import io.github.todosievnikolay.signalferry.account.Member;
 import io.github.todosievnikolay.signalferry.account.Role;
+import io.github.todosievnikolay.signalferry.portal.PortalUser;
 import io.github.todosievnikolay.signalferry.web.ForbiddenException;
 import io.github.todosievnikolay.signalferry.web.SignedOutException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -31,8 +33,16 @@ class PageFrame {
      * somebody who is just signing in gets a new one a moment later. It must not work either.
      */
     @ModelAttribute
-    void header(@AuthenticationPrincipal @Nullable Member member, Model model, HttpServletRequest request)
+    void header(@AuthenticationPrincipal @Nullable Object user, Model model, HttpServletRequest request)
             throws ServletException {
+        if (user instanceof PortalUser customer) {
+            model.addAttribute("company", customer.company());
+            // a customer may do everything with its own endpoints and nothing else exists in the portal
+            model.addAttribute("role", Role.EDITOR);
+            request.setAttribute("scope", Scope.of(customer));
+            return;
+        }
+        Member member = user instanceof Member ? (Member) user : null;
         AccountService.Access access = member == null ? null : accounts.accessOf(member).orElse(null);
         if (access == null) {
             request.logout();
@@ -46,6 +56,12 @@ class PageFrame {
         model.addAttribute("member", member);
         model.addAttribute("company", access.company());
         model.addAttribute("role", access.role());
+        request.setAttribute("scope", new Scope(member.tenantId(), consumerInPath(request), null));
+    }
+
+    private static @Nullable String consumerInPath(HttpServletRequest request) {
+        return request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> variables
+                ? (String) variables.get("consumer") : null;
     }
 
     private static Role requiredRole(HttpServletRequest request) {

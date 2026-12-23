@@ -3,10 +3,24 @@
 
 <!-- pages for people who are signed in -->
 <html lang="en" th:fragment="page(title, section, content)">
-<head th:replace="~{:: pageHead(${title})}"></head>
+<head th:replace="~{:: pageHead(${title}, ${scope.portal() ? company : 'SignalFerry'})}"></head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
-<header class="bar">
+<!-- a customer in the portal only knows the company that sends the webhooks -->
+<header class="bar" th:if="${scope.portal()}">
+    <div class="bar-inner">
+        <a class="brand" th:href="@{/portal}"><span class="company" th:text="${company}">Acme</span></a>
+        <nav class="short" aria-label="Main">
+            <a th:href="@{/portal}" th:aria-current="${section == 'consumers' ? 'page' : null}">Endpoints</a>
+            <a th:href="@{/portal/deliveries}" th:aria-current="${section == 'deliveries' ? 'page' : null}">Deliveries</a>
+        </nav>
+        <div class="who">
+            <a th:if="${scope.customer().returnUrl() != null}" th:href="${scope.customer().returnUrl()}">Go back</a>
+            <form th:action="@{/portal/leave}" method="post"><button type="submit">Sign out</button></form>
+        </div>
+    </div>
+</header>
+<header class="bar" th:unless="${scope.portal()}">
     <div class="bar-inner">
         <a class="brand" th:href="@{/app}"><svg th:replace="~{parts :: logo}"></svg>SignalFerry</a>
         <nav aria-label="Main">
@@ -33,7 +47,7 @@
 
 <!-- pages for everybody: signing in, joining, errors -->
 <html lang="en" th:fragment="plain(title, content)">
-<head th:replace="~{:: pageHead(${title})}"></head>
+<head th:replace="~{:: pageHead(${title}, 'SignalFerry')}"></head>
 <body class="plain">
 <main id="content">
     <a class="brand" th:href="@{/}"><svg th:replace="~{parts :: logo}"></svg>SignalFerry</a>
@@ -42,11 +56,19 @@
 </body>
 </html>
 
-<head th:fragment="pageHead(title)">
+<!-- the same for the portal, where nobody has heard of SignalFerry -->
+<html lang="en" th:fragment="nameless(title, content)">
+<head th:replace="~{:: pageHead(${title}, null)}"></head>
+<body class="plain">
+<main id="content"><th:block th:replace="${content}"></th:block></main>
+</body>
+</html>
+
+<head th:fragment="pageHead(title, name)">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:text="|${title} · SignalFerry|">SignalFerry</title>
-    <link rel="icon" type="image/svg+xml" th:href="@{/assets/logo.svg}">
+    <title th:text="${name == null ? title : title + ' · ' + name}">SignalFerry</title>
+    <link rel="icon" type="image/svg+xml" th:href="${name == 'SignalFerry'} ? @{/assets/logo.svg} : 'data:,'">
     <link rel="stylesheet" th:href="@{/assets/app.css}">
     <script defer th:src="@{/assets/app.js}"></script>
 </head>

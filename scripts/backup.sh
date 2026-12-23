@@ -31,7 +31,8 @@ trap 'rm -f "$file.part"; exit 1' EXIT
 # emails that have been sent since then. The tables themselves are created again, only empty.
 pg pg_dump -U "$user" -d "$database" --format=custom --no-owner --no-privileges --no-unlogged-table-data \
     --exclude-table-data=dashboard_session --exclude-table-data=dashboard_session_attributes \
-    --exclude-table-data=member_link --exclude-table-data=mail --exclude-table-data=throttle < /dev/null > "$file.part"
+    --exclude-table-data=member_link --exclude-table-data=portal_access \
+    --exclude-table-data=mail --exclude-table-data=throttle < /dev/null > "$file.part"
 
 # reads the whole file once, so a damaged one is noticed today and not on the day when it is needed
 pg pg_restore --file=/dev/null < "$file.part"

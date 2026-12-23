@@ -165,7 +165,7 @@ class BackupIT {
             assertThat(restored.output()).contains("The newest message is from 20", " deliveries are waiting");
             inBackup = fresh.count("select count(*) from message");
             assertThat(inBackup).isGreaterThanOrEqualTo(BEFORE).isLessThan(BEFORE + AFTER);
-            for (String table : List.of("mail", "member_link", "throttle", "dashboard_session", "dashboard_session_attributes",
+            for (String table : List.of("mail", "member_link", "portal_access", "throttle", "dashboard_session", "dashboard_session_attributes",
                     "message_allowance")) {
                 assertThat(fresh.count("select count(*) from " + table)).as(table).isZero();
             }
@@ -218,6 +218,8 @@ class BackupIT {
                 insert into mail (id, recipient, subject, body, expires_at)
                     select uuidv7(), 'a@example.com', 's', 'x', now() + interval '1 day';
                 insert into throttle (key, tries, window_ends_at) values ('x', 1, now() + interval '1 day');
+                insert into portal_access (token_hash, kind, consumer_id, expires_at)
+                select 'x', 'SESSION', id, now() + interval '1 day' from consumer limit 1;
                 insert into dashboard_session values ('p', 's', 0, 0, 0, 9000000000000, 'x');
                 insert into dashboard_session_attributes values ('p', 'a', 'x')""");
     }

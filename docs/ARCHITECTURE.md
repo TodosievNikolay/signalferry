@@ -21,7 +21,7 @@ that others need.
 |---|---|
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
 | `client` | Java library for sending. No dependencies, Java 17, because it runs inside other applications |
-| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `mail`, `encryption`, `dashboard` (pages) |
+| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `portal` (links and sign-in for customers), `mail`, `encryption`, `dashboard` (the pages of both) |
 | `e2e` | Starts real server processes: crash test, replacement of the master key, backup, benchmark |
 
 **Data:** a *tenant* sends webhooks and has *consumers* (its customers), who have *endpoints*. A *message* creates one
@@ -126,10 +126,38 @@ would need a second build, a public API for everything the pages show, and a pla
 only adds comfort: local times, copy buttons, live progress, the tooltip of the chart. **Price:** a click loads a new
 page.
 
-### Two doors that do not accept each other's key
+### Three doors that do not accept each other's key
 
 The dashboard uses a session cookie and tokens in forms. The API uses bearer tokens, and its filter chain never looks at
 the session. So a page of somebody else cannot use the cookie of a signed-in person to call the API.
+
+The portal is the third door, with its own filter chain and its own cookie, which browsers send only below `/portal`. A
+customer can never be taken for a member of the team, and a colleague who tries the portal stays signed in to the
+dashboard.
+
+### Customers get a link and no account
+
+The application of the tenant knows its users already. So it asks the API for a link into the portal and redirects the
+browser to it, and nobody needs another password. The browser gets a session of four hours, and SignalFerry does not know
+who the person is, only which customer it belongs to.
+
+A link works until it ends, usually for ten minutes, and not only once: programs that show previews or look for viruses
+open links before people do, and they would use it up. **Price:** whoever sees the link in this time gets in as well.
+`DELETE` on the same address ends all links and sessions of the customer at once. A lock on the consumer makes sure that
+nobody slips in at the same moment.
+
+The portal is a page of its own and cannot be put into a frame. Browsers block cookies in frames of other websites more
+and more, and a page in a frame can be covered by another one that steals clicks.
+
+### The pages exist once, for teams and for customers
+
+A `Scope` says whose data a request may show and where the neighbouring pages are. The pages for endpoints and deliveries
+take the consumer only from there, so in the portal no parameter of the request can choose another one. The tests ask
+Spring for all pages and actions of the portal and try each of them with the ids of another customer, so a new one is
+tested without anybody thinking of it.
+
+A customer shares the limits of the tenant with all others. So the portal has limits of its own: 20 endpoints, and 60 test
+events or repeated deliveries in 15 minutes.
 
 ### Sessions are in PostgreSQL
 
@@ -185,8 +213,8 @@ of that key. Otherwise it would use up the attempts of every delivery without se
 ### A backup leaves out what must not come back
 
 A backup is one file from `pg_dump`. It shows a single moment, although messages keep coming meanwhile. Sessions, links
-for a new password, waiting emails and counters of wrong tries are left out: a session that has ended or a link that has
-been used would work again after restoring.
+for a new password or into the portal, waiting emails and counters of wrong tries are left out: a session that has ended
+or a link that has been used would work again after restoring.
 
 Restoring writes into a new database first and changes the names at the end. So a damaged file changes nothing, and
 somebody who has picked the wrong one can go back.
@@ -249,6 +277,9 @@ stored nowhere as text.
 - The secret of the second factor is encrypted in the same way, and recovery codes are stored as SHA-256 only.
 - Passwords are hashed with BCrypt (strength 12). An unknown address takes as long as a wrong password.
 - The content security policy allows only scripts and styles from own files, so injected text cannot run.
+- Links into the portal and its cookies are random, and only their SHA-256 is stored.
+- `SIGNALFERRY_ALLOW_PRIVATE_NETWORKS` is for development. With the portal, strangers choose the URLs and see the start of
+  the answers, so with this setting they could read from internal services.
 - Links in emails use the configured public address and never the `Host` header of a request.
 - The server does not start without its own admin token and master key.
 
@@ -262,6 +293,9 @@ stored nowhere as text.
 - Restoring a backup brings back API keys that were revoked after it was made.
 - Members cannot change their email address yet.
 - An email that the mail server accepted and could not deliver later is not noticed: bounces are not read.
+- Everybody who comes into the portal for a customer has the same rights, and the log does not say who did something.
+- In the portal, customers see the descriptions of their endpoints, also those that the team has written.
+- Customers get no emails about their endpoints. Only the team does.
 - An API key can do everything that an editor can, for all consumers. There are no keys that can only send or only read.
 - Viewers see the payloads of messages too.
 - An owner sees who has a second factor, but cannot demand it from the team yet.

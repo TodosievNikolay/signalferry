@@ -14,7 +14,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("signalferry.dashboard")
 public record DashboardProperties(@NotNull URI publicUrl, boolean signup) {
 
-    boolean https() {
+    public boolean https() {
         return "https".equalsIgnoreCase(publicUrl.getScheme());
     }
 

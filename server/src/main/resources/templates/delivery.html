@@ -2,10 +2,10 @@
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${delivery.eventType()}, 'deliveries', ~{::article})}">
 <body>
 <article>
-    <p class="crumbs"><a th:href="@{/app/deliveries}">Deliveries</a></p>
+    <p class="crumbs"><a th:href="@{${scope.deliveries()}}">Deliveries</a></p>
     <h1 th:text="${delivery.eventType()}">order.created</h1>
-    <p>to <a class="url" th:href="@{/app/consumers/{c}/endpoints/{id}(c=${delivery.consumerKey()},id=${delivery.endpointId()})}" th:text="${delivery.url()}">https://example.com</a>
-        of <a th:href="@{/app/consumers/{c}(c=${delivery.consumerKey()})}" th:text="${delivery.consumerKey()}">shop-42</a></p>
+    <p>to <a class="url" th:href="@{${scope.endpoint(delivery.consumerKey(), delivery.endpointId())}}" th:text="${delivery.url()}">https://example.com</a><th:block th:unless="${scope.portal()}">
+        of <a th:href="@{${scope.home(delivery.consumerKey())}}" th:text="${delivery.consumerKey()}">shop-42</a></th:block></p>
 
     <!-- app.js loads this part again and again until the delivery is finished -->
     <div id="progress" th:attr="data-live=${delivery.finished() ? null : 'true'}">
@@ -17,10 +17,10 @@
                 <th:block th:case="'WAITING'"><th:block th:if="${delivery.attempts() == 0}">The first attempt is after</th:block><th:block th:unless="${delivery.attempts() == 0}">The next attempt is after</th:block>
                     <time th:replace="~{parts :: moment(${delivery.nextAttemptAt()})}"></time></th:block>
                 <th:block th:case="'ON_HOLD'">The endpoint is switched off. The delivery goes on when somebody activates it.</th:block>
-                <th:block th:case="'FAILED'">All attempts are used up. SignalFerry does not try again by itself.</th:block>
+                <th:block th:case="'FAILED'">All attempts are used up, so nothing more is sent by itself.</th:block>
             </p>
             <div class="actions" th:unless="${delivery.state().name() == 'SENDING'}">
-                <form th:if="${role.canEdit()}" th:action="@{/app/deliveries/{id}/retry(id=${delivery.id()})}" method="post">
+                <form th:if="${role.canEdit()}" th:action="@{${scope.delivery(delivery.id()) + '/retry'}}" method="post">
                     <button class="button" th:classappend="${delivery.state().name() == 'DELIVERED'} ? 'quiet'" type="submit" th:text="${delivery.finished()} ? 'Send again' : 'Send now'">Send again</button></form>
             </div>
         </div>

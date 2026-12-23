@@ -35,11 +35,11 @@
             <tbody>
             <tr th:each="row : ${rows}">
                 <td><span th:replace="~{:: state(${row.state().flag()}, ${row.label()})}"></span></td>
-                <td><a th:href="@{/app/deliveries/{id}(id=${row.id()})}" th:text="${row.eventType()}">order.created</a></td>
+                <td><a th:href="@{${scope.delivery(row.id())}}" th:text="${row.eventType()}">order.created</a></td>
                 <td th:if="${withEndpoint}" class="endpoint">
-                    <a th:href="@{/app/consumers/{c}/endpoints/{id}(c=${row.consumerKey()},id=${row.endpointId()})}"
+                    <a th:href="@{${scope.endpoint(row.consumerKey(), row.endpointId())}}"
                        th:text="${row.url()}" th:title="${row.url()}">https://example.com</a>
-                    <span class="soft" th:text="${row.consumerKey()}">shop-42</span>
+                    <span class="soft" th:unless="${scope.portal()}" th:text="${row.consumerKey()}">shop-42</span>
                 </td>
                 <td class="number" th:text="${row.attempts()}">1</td>
                 <td class="wide soft answer" th:text="${row.lastStatusCode() != null ? 'HTTP ' + row.lastStatusCode() : (row.lastError() ?: '–')}"
@@ -49,6 +49,24 @@
             </tbody>
         </table>
     </div>
+</th:block>
+
+<p th:fragment="crumbs(consumerKey)" class="crumbs"><a th:if="${scope.portal()}" th:href="@{/portal}">Endpoints</a><th:block th:unless="${scope.portal()}"><a th:href="@{/app/consumers}">Consumers</a> <a th:href="@{${scope.home(consumerKey)}}" th:text="${consumerKey}">shop-42</a></th:block></p>
+
+<th:block th:fragment="endpoints(rows, consumerKey)">
+    <div class="table"><table>
+        <thead><tr><th scope="col">State</th><th scope="col">URL</th><th scope="col" class="wide">Events</th>
+            <th scope="col" class="number">Delivered</th><th scope="col" class="number">Not delivered yet</th><th scope="col" class="number">Failed</th></tr></thead>
+        <tbody><tr th:each="row : ${rows}">
+            <td><span th:replace="~{:: state(${row.state().flag()}, ${row.state().label()})}"></span></td>
+            <td class="endpoint"><a th:href="@{${scope.endpoint(consumerKey, row.endpoint().id())}}" th:text="${row.endpoint().url()}" th:title="${row.endpoint().url()}">https://example.com</a>
+                <span class="soft" th:text="${row.endpoint().description()}"></span></td>
+            <td class="wide" th:text="${row.endpoint().eventTypes().isEmpty() ? 'all' : #strings.listJoin(row.endpoint().eventTypes(), ', ')}">order.*</td>
+            <td class="number" th:text="${@ui.count(row.counts().delivered())}">1</td>
+            <td class="number" th:text="${@ui.count(row.counts().open())}">0</td>
+            <td class="number" th:text="${@ui.count(row.counts().failed())}">0</td>
+        </tr></tbody>
+    </table></div>
 </th:block>
 
 <nav th:fragment="pager(next, first, path)" class="pager" aria-label="Pages" th:if="${next != null or !first}">

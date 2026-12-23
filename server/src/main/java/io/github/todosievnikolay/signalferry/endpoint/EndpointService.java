@@ -5,7 +5,6 @@ import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
-import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
 import java.sql.ResultSet;
@@ -55,9 +54,16 @@ public class EndpointService {
 
     @Transactional
     public NewEndpoint create(UUID tenantId, String consumerKey, String url, String description, List<String> eventTypes) {
+        return create(tenantId, consumerKey, url, description, eventTypes, Integer.MAX_VALUE);
+    }
+
+    /** @param limitOfConsumer how many endpoints this consumer may have, in addition to the limit of the tenant */
+    @Transactional
+    public NewEndpoint create(UUID tenantId, String consumerKey, String url, String description, List<String> eventTypes,
+            int limitOfConsumer) {
         urlPolicy.check(url);
         Consumer consumer = consumers.get(tenantId, consumerKey);
-        checkLimit(tenantId);
+        checkLimits(tenantId, consumer.id(), limitOfConsumer);
         UUID id = Ids.next();
         jdbc.sql("""
                         insert into endpoint (id, tenant_id, consumer_id, url, description, event_types, status)
@@ -70,12 +76,17 @@ public class EndpointService {
     }
 
     /** The lock puts concurrent calls in order, so that two of them cannot both take the last free place. */
-    private void checkLimit(UUID tenantId) {
+    private void checkLimits(UUID tenantId, UUID consumerId, int limitOfConsumer) {
         jdbc.sql("select id from tenant where id = :id for no key update").param("id", tenantId)
                 .query(UUID.class).single();
+        int ofConsumer = jdbc.sql("select count(*) from endpoint where consumer_id = :id").param("id", consumerId)
+                .query(Integer.class).single();
+        if (ofConsumer >= limitOfConsumer) {
+            throw new EndpointLimitException(limitOfConsumer, false);
+        }
         int limit = limits.of(tenantId).endpoints();
         if (count(tenantId) >= limit) {
-            throw new ConflictException("the limit of " + limit + (limit == 1 ? " endpoint" : " endpoints") + " is reached");
+            throw new EndpointLimitException(limit, true);
         }
     }
 

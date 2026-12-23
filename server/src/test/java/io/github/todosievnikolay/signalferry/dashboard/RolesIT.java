@@ -75,7 +75,9 @@ class RolesIT {
         return mappings.getHandlerMethods().entrySet().stream()
                 .filter(entry -> entry.getValue().getBeanType().getPackage().equals(PageFrame.class.getPackage()))
                 .filter(entry -> !entry.getKey().getMethodsCondition().getMethods().equals(Set.of(RequestMethod.GET)))
-                .flatMap(entry -> entry.getKey().getPatternValues().stream()).collect(Collectors.toSet());
+                .flatMap(entry -> entry.getKey().getPatternValues().stream())
+                // the portal has no roles, see PortalIT
+                .filter(path -> path.startsWith("/app")).collect(Collectors.toSet());
     }
 
     @Test

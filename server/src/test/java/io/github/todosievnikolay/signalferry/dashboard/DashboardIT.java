@@ -293,7 +293,7 @@ class DashboardIT {
         fail(second, Instant.now().minus(Duration.ofHours(29)));
         String path = endpointPath(endpoint);
 
-        assertThat(browser.get(deliveryPath(first)).text()).contains("All attempts are used up.").doesNotContain("data-live");
+        assertThat(browser.get(deliveryPath(first)).text()).contains("All attempts are used up,").doesNotContain("data-live");
         browser.submit(deliveryPath(first), deliveryPath(first) + "/retry");
         assertThat(api.deliveryOf(first).get("status").asString()).isEqualTo("PENDING");
 

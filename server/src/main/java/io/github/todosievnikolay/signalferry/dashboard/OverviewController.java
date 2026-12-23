@@ -47,7 +47,7 @@ class OverviewController {
     }
 
     /** Without this an unknown page would answer with the JSON error of the API. */
-    @GetMapping("/app/**")
+    @GetMapping({"/app/**", "/portal/**"})
     String unknown() {
         throw new NotFoundException("page");
     }

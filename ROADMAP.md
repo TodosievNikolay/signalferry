@@ -26,11 +26,18 @@ Next:
 
 - Load test over a real network
 
-## Stage 4: earning money
+## Stage 4: earning money (in progress)
+
+Done:
+
+- [Client library for Java](README.md#sending-from-java); it is not on Maven Central yet
+- [Portal](README.md#portal-for-your-customers) where the customers of a tenant manage their endpoints themselves
+
+Next:
 
 - Hosted version with a free and a paid plan, billing through a payment provider
-- Portal that customers of a tenant can embed: they manage their endpoints themselves
-- Client library for TypeScript; the one [for Java](README.md#sending-from-java) works, but is not on Maven Central yet
+- A list of event types, so that customers can choose in the portal and do not have to type them
+- Client library for TypeScript
 
 ## Ideas without a date
 

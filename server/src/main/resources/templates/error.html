@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: plain('Problem', ~{::section})}">
+<html xmlns:th="http://www.thymeleaf.org" th:replace="${path != null and #strings.startsWith(path, '/portal')} ? ~{layout :: nameless('Problem', ~{::section})} : ~{layout :: plain('Problem', ~{::section})}">
 <body>
-<section th:switch="${status}">
+<section th:switch="${status}" th:with="portal=${path != null and #strings.startsWith(path, '/portal')}">
     <th:block th:case="404"><h1>Nothing here</h1>
         <p>This page does not exist, or it was deleted, or the link has ended.</p></th:block>
     <th:block th:case="403"><h1 th:text="${detail} ? 'Not with your role' : 'This form is too old'">This form is too old</h1>
@@ -9,9 +9,9 @@
     <th:block th:case="409"><h1>That did not work</h1></th:block>
     <th:block th:case="400"><h1>That did not work</h1></th:block>
     <th:block th:case="*"><h1>Something went wrong</h1>
-        <p>The error is in the log of the server. Webhooks are not affected by problems of the dashboard.</p></th:block>
+        <p><th:block th:unless="${portal}">The error is in the log of the server. </th:block>Webhooks are not affected by problems of these pages.</p></th:block>
     <p th:if="${detail}" th:text="${detail}"></p>
-    <p><a class="button" th:href="@{/app}">Go to the overview</a></p>
+    <p><a class="button" th:if="${portal}" th:href="@{/portal}">Go to the endpoints</a><a class="button" th:unless="${portal}" th:href="@{/app}">Go to the overview</a></p>
 </section>
 </body>
 </html>

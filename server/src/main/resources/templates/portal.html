@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Endpoints', 'consumers', ~{::article})}">
+<body>
+<article>
+    <div class="heading">
+        <h1>Endpoints <small th:text="${consumer.name()}">Shop 42</small></h1>
+        <a class="button" th:href="@{${scope.newEndpoint(consumer.key())}}">Add an endpoint</a>
+    </div>
+    <p>An endpoint is a URL on your server. <span th:text="${company}">Acme</span> sends a request to it whenever something happens.</p>
+    <p class="soft" th:if="${rows.isEmpty()}">You have no endpoints yet, so nothing is sent to you.</p>
+    <th:block th:unless="${rows.isEmpty()}"><th:block th:replace="~{parts :: endpoints(${rows}, ${consumer.key()})}"></th:block></th:block>
+    <p class="soft" th:unless="${rows.isEmpty()}">The numbers are from the last 24 hours.</p>
+    <nav th:replace="~{parts :: pager(${nextCursor}, ${firstPage}, @{/portal})}"></nav>
+</article>
+</body>
+</html>

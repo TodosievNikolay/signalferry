@@ -1,12 +1,15 @@
 package io.github.todosievnikolay.signalferry;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.todosievnikolay.signalferry.account.Member;
+import io.github.todosievnikolay.signalferry.portal.PortalAccess;
 import io.github.todosievnikolay.signalferry.support.MailServer;
 import io.github.todosievnikolay.signalferry.support.TestDatabase;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.web.util.HtmlUtils;
@@ -31,15 +34,18 @@ public final class DevServer {
         application.setAdditionalProfiles("dev");
         application.addInitializers(new TestDatabase());
         ConfigurableApplicationContext context = application.run(args);
-        DemoData.create(context, RECEIVER_PORT);
+        Member member = DemoData.create(context, RECEIVER_PORT);
+        String portal = context.getBean(PortalAccess.class)
+                .createLink(member.tenantId(), "shop-23", null, Duration.ofDays(7)).url();
         System.out.println("""
 
                 Dashboard               http://localhost:8086 with %s and %s
+                Portal of a customer    %s
                 API and documentation   http://localhost:8086/docs
                 Admin token             dev-admin-token-not-a-secret
                 Emails                  http://localhost:%d/mail
                 Demo receiver           http://localhost:%d/ok (always 200), /fail (always 500), /flaky (every second)
-                """.formatted(DemoData.EMAIL, DemoData.PASSWORD, RECEIVER_PORT, RECEIVER_PORT));
+                """.formatted(DemoData.EMAIL, DemoData.PASSWORD, portal, RECEIVER_PORT, RECEIVER_PORT));
     }
 
     private static String mailPage(MailServer mails) {

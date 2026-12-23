@@ -142,6 +142,33 @@ public final class SignalFerryClient {
         delete(consumerPath(key));
     }
 
+    /** A link that works for 10 minutes, see {@link #createPortalLink(String, String, Duration)}. */
+    public PortalLink createPortalLink(String consumer, String returnUrl) {
+        return createPortalLink(consumer, returnUrl, Duration.ofMinutes(10));
+    }
+
+    /**
+     * Lets a customer into the portal. Check first that the person who asks for it may do this for the customer. Then
+     * create a link and redirect to it.
+     *
+     * @param returnUrl where your customer goes afterwards, or null
+     * @param validFor  at least one minute and at most seven days
+     */
+    public PortalLink createPortalLink(String consumer, String returnUrl, Duration validFor) {
+        Json.Writer body = Json.writer().with("validMinutes", (int) validFor.toMinutes());
+        if (returnUrl != null) {
+            body = body.with("returnUrl", returnUrl);
+        }
+        // a second link does no harm: nobody ever gets to know the first one
+        return call("POST", consumerPath(consumer) + "/portal-links", body.toString(), true,
+                fields -> new PortalLink(fields.text("url"), fields.time("expiresAt")));
+    }
+
+    /** Ends all links of a customer and signs everybody out who came in through one, for example after an account was stolen. */
+    public void endPortalAccess(String consumer) {
+        delete(consumerPath(consumer) + "/portal-links");
+    }
+
     /**
      * @param eventTypes which events to send to this URL, for example {@code order.created} or {@code invoice.*};
      *                   empty means all of them

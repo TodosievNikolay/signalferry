@@ -13,8 +13,8 @@ Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka
   <img src="docs/images/overview-light.png" alt="Overview of the dashboard: deliveries of the last seven days, endpoints with problems and failed deliveries">
 </picture>
 
-> **Status: stage 3 of the [roadmap](ROADMAP.md) is in progress.** The delivery engine, the API and the web dashboard
-> work and are tested. Nobody runs this in production yet.
+> **Status: stages 3 and 4 of the [roadmap](ROADMAP.md) are in progress.** The delivery engine, the API, the web
+> dashboard and the portal for your customers work and are tested. Nobody runs this in production yet.
 
 ## Why not just send an HTTP request?
 
@@ -166,6 +166,29 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
   <img src="docs/images/delivery-light.png" alt="A delivery with its attempts and the answers of the receiver">
 </picture>
 
+## Portal for your customers
+
+Your customers add their endpoints themselves, see what has arrived and what has not, and send it again. They need no
+account: put a button into your application, and when somebody clicks on it, create a link and redirect to it.
+
+```java
+PortalLink link = ferry.createPortalLink("shop-42", "https://app.example.com/settings"); // where "Go back" leads
+response.sendRedirect(link.url());
+```
+
+Without Java it is `POST /v1/consumers/shop-42/portal-links`. A link works for 10 minutes, or up to 7 days if you want to
+send it to somebody. Your team can create one by hand on the page of the consumer.
+
+- The portal shows your name and only the data of this one customer
+- **Check in your application who may open it:** whoever has the link can change the endpoints of this customer
+- `DELETE` on the same address ends all links and signs everybody out
+- One customer can have 20 endpoints, see `signalferry.portal` in [application.yml](server/src/main/resources/application.yml)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/portal-dark.png">
+  <img src="docs/images/portal-light.png" alt="The portal of a customer: its endpoints with their state and what was delivered in the last 24 hours">
+</picture>
+
 ## Sending from Java
 
 The `client` module has no dependencies and works with Java 17 or newer. The payload is JSON text from the library that
@@ -193,7 +216,7 @@ Choose a key that belongs to the event, not a random one. If your application cr
 sending the message, it can simply send it again. It still has to know that there is something to send, so store that
 together with the order.
 
-The library also manages endpoints, reads deliveries and sends them again. It is not on Maven Central yet;
+The library also manages endpoints, reads deliveries, sends them again and creates links into the portal. It is not on Maven Central yet;
 `./mvnw install -pl client -am -DskipTests` puts `io.github.todosievnikolay.signalferry:signalferry-client` into your
 local repository.
 

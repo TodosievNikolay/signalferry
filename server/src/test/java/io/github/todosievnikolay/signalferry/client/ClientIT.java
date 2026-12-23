@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
 import io.github.todosievnikolay.signalferry.signature.WebhookVerifier;
 import io.github.todosievnikolay.signalferry.support.Api;
+import io.github.todosievnikolay.signalferry.support.Browser;
 import io.github.todosievnikolay.signalferry.support.Receiver;
 import io.github.todosievnikolay.signalferry.support.ServerTest;
 import java.nio.charset.StandardCharsets;
@@ -128,6 +129,23 @@ class ClientIT {
 
         ferry.deleteEndpoint("shop-1", id);
         assertThat(ferry.endpoints("shop-1")).isEmpty();
+    }
+
+    @Test
+    void letsACustomerIntoThePortal() {
+        PortalLink link = ferry.createPortalLink("shop-1", null, Duration.ofDays(7));
+        assertThat(link.expiresAt()).isBetween(Instant.now().plus(Duration.ofDays(6)), Instant.now().plus(Duration.ofDays(8)));
+        String path = link.url().substring(link.url().indexOf("/portal/open/"));
+        Browser browser = new Browser(port);
+        assertThat(browser.get(path).location()).isEqualTo("/portal");
+        assertThat(browser.get("/portal").text()).contains("Shop 1", "Acme");
+
+        ferry.endPortalAccess("shop-1");
+
+        assertThat(browser.get("/portal").status()).isEqualTo(302);
+        assertRefused(404, () -> ferry.createPortalLink("unknown", null));
+        assertRefused(400, () -> ferry.createPortalLink("shop-1", "javascript:alert(1)"));
+        assertRefused(400, () -> ferry.createPortalLink("shop-1", null, Duration.ofDays(8)));
     }
 
     @Test

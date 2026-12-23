@@ -42,6 +42,7 @@ a:hover { text-decoration-color: currentColor; text-decoration-thickness: 2px; }
 .bar :focus-visible { outline-color: #fff; }
 .bar-inner { max-width: 1160px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 4px 28px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.company { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .bar nav { display: flex; gap: 4px; align-self: stretch; }
 .bar nav a, .who a, .who button {
     display: flex; align-items: center; min-height: 52px; padding: 0 10px; color: #c4d2df; text-decoration: none; white-space: nowrap;
@@ -161,7 +162,7 @@ input[readonly] { background: transparent; border-style: dashed; }
 
 /* settings that open on demand; nothing dangerous is one click away */
 .settings details { border-top: 1px solid var(--line); margin-top: 0; }
-.settings h2 + details { margin-top: 10px; }
+.settings h2 + details, .settings p + details { margin-top: 10px; }
 .settings details:last-child { border-bottom: 1px solid var(--line); }
 summary { cursor: pointer; }
 .settings summary { padding: 11px 2px; }
@@ -233,6 +234,7 @@ summary { cursor: pointer; }
     main { padding: 22px 14px 56px; }
     .bar-inner { padding-left: 14px; padding-right: 14px; }
     .bar nav { font-size: 14px; gap: 0; justify-content: space-between; }
+    .bar nav.short { justify-content: start; }
     .bar nav a, .who a, .who button { padding: 0 7px; }
     .who { margin-right: -7px; }
     .who a { max-width: 120px; }

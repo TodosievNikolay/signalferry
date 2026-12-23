@@ -9,23 +9,24 @@
     </div>
     <h2>Endpoints</h2>
     <p class="soft" th:if="${rows.isEmpty()}">No endpoints yet, so events for this consumer go nowhere.</p>
-    <div class="table" th:unless="${rows.isEmpty()}"><table>
-        <thead><tr><th scope="col">State</th><th scope="col">URL</th><th scope="col" class="wide">Events</th>
-            <th scope="col" class="number">Delivered</th><th scope="col" class="number">Not delivered yet</th><th scope="col" class="number">Failed</th></tr></thead>
-        <tbody><tr th:each="row : ${rows}">
-            <td><span th:replace="~{parts :: state(${row.state().flag()}, ${row.state().label()})}"></span></td>
-            <td class="endpoint"><a th:href="@{/app/consumers/{c}/endpoints/{id}(c=${consumer.key()},id=${row.endpoint().id()})}" th:text="${row.endpoint().url()}" th:title="${row.endpoint().url()}">https://example.com</a>
-                <span class="soft" th:text="${row.endpoint().description()}"></span></td>
-            <td class="wide" th:text="${row.endpoint().eventTypes().isEmpty() ? 'all' : #strings.listJoin(row.endpoint().eventTypes(), ', ')}">order.*</td>
-            <td class="number" th:text="${@ui.count(row.counts().delivered())}">1</td>
-            <td class="number" th:text="${@ui.count(row.counts().open())}">0</td>
-            <td class="number" th:text="${@ui.count(row.counts().failed())}">0</td>
-        </tr></tbody>
-    </table></div>
+    <th:block th:unless="${rows.isEmpty()}"><th:block th:replace="~{parts :: endpoints(${rows}, ${consumer.key()})}"></th:block></th:block>
     <p class="soft" th:unless="${rows.isEmpty()}">The numbers are from the last 24 hours. <a th:href="@{/app/deliveries(consumer=${consumer.key()})}">All deliveries of this consumer</a></p>
     <nav th:replace="~{parts :: pager(${nextCursor}, ${firstPage}, @{/app/consumers/{c}(c=${consumer.key()})})}"></nav>
 
     <section class="settings" th:if="${role.canEdit()}">
+        <h2>Portal</h2>
+        <p>In the portal, this customer adds and repairs its endpoints itself. Usually your application creates the link for it with the API.</p>
+        <details><summary>Create a link by hand</summary>
+            <form class="stack" th:action="@{/app/consumers/{c}/portal-link(c=${consumer.key()})}" method="post">
+                <p>To try the portal, or for a customer who has asked for help.</p>
+                <label>The link works for <select name="hours"><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option></select></label>
+                <div class="actions"><button class="button" type="submit">Create link</button></div>
+            </form></details>
+        <details><summary>End all access to the portal</summary>
+            <form class="stack" th:action="@{/app/consumers/{c}/portal-end(c=${consumer.key()})}" method="post">
+                <p>All links of this consumer stop working, and everybody who came in through one is signed out. The endpoints stay as they are.</p>
+                <div class="actions"><button class="button" type="submit">End access</button></div>
+            </form></details>
         <h2>Settings</h2>
         <details><summary>Change the name</summary>
             <form class="stack" th:action="@{/app/consumers/{c}/rename(c=${consumer.key()})}" method="post">

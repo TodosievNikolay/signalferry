@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * <p>There is no limit for an email address alone: with one, anybody could lock somebody else out.
  */
 @Component
-class Throttle {
+public class Throttle {
 
     static final int TRIES_PER_ACCOUNT = 10;
     static final int TRIES_PER_ADDRESS = 50;
@@ -25,6 +25,7 @@ class Throttle {
     static final int MAILS_PER_MAILBOX = 5;
     static final int INVITATIONS_PER_TENANT = 20;
     static final int PASSWORD_CHECKS_PER_MEMBER = 10;
+    public static final int PORTAL_SENDINGS_PER_CONSUMER = 60;
     /** Within a day. A guess is right in 3 of 1,000,000 cases, so a year of guessing succeeds in about 3 of 100. */
     static final int CODES_PER_MEMBER = 30;
     private static final Duration WINDOW = Duration.ofMinutes(15);
@@ -65,6 +66,11 @@ class Throttle {
 
     boolean allowInvitation(UUID tenantId) {
         return count(Hashing.sha256("invitation\n" + tenantId), Duration.ofDays(1)) <= INVITATIONS_PER_TENANT;
+    }
+
+    /** Test events and repeated deliveries that a customer starts in the portal. */
+    public boolean allowPortalSending(UUID consumerId) {
+        return count(Hashing.sha256("portal\n" + consumerId)) <= PORTAL_SENDINGS_PER_CONSUMER;
     }
 
     /** For members who are signed in and enter their password once more. */

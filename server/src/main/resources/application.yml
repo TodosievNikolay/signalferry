@@ -71,8 +71,15 @@ signalferry:
     public-url: ${SIGNALFERRY_PUBLIC_URL:http://localhost:8086}
     # whether strangers may create a tenant of their own
     signup: ${SIGNALFERRY_SIGNUP:false}
+  # where the customers of a tenant manage their endpoints themselves
+  portal:
+    # how long somebody stays signed in after opening a link
+    session: 4h
+    # per consumer; without this limit one customer could use up the endpoints of the whole tenant
+    endpoints: 20
   targets:
     allow-http: ${SIGNALFERRY_ALLOW_HTTP:false}
+    # for development only: whoever may add an endpoint, also a customer in the portal, could reach internal services
     allow-private-networks: ${SIGNALFERRY_ALLOW_PRIVATE_NETWORKS:false}
   http:
     connect-timeout: 5s

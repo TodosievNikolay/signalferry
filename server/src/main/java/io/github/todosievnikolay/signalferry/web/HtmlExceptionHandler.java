@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -20,8 +21,8 @@ class HtmlExceptionHandler {
 
     /** An id that is no UUID cannot belong to anything either. */
     @ExceptionHandler({NotFoundException.class, MethodArgumentTypeMismatchException.class})
-    ModelAndView notFound() {
-        return page(HttpStatus.NOT_FOUND, null);
+    ModelAndView notFound(HttpServletRequest request) {
+        return page(request, HttpStatus.NOT_FOUND, null);
     }
 
     @ExceptionHandler(SignedOutException.class)
@@ -30,30 +31,32 @@ class HtmlExceptionHandler {
     }
 
     @ExceptionHandler
-    ModelAndView forbidden(ForbiddenException e) {
-        return page(HttpStatus.FORBIDDEN, e.getMessage());
+    ModelAndView forbidden(ForbiddenException e, HttpServletRequest request) {
+        return page(request, HttpStatus.FORBIDDEN, e.getMessage());
     }
 
     @ExceptionHandler
-    ModelAndView conflict(ConflictException e) {
-        return page(HttpStatus.CONFLICT, e.getMessage());
+    ModelAndView conflict(ConflictException e, HttpServletRequest request) {
+        return page(request, HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler({InvalidRequestException.class, MissingRequestValueException.class})
-    ModelAndView invalid(Exception e) {
-        return page(HttpStatus.BAD_REQUEST, e instanceof InvalidRequestException ? e.getMessage() : null);
+    ModelAndView invalid(Exception e, HttpServletRequest request) {
+        return page(request, HttpStatus.BAD_REQUEST, e instanceof InvalidRequestException ? e.getMessage() : null);
     }
 
     @ExceptionHandler
-    ModelAndView unexpected(Exception e) {
+    ModelAndView unexpected(Exception e, HttpServletRequest request) {
         log.error("Unexpected error in the dashboard", e);
-        return page(HttpStatus.INTERNAL_SERVER_ERROR, null);
+        return page(request, HttpStatus.INTERNAL_SERVER_ERROR, null);
     }
 
     /** The template is also used by Spring Boot for errors outside the controllers, so the names follow its model. */
-    private static ModelAndView page(HttpStatus status, String detail) {
+    private static ModelAndView page(HttpServletRequest request, HttpStatus status, String detail) {
         ModelAndView page = new ModelAndView("error", status);
         page.addObject("status", status.value());
+        // the page looks different in the portal
+        page.addObject("path", request.getRequestURI().substring(request.getContextPath().length()));
         page.addObject("detail", detail);
         return page;
     }

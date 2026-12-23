@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Endpoint', 'consumers', ~{::article})}">
 <body>
-<article th:with="path=@{/app/consumers/{c}/endpoints/{id}(c=${consumer.key()},id=${endpoint.id()})}">
-    <p class="crumbs"><a th:href="@{/app/consumers}">Consumers</a> <a th:href="@{/app/consumers/{c}(c=${consumer.key()})}" th:text="${consumer.key()}">shop-42</a></p>
+<article th:with="path=@{${scope.endpoint(consumer.key(), endpoint.id())}}">
+    <p class="crumbs" th:replace="~{parts :: crumbs(${consumer.key()})}"></p>
     <h1 class="url" th:text="${endpoint.url()}">https://example.com</h1>
     <p class="soft" th:unless="${endpoint.description().isEmpty()}" th:text="${endpoint.description()}"></p>
 
@@ -10,7 +10,7 @@
         <p><span th:replace="~{parts :: state(${state.flag()}, ${state.label()})}"></span></p>
         <p th:switch="${state.name()}">
             <th:block th:case="'WORKING'">The last webhook was answered, or none has been sent yet.</th:block>
-            <th:block th:case="'FAILING'"><span th:text="|${@ui.plural(endpoint.health().consecutiveFailures(), 'failure', 'failures')} in a row.|"></span> SignalFerry keeps trying.</th:block>
+            <th:block th:case="'FAILING'"><span th:text="|${@ui.plural(endpoint.health().consecutiveFailures(), 'failure', 'failures')} in a row.|"></span> The waiting webhooks are tried again by themselves.</th:block>
             <th:block th:case="'RESTING'"><span th:text="|${@ui.plural(endpoint.health().consecutiveFailures(), 'failure', 'failures')} in a row|"></span><th:block th:if="${endpoint.health().failingSince() != null}">
                 since <time th:replace="~{parts :: moment(${endpoint.health().failingSince()})}"></time></th:block>. To give it a break, the next try is after
                 <time th:replace="~{parts :: moment(${endpoint.health().circuitOpenUntil()})}"></time>. Webhooks wait until then.</th:block>
@@ -34,9 +34,9 @@
 
     <section>
         <div class="heading"><h2>Latest deliveries</h2>
-            <a th:if="${deliveries.nextCursor() != null}" th:href="@{/app/deliveries(consumer=${consumer.key()},endpoint=${endpoint.id()})}">All deliveries</a></div>
+            <a th:if="${deliveries.nextCursor() != null}" th:href="${scope.portal()} ? @{/portal/deliveries(endpoint=${endpoint.id()})} : @{/app/deliveries(consumer=${consumer.key()},endpoint=${endpoint.id()})}">All deliveries</a></div>
         <p class="soft" th:if="${deliveries.data().isEmpty()}">Nothing yet.<th:block th:if="${role.canEdit()}"> Send a test event to see whether the endpoint answers.</th:block></p>
-        <th:block th:unless="${deliveries.data().isEmpty()}" th:replace="~{parts :: deliveries(${deliveries.data()}, false)}"></th:block>
+        <th:block th:unless="${deliveries.data().isEmpty()}"><th:block th:replace="~{parts :: deliveries(${deliveries.data()}, false)}"></th:block></th:block>
     </section>
 
     <section class="settings" th:if="${role.canEdit()}">

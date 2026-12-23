@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Portal link', 'consumers', ~{::article})}">
+<body>
+<article class="narrow">
+    <p class="crumbs"><a th:href="@{/app/consumers}">Consumers</a> <a th:href="@{/app/consumers/{c}(c=${consumer.key()})}" th:text="${consumer.key()}">shop-42</a></p>
+    <h1>Portal link</h1>
+    <p>Whoever has this link can see and change the endpoints of <span th:text="${consumer.key()}">shop-42</span> without a
+        password, until <time th:replace="~{parts :: moment(${link.expiresAt()})}"></time>. Give it only to this customer.</p>
+    <div class="once">
+        <div class="code"><pre id="link"><code th:text="${link.url()}">https://...</code></pre>
+            <button class="button quiet" type="button" data-copy="link">Copy</button></div>
+        <p><strong>Copy it now.</strong> It is not shown again.</p>
+    </div>
+    <p><a class="button" th:href="${link.url()}" target="_blank" rel="noopener">Open the portal</a></p>
+</article>
+</body>
+</html>

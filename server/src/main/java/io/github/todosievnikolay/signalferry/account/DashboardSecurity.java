@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.account;
 
+import io.github.todosievnikolay.signalferry.web.PageSecurity;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -14,8 +15,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 
@@ -25,10 +24,6 @@ import org.springframework.session.web.http.DefaultCookieSerializer;
  */
 @Configuration(proxyBeanMethods = false)
 class DashboardSecurity {
-
-    /** Only files of our own. Scripts or styles inside a page do not run, so injected text cannot do anything. */
-    private static final String CONTENT_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; "
-            + "img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
     @Bean
     @Order(0)
@@ -47,14 +42,11 @@ class DashboardSecurity {
                         .failureHandler((request, response, exception) -> response.sendRedirect(
                                 exception instanceof LockedException ? "/login?throttled" : "/login?wrong")))
                 .logout(logout -> logout.logoutUrl("/logout").logoutSuccessUrl("/login?out"))
-                // both in cookies: a session in the database for every visitor of the login page would be a gift to bots
-                .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens(properties)))
+                .csrf(csrf -> csrf.csrfTokenRepository(PageSecurity.csrfTokens("SF_CSRF", "/", properties.https())))
+                // a cookie as well, for the same reason
                 .requestCache(cache -> cache.requestCache(signIn.requestCache()))
                 .exceptionHandling(handling -> handling.accessDeniedHandler(DashboardSecurity::denied))
-                .headers(headers -> headers
-                        .contentSecurityPolicy(policy -> policy.policyDirectives(CONTENT_POLICY))
-                        // links for joining or for a new password are secrets
-                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
+                .headers(PageSecurity::headers)
                 .build();
     }
 
@@ -66,14 +58,6 @@ class DashboardSecurity {
         cookie.setSameSite("Lax");
         cookie.setUseSecureCookie(properties.https());
         return cookie;
-    }
-
-    private static CookieCsrfTokenRepository csrfTokens(DashboardProperties properties) {
-        CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
-        repository.setCookieName("SF_CSRF");
-        repository.setCookiePath("/");
-        repository.setCookieCustomizer(cookie -> cookie.httpOnly(true).sameSite("Lax").secure(properties.https()));
-        return repository;
     }
 
     /** Usually a form that was open for longer than the session, or somebody who still has to enter a code. */

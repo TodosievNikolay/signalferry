@@ -87,7 +87,7 @@
         <div class="heading"><h2>Failed for good</h2>
             <a th:unless="${failed.isEmpty()}" th:href="@{/app/deliveries(status='FAILED')}">All failed deliveries</a></div>
         <p class="soft" th:if="${failed.isEmpty()}">None. A delivery ends up here when all its attempts are used up.</p>
-        <th:block th:unless="${failed.isEmpty()}" th:replace="~{parts :: deliveries(${failed}, true)}"></th:block>
+        <th:block th:unless="${failed.isEmpty()}"><th:block th:replace="~{parts :: deliveries(${failed}, true)}"></th:block></th:block>
     </section>
 </article>
 </body>

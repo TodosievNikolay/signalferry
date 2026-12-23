@@ -204,7 +204,7 @@ class MasterKeyRotationIT {
     @Test
     void noEncryptedColumnIsForgotten() {
         List<String> known = new ArrayList<>(List.of("api_key.key_hash", "message.request_hash", "invitation.token_hash",
-                "member_link.token_hash", "recovery_code.code_hash", "throttle.key",
+                "member_link.token_hash", "portal_access.token_hash", "recovery_code.code_hash", "throttle.key",
                 "dashboard_session_attributes.attribute_bytes"));
         Arrays.stream(EncryptedColumn.values()).forEach(column -> known.add(column.table() + "." + column.value()));
 

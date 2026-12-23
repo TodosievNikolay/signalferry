@@ -35,7 +35,7 @@ final class DemoData {
         this.jdbc = jdbc;
     }
 
-    static void create(ApplicationContext context, int receiverPort) {
+    static Member create(ApplicationContext context, int receiverPort) {
         DemoData data = new DemoData(context.getBean(JdbcClient.class));
         ConsumerService consumers = context.getBean(ConsumerService.class);
         EndpointService endpoints = context.getBean(EndpointService.class);
@@ -83,6 +83,7 @@ final class DemoData {
             String consumer = endpoint == books ? "shop-17" : endpoint == kettle ? "shop-23" : "shop-42";
             messages.sendTest(tenant, consumer, endpoint.id());
         }
+        return member;
     }
 
     private void delivered(UUID tenant, Endpoint endpoint, Instant at, int attempts) {

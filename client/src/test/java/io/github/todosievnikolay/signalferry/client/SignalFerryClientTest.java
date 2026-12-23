@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -153,6 +154,20 @@ class SignalFerryClientTest {
 
         assertThat(client.createEndpoint("shop-1", "https://example.com", "", List.of()).secret()).isEqualTo("top-secret");
         assertThat(server.requests).hasSize(2);
+    }
+
+    @Test
+    void aLinkIntoThePortalCanBeCreatedTwice() {
+        server.loseTheAnswer().answer(201, "{\"url\":\"https://example.com/portal/open/top-secret\",\"expiresAt\":\"2026-12-23T10:00:00Z\"}");
+
+        PortalLink link = client.createPortalLink("shop-1", "https://acme.example/settings");
+
+        assertThat(link).isEqualTo(new PortalLink("https://example.com/portal/open/top-secret", Instant.parse("2026-12-23T10:00:00Z")));
+        assertThat(link.toString()).doesNotContain("top-secret");
+        assertThat(server.requests).hasSize(2).allSatisfy(request -> {
+            assertThat(request.path()).isEqualTo("/v1/consumers/shop-1/portal-links");
+            assertThat(request.body()).isEqualTo("{\"validMinutes\":10,\"returnUrl\":\"https://acme.example/settings\"}");
+        });
     }
 
     @Test
