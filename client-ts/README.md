@@ -64,8 +64,9 @@ import { verifyWebhook, WebhookVerificationError } from "signalferry/webhook";
 
 app.post("/hooks", express.raw({ type: "application/json" }), async (request, response) => {
   try {
-    const { id, type, data } = await verifyWebhook({ secret, headers: request.headers, body: request.body });
+    const { id, type, test, data } = await verifyWebhook({ secret, headers: request.headers, body: request.body });
     // the same webhook can arrive twice: skip an id that you have handled
+    // with test, the data is invented: somebody has pressed "Send test event"
     response.sendStatus(204);
   } catch (error) {
     response.sendStatus(error instanceof WebhookVerificationError ? 400 : 500);

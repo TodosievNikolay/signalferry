@@ -2,6 +2,7 @@ package io.github.todosievnikolay.signalferry.dashboard;
 
 import io.github.todosievnikolay.signalferry.delivery.Delivery;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointStatus;
+import io.github.todosievnikolay.signalferry.message.MessageService;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -13,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * @param dueAt            only useful while the delivery is pending
  * @param circuitOpenUntil of the endpoint
  */
-public record DeliveryRow(UUID id, UUID messageId, String eventType, UUID endpointId, String url, String consumerKey,
+public record DeliveryRow(UUID id, UUID messageId, String eventType, boolean test, UUID endpointId, String url, String consumerKey,
         Delivery.Status status, boolean leased, int attempts, Instant dueAt, @Nullable Integer lastStatusCode,
         @Nullable String lastError, Instant createdAt, EndpointStatus endpointStatus,
         @Nullable Instant circuitOpenUntil) {
@@ -40,6 +41,11 @@ public record DeliveryRow(UUID id, UUID messageId, String eventType, UUID endpoi
         public Flag flag() {
             return flag;
         }
+    }
+
+    /** A test that looks like a real event. The other tests have a name that says it. */
+    public boolean example() {
+        return test && !eventType.equals(MessageService.TEST_EVENT);
     }
 
     /** "Waiting" would sound as if nothing had been tried yet. */

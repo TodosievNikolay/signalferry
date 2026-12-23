@@ -57,6 +57,12 @@ public class EventCatalogue {
                 .param("tenantId", tenantId).param("name", name).query(MAPPER).optional();
     }
 
+    /** Names of the events that have an example. */
+    public List<String> withExample(UUID tenantId) {
+        return jdbc.sql("select name from event_type where tenant_id = :tenantId and example is not null order by name")
+                .param("tenantId", tenantId).query(String.class).list();
+    }
+
     /** Adds or replaces. Safe to repeat, so an application can describe its events every time it is deployed. */
     @Transactional
     public EventType put(UUID tenantId, String name, String description, @Nullable JsonNode example) {
@@ -110,8 +116,10 @@ public class EventCatalogue {
                         select distinct m.event_type
                         from (select id from consumer where tenant_id = :tenantId order by id desc limit :consumers) c
                         cross join lateral (
-                            select event_type from message where consumer_id = c.id order by id desc limit :messages) m
-                        where m.event_type <> :test and not exists (
+                            select event_type, test from message
+                            where consumer_id = c.id order by id desc limit :messages) m
+                        -- tests before version 8 of the database have only their name
+                        where not m.test and m.event_type <> :test and not exists (
                             select 1 from event_type t where t.tenant_id = :tenantId and t.name = m.event_type)
                         order by m.event_type limit :limit""")
                 .param("tenantId", tenantId).param("consumers", RECENT_CONSUMERS).param("messages", RECENT_MESSAGES)

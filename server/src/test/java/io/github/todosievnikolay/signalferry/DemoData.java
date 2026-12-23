@@ -94,7 +94,7 @@ final class DemoData {
         MessageService messages = context.getBean(MessageService.class);
         for (Endpoint endpoint : List.of(books, kettle, coffee)) {
             String consumer = endpoint == books ? "shop-17" : endpoint == kettle ? "shop-23" : "shop-42";
-            messages.sendTest(tenant, consumer, endpoint.id());
+            messages.sendTest(tenant, consumer, endpoint.id(), endpoint == kettle ? "order.paid" : null);
         }
         return member;
     }

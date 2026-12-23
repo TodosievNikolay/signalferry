@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.client;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
@@ -9,7 +10,6 @@ import io.github.todosievnikolay.signalferry.support.Api;
 import io.github.todosievnikolay.signalferry.support.Browser;
 import io.github.todosievnikolay.signalferry.support.Receiver;
 import io.github.todosievnikolay.signalferry.support.ServerTest;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -82,7 +82,7 @@ class ClientIT {
             assertThat(attempt.statusCode()).isEqualTo(details.delivery().lastStatusCode());
         });
         assertThat(receiver.requests()).singleElement().satisfies(request -> {
-            assertThat(new String(request.body(), StandardCharsets.UTF_8))
+            assertThat(new String(request.body(), UTF_8))
                     .endsWith("\"data\":{\"total\":0.1234567890123456789,\"text\":\"é 😀 \\\"\"}}");
             new WebhookVerifier(SigningSecret.parse(endpoint.secret()))
                     .verify(request.id(), request.timestamp(), request.signature(), request.body());
@@ -132,13 +132,18 @@ class ClientIT {
     }
 
     @Test
-    void describesEvents() {
+    void describesEvents() throws Exception {
         String example = "{\"total\":49.90,\"text\":\"\\\"é\\\\\",\"list\":[true,null,{}]}";
         EventType paid = ferry.putEventType("order.paid", "Paid", " " + example + "\n");
         EventType created = ferry.putEventType("order.created", "", null);
         assertThat(paid).isEqualTo(new EventType("order.paid", "Paid", example));
         assertThat(created).isEqualTo(new EventType("order.created", "", null));
         assertThat(ferry.eventTypes()).containsExactly(created, paid);
+
+        UUID endpoint = ferry.createEndpoint("shop-1", receiver.url(), "", List.of()).endpoint().id();
+        assertThat(awaitDelivery(ferry.sendTest("shop-1", endpoint, "order.paid")).delivery().eventType()).isEqualTo("order.paid");
+        assertThat(new String(receiver.requests().getFirst().body(), UTF_8)).endsWith(",\"test\":true,\"data\":" + example + "}");
+        assertRefused(400, () -> ferry.sendTest("shop-1", endpoint, "order.created"));
 
         ferry.deleteEventType("order.created");
         assertThat(ferry.eventTypes()).containsExactly(paid);

@@ -95,7 +95,7 @@ test("a message arrives unchanged and only once", async () => {
   assert.deepEqual(attempts.map(({ outcome, statusCode }) => ({ outcome, statusCode })), [{ outcome: "DELIVERED", statusCode: 204 }]);
   assert.equal(received.length, 1);
   const event = await verifyWebhook({ secret, ...received[0]! });
-  assert.deepEqual(event, { id: first.id, type: "order.created", timestamp: event.timestamp, data: message.payload });
+  assert.deepEqual(event, { id: first.id, type: "order.created", timestamp: event.timestamp, test: false, data: message.payload });
   assert(Math.abs(Date.now() - event.timestamp.getTime()) < 60_000);
   assert.equal((await ferry.send("shop-1", { eventType: "invoice.paid", payload: [] })).deliveries, 0);
 });
@@ -147,6 +147,12 @@ test("describes events", async () => {
   assert.deepEqual(paid, { name: "order.paid", description: "Paid", example });
   assert.deepEqual(created, { name: "order.created", description: "", example: null });
   assert.deepEqual(await collect(ferry.eventTypes()), [created, paid]);
+
+  const { endpoint, secret } = await ferry.createEndpoint("shop-1", { url });
+  assert.equal((await awaitDelivery(await ferry.sendTest("shop-1", endpoint.id, "order.paid"))).delivery.eventType, "order.paid");
+  const event = await verifyWebhook({ secret, ...received[0]! });
+  assert.deepEqual([event.type, event.test, event.data], ["order.paid", true, example]);
+  await refused(400, ferry.sendTest("shop-1", endpoint.id, "order.created"));
 
   await ferry.deleteEventType("order.created");
   assert.deepEqual(await collect(ferry.eventTypes()), [paid]);

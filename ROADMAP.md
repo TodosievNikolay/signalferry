@@ -33,7 +33,7 @@ Done:
 - Client libraries for [Java](README.md#sending-from-java) and [TypeScript](README.md#sending-from-typescript); they are not
   on Maven Central and npm yet
 - [Portal](README.md#portal-for-your-customers) where the customers of a tenant manage their endpoints themselves
-- [List of events](README.md#a-list-of-your-events) with descriptions and examples, from which customers choose
+- [List of events](README.md#a-list-of-your-events) with descriptions and examples, from which customers choose, and which they can send as a test
 
 Next:
 
@@ -41,4 +41,4 @@ Next:
 
 ## Ideas without a date
 
-Test event with the example of a chosen type · strict order per key · payload transformation · other targets than HTTP (SQS, Pub/Sub) · receiving webhooks
+Strict order per key · payload transformation · other targets than HTTP (SQS, Pub/Sub) · receiving webhooks

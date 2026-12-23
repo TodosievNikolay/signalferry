@@ -158,6 +158,9 @@ class EndpointPages {
         model.addAttribute("counts", queries.counts(List.of(id)).getOrDefault(id, DashboardQueries.Counts.NONE));
         model.addAttribute("deliveries", queries.deliveries(scope.tenantId(),
                 new DashboardQueries.DeliveryFilter(null, id, null), null, RECENT));
+        // an example of something that this endpoint never gets would only confuse
+        model.addAttribute("examples", catalogue.withExample(scope.tenantId()).stream()
+                .filter(type -> EventTypes.matches(endpoint.eventTypes(), type)).toList());
         return "endpoint";
     }
 
@@ -193,11 +196,13 @@ class EndpointPages {
     }
 
     @PostMapping("/{id}/test")
-    String test(@RequestAttribute Scope scope, @PathVariable UUID id, RedirectAttributes redirect) {
+    String test(@RequestAttribute Scope scope, @PathVariable UUID id,
+            @RequestParam(defaultValue = "") String example, RedirectAttributes redirect) {
         try {
             countSending(scope);
-            return "redirect:" + scope.delivery(messages.sendTest(scope.tenantId(), scope.requiredConsumer(), id).deliveryId());
-        } catch (ConflictException | TooManyRequestsException e) {
+            return "redirect:" + scope.delivery(messages.sendTest(scope.tenantId(), scope.requiredConsumer(), id,
+                    example.isEmpty() ? null : example).deliveryId());
+        } catch (ConflictException | InvalidRequestException | TooManyRequestsException e) {
             redirect.addFlashAttribute("problem", sentence(e.getMessage()));
             return "redirect:" + endpoint(scope, id);
         }

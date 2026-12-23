@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -60,12 +61,20 @@ class MessageController {
                 .body(new SendMessageResponse(accepted.id(), accepted.deliveries()));
     }
 
-    /** Sends a sample event of the type {@code signalferry.test} to this endpoint only, whatever its event types are. */
+    record TestRequest(
+            @Nullable @Size(max = EventTypes.MAX_LENGTH) @Pattern(regexp = EventTypes.NAME_PATTERN) String eventType) {
+    }
+
+    /**
+     * Sends a test to this endpoint only, whatever its event types are. With an {@code eventType}, it is the example from
+     * your list of events, otherwise a short message of the type {@code signalferry.test}. The body of every test
+     * contains {@code "test": true}.
+     */
     @PostMapping("/v1/consumers/{consumer}/endpoints/{id}/test")
     @ResponseStatus(HttpStatus.ACCEPTED)
     MessageService.TestEvent test(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
-            @PathVariable UUID id) {
-        return messages.sendTest(caller.tenantId(), consumer, id);
+            @PathVariable UUID id, @Valid @RequestBody(required = false) @Nullable TestRequest request) {
+        return messages.sendTest(caller.tenantId(), consumer, id, request == null ? null : request.eventType());
     }
 
     @GetMapping("/v1/consumers/{consumer}/messages")

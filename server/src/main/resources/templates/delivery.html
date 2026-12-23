@@ -3,7 +3,7 @@
 <body>
 <article>
     <p class="crumbs"><a th:href="@{${scope.deliveries()}}">Deliveries</a></p>
-    <h1 th:text="${delivery.eventType()}">order.created</h1>
+    <h1><th:block th:text="${delivery.eventType()}">order.created</th:block> <small th:if="${delivery.example()}">test</small></h1>
     <p>to <a class="url" th:href="@{${scope.endpoint(delivery.consumerKey(), delivery.endpointId())}}" th:text="${delivery.url()}">https://example.com</a><th:block th:unless="${scope.portal()}">
         of <a th:href="@{${scope.home(delivery.consumerKey())}}" th:text="${delivery.consumerKey()}">shop-42</a></th:block></p>
 
@@ -42,6 +42,7 @@
     </div>
 
     <h2>What is sent</h2>
+    <p th:if="${delivery.example()}">An invented example from the list of events. Only tests contain <code>"test": true</code>.</p>
     <div class="code"><pre id="body"><code th:text="${@ui.pretty(body)}">{}</code></pre>
         <button class="button quiet" type="button" data-copy="body">Copy</button></div>
     <p class="soft">Line breaks are added here for reading. The request has the original text, and the signature covers exactly that.</p>

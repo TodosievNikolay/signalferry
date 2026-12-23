@@ -174,6 +174,14 @@ In the form of an endpoint, "every event" is a choice of its own. With check box
 turn "only invoices" into "everything". A filter of the endpoint that is not in the list stays there as one more check
 box, so nobody loses it by saving the form.
 
+### A test says that it is one, inside the signature
+
+A test with the example of `order.paid` is only useful if it looks like the real thing. But then a receiver could ship
+goods for an invented order. So the body of every test contains `"test": true`. A header would be easier to read, but the
+signature does not cover headers: somebody on the way could turn a real event into a "test" that the receiver ignores.
+
+The database marks these messages too, so the lists of deliveries can show which `order.paid` was only a test.
+
 ### Sessions are in PostgreSQL
 
 Any node can answer any request, and a restart signs nobody out. Ending the sessions of a removed member or after a new

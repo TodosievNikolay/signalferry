@@ -130,6 +130,34 @@ class EventTypePagesIT {
     }
 
     @Test
+    void aTestShowsWhatARealEventLooksLike() {
+        String portal = "/portal/endpoints/" + api.createEndpoint("shop", URL, "order.*").id();
+        assertThat(customer.get(portal).text()).contains("Send test event").doesNotContain("<select name=\"example\"");
+        for (String name : List.of("order.paid", "order.sent", "invoice.paid")) {
+            Api.expect(200, api.put("/v1/event-types/" + name, "{\"example\":{\"total\":49.90}}"));
+        }
+        describe("order.lost");
+
+        String page = customer.get(portal).text();
+        assertThat(Pattern.compile("<option value=\"([^\"]*)\">[ES]").matcher(page).results().map(result -> result.group(1)))
+                .as("what this endpoint gets and what has an example").containsExactly("", "order.paid", "order.sent");
+        String delivery = customer.submit(portal, portal + "/test", "example", "order.paid").location();
+        assertThat(delivery).startsWith("/portal/deliveries/");
+        assertThat(customer.get(delivery).text()).contains("<small>test</small>", "An invented example", "&quot;test&quot;: true",
+                "&quot;total&quot;: 49.90");
+        assertThat(customer.get("/portal/deliveries").text()).contains("order.paid</a><span class=\"soft\"> test</span>");
+
+        assertThat(customer.submit(portal, portal + "/test", "example", "order.lost").location()).isEqualTo(portal);
+        assertThat(customer.get(portal).text()).contains("The list of events has no example of order.lost.");
+        String real = "/portal/deliveries/" + api.deliveryOf(api.send("shop", "order.sent", "{}")).get("id").asString();
+        assertThat(customer.get(real).text()).contains("order.sent").doesNotContain("<small>test", "An invented example");
+
+        // once it is not in the list any more, a test is no reason to ask for it
+        catalogue.delete(tenant, "order.paid");
+        assertThat(team.get("/app/events").text()).doesNotContain("events/new?name=");
+    }
+
+    @Test
     void aCustomerSeesTheListAndCannotChangeIt() {
         assertThat(customer.get("/portal").text()).doesNotContain("/portal/events");
         catalogue.put(tenant, "order.paid", "Paid", null);

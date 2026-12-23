@@ -136,6 +136,8 @@ h1.url { font-size: 20px; letter-spacing: 0; font-weight: 600; }
 .link { padding: 0; border: 0; background: none; color: var(--soft); font: inherit; text-decoration: underline; text-decoration-color: var(--field); text-underline-offset: 3px; cursor: pointer; }
 .link:hover { color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions form:has(select) { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions select { width: auto; max-width: 100%; }
 .stack { display: grid; gap: 6px; }
 .stack label { margin-top: 10px; }
 .stack .actions, .stack > .button { margin-top: 14px; }

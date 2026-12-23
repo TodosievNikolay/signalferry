@@ -35,7 +35,7 @@
             <tbody>
             <tr th:each="row : ${rows}">
                 <td><span th:replace="~{:: state(${row.state().flag()}, ${row.label()})}"></span></td>
-                <td><a th:href="@{${scope.delivery(row.id())}}" th:text="${row.eventType()}">order.created</a></td>
+                <td><a th:href="@{${scope.delivery(row.id())}}" th:text="${row.eventType()}">order.created</a><span class="soft" th:if="${row.example()}"> test</span></td>
                 <td th:if="${withEndpoint}" class="endpoint">
                     <a th:href="@{${scope.endpoint(row.consumerKey(), row.endpointId())}}"
                        th:text="${row.url()}" th:title="${row.url()}">https://example.com</a>

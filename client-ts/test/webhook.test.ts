@@ -49,11 +49,18 @@ test("matches the reference vector", async (context) => {
 });
 
 test("returns what is in a genuine webhook", async () => {
-  const event = { id: "msg_1", type: "order.created", timestamp: new Date("2026-12-23T10:00:00.123Z"), data: { text: "é 😀" } };
+  const event = { id: "msg_1", type: "order.created", timestamp: new Date("2026-12-23T10:00:00.123Z"), test: false, data: { text: "é 😀" } };
 
   assert.deepEqual(await verifyWebhook(webhook()), event);
   assert.deepEqual(await verifyWebhook(webhook({ body: Buffer.from(BODY) })), event);
   assert.deepEqual(await verifyWebhook({ ...webhook(), secret: SECRET.replace("whsec_", "") }), event);
+});
+
+test("says whether it is a test", async () => {
+  const withTest = (value: string) => verifyWebhook(webhook({ body: BODY.replace("{", `{"test":${value},`) }));
+
+  assert.equal((await withTest("true")).test, true);
+  assert.equal((await withTest('"no"')).test, false);
 });
 
 test("finds the headers in every usual form", async () => {

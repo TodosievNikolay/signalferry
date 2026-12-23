@@ -8,6 +8,7 @@ import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.ContentTooLargeException;
+import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
 import java.nio.charset.StandardCharsets;
@@ -25,7 +26,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class MessageService {
@@ -44,9 +44,11 @@ public class MessageService {
     private final MessageAllowance allowance;
     private final LimitService limits;
     private final TransactionTemplate transactions;
+    private final EventCatalogue catalogue;
 
     MessageService(JdbcClient jdbc, ConsumerService consumers, JsonMapper json, ApplicationEventPublisher events,
-            MessageAllowance allowance, LimitService limits, TransactionTemplate transactions) {
+            MessageAllowance allowance, LimitService limits, TransactionTemplate transactions,
+            EventCatalogue catalogue) {
         this.jdbc = jdbc;
         this.consumers = consumers;
         this.json = json;
@@ -54,6 +56,7 @@ public class MessageService {
         this.allowance = allowance;
         this.limits = limits;
         this.transactions = transactions;
+        this.catalogue = catalogue;
     }
 
     /**
@@ -84,7 +87,7 @@ public class MessageService {
         UUID id = Ids.next();
         byte[] requestHash = Hashing.sha256(eventType + "\n" + data);
 
-        if (!insert(id, tenantId, consumer.id(), eventType, payload, idempotencyKey, requestHash)) {
+        if (!insert(id, tenantId, consumer.id(), eventType, false, payload, idempotencyKey, requestHash)) {
             return replay(consumer, idempotencyKey, requestHash);
         }
         int deliveries = queue(tenantId, id, matchingEndpoints(consumer, eventType)).size();
@@ -94,13 +97,22 @@ public class MessageService {
     public record TestEvent(UUID messageId, UUID deliveryId) {
     }
 
-    /** Sends a sample event to one endpoint only, whatever its event types are, so a new URL can be tried out. */
-    public TestEvent sendTest(UUID tenantId, String consumerKey, UUID endpointId) {
+    /**
+     * Sends a test to one endpoint only, whatever its event types are, so a new URL can be tried out.
+     *
+     * @param example the event whose example is sent; null for a short message of the type {@link #TEST_EVENT}
+     */
+    public TestEvent sendTest(UUID tenantId, String consumerKey, UUID endpointId, @Nullable String example) {
+        String eventType = example == null ? TEST_EVENT : example;
+        JsonNode payload = example == null
+                ? json.createObjectNode().put("message", "This is a test event from SignalFerry.")
+                : json.readTree(catalogue.find(tenantId, example).map(EventType::example).orElseThrow(
+                        () -> new InvalidRequestException("the list of events has no example of " + example)));
         allowance.take(tenantId, limits.of(tenantId));
-        return transactions.execute(status -> storeTest(tenantId, consumerKey, endpointId));
+        return transactions.execute(status -> storeTest(tenantId, consumerKey, endpointId, eventType, payload));
     }
 
-    private TestEvent storeTest(UUID tenantId, String consumerKey, UUID endpointId) {
+    private TestEvent storeTest(UUID tenantId, String consumerKey, UUID endpointId, String eventType, JsonNode payload) {
         Consumer consumer = consumers.get(tenantId, consumerKey);
         String status = jdbc.sql("""
                         select status from endpoint where id = :id and consumer_id = :consumerId for key share""")
@@ -110,22 +122,22 @@ public class MessageService {
             throw new ConflictException("this endpoint is switched off; activate it first");
         }
         UUID id = Ids.next();
-        ObjectNode payload = json.createObjectNode().put("message", "This is a test event from SignalFerry.");
-        insert(id, tenantId, consumer.id(), TEST_EVENT, payload, null, Hashing.sha256(TEST_EVENT));
+        insert(id, tenantId, consumer.id(), eventType, true, payload, null, Hashing.sha256(eventType));
         return new TestEvent(id, queue(tenantId, id, List.of(endpointId)).getFirst());
     }
 
     /** Two concurrent requests with one key: the second insert waits for the first transaction, then does nothing. */
-    private boolean insert(UUID id, UUID tenantId, UUID consumerId, String eventType, JsonNode payload,
+    private boolean insert(UUID id, UUID tenantId, UUID consumerId, String eventType, boolean test, JsonNode payload,
             @Nullable String idempotencyKey, byte[] requestHash) {
         return jdbc.sql("""
-                        insert into message (id, tenant_id, consumer_id, event_type, body, idempotency_key, request_hash)
-                        values (:id, :tenantId, :consumerId, :eventType, :body, :idempotencyKey, :requestHash)
+                        insert into message (id, tenant_id, consumer_id, event_type, test, body, idempotency_key,
+                                             request_hash)
+                        values (:id, :tenantId, :consumerId, :eventType, :test, :body, :idempotencyKey, :requestHash)
                         on conflict (consumer_id, idempotency_key) where idempotency_key is not null do nothing""")
                 .param("id", id).param("tenantId", tenantId).param("consumerId", consumerId)
-                .param("eventType", eventType)
+                .param("eventType", eventType).param("test", test)
                 // built once, so every retry sends the same bytes
-                .param("body", json.writeValueAsString(Envelope.of(json, eventType, Instant.now(), payload)))
+                .param("body", json.writeValueAsString(Envelope.of(json, eventType, Instant.now(), test, payload)))
                 .param("idempotencyKey", idempotencyKey).param("requestHash", requestHash)
                 .update() == 1;
     }

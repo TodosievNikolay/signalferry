@@ -248,13 +248,15 @@ export class SignalFerryClient {
   }
 
   /**
-   * Sends an event of the type `signalferry.test` to this endpoint only.
+   * Sends a test to this endpoint only. The body of a test contains `"test": true`.
    *
+   * @param eventType the event whose example is sent, see {@link putEventType}; otherwise it is a short event of the type
+   *   `signalferry.test`
    * @returns the id of the delivery, see {@link delivery}
    */
-  async sendTest(consumer: string, id: string): Promise<string> {
+  async sendTest(consumer: string, id: string, eventType?: string): Promise<string> {
     return this.#call({ method: "POST", path: `${endpointPath(consumer, id)}/test`, repeatable: false },
-      (fields) => fields.text("deliveryId"));
+      (fields) => fields.text("deliveryId"), { eventType });
   }
 
   deliveries(filter: DeliveryFilter = {}): AsyncIterable<Delivery> {

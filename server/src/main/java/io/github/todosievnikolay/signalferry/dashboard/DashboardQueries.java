@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 class DashboardQueries {
 
     private static final String DELIVERY = """
-            select d.id, d.message_id, m.event_type, d.endpoint_id, e.url, c.key as consumer_key, d.status,
+            select d.id, d.message_id, m.event_type, m.test, d.endpoint_id, e.url, c.key as consumer_key, d.status,
                    d.lease_id is not null and d.next_attempt_at > now() as leased, d.attempt_count, d.next_attempt_at,
                    d.last_status_code, d.last_error, d.created_at, e.status as endpoint_status, e.circuit_open_until
             from delivery d
@@ -245,7 +245,7 @@ class DashboardQueries {
 
     private static DeliveryRow delivery(ResultSet rs, int row) throws SQLException {
         return new DeliveryRow(rs.getObject("id", UUID.class), rs.getObject("message_id", UUID.class),
-                rs.getString("event_type"), rs.getObject("endpoint_id", UUID.class), rs.getString("url"),
+                rs.getString("event_type"), rs.getBoolean("test"), rs.getObject("endpoint_id", UUID.class), rs.getString("url"),
                 rs.getString("consumer_key"), Delivery.Status.valueOf(rs.getString("status")), rs.getBoolean("leased"),
                 rs.getInt("attempt_count"), rs.getObject("next_attempt_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("last_status_code", Integer.class), rs.getString("last_error"),

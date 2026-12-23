@@ -236,12 +236,23 @@ public final class SignalFerryClient {
     }
 
     /**
-     * Sends an event of the type {@code signalferry.test} to this endpoint only.
+     * Sends a short event of the type {@code signalferry.test} to this endpoint only.
      *
      * @return the id of the delivery, see {@link #delivery(UUID)}
      */
     public UUID sendTest(String consumer, UUID id) {
         return call("POST", endpointPath(consumer, id) + "/test", null, false, fields -> fields.id("deliveryId"));
+    }
+
+    /**
+     * Sends the example of an event to this endpoint only, see {@link #putEventType}. It arrives like a real event, with
+     * {@code "test": true} in the body.
+     *
+     * @return the id of the delivery, see {@link #delivery(UUID)}
+     */
+    public UUID sendTest(String consumer, UUID id, String eventType) {
+        return call("POST", endpointPath(consumer, id) + "/test", Json.writer().with("eventType", eventType).toString(), false,
+                fields -> fields.id("deliveryId"));
     }
 
     public Stream<Delivery> deliveries(Delivery.Filter filter) {

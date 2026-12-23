@@ -18,11 +18,14 @@
             <th:block th:case="'DISABLED'"><span th:text="|Switched off because ${endpoint.statusReason()}.|"></span> New events are not kept for it.</th:block>
         </p>
         <div class="actions" th:if="${role.canEdit()}">
-            <form th:if="${endpoint.status().name() == 'ACTIVE'}" th:action="|${path}/test|" method="post"><button class="button" type="submit">Send test event</button></form>
+            <form th:if="${endpoint.status().name() == 'ACTIVE'}" th:action="|${path}/test|" method="post">
+                <select name="example" aria-label="What to send" th:unless="${examples.isEmpty()}"><option value="">Short test message</option><option th:each="type : ${examples}" th:value="${type}" th:text="|Example of ${type}|">Example of order.created</option></select>
+                <button class="button" type="submit">Send test event</button></form>
             <form th:if="${endpoint.status().name() != 'ACTIVE' or state.name() == 'RESTING'}" th:action="|${path}/activate|" method="post"><button class="button" th:classappend="${state.name() == 'RESTING'} ? 'quiet'" type="submit" th:text="${state.name() == 'RESTING'} ? 'Try again now' : 'Activate'">Activate</button></form>
             <form th:if="${endpoint.status().name() == 'ACTIVE'}" th:action="|${path}/pause|" method="post"><button class="button quiet" type="submit">Pause</button></form>
             <a class="button quiet" th:href="|${path}/edit|">Edit</a>
         </div>
+        <p class="hint" th:if="${role.canEdit() and endpoint.status().name() == 'ACTIVE' and !examples.isEmpty()}">An example looks like a real event. Only <code>"test": true</code> in the body tells the server that it is invented.</p>
     </div>
 
     <dl class="facts">

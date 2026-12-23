@@ -28,6 +28,8 @@ export interface WebhookEvent {
   readonly type: string;
   /** When the event was accepted, which can be long before this attempt. */
   readonly timestamp: Date;
+  /** Somebody has pressed "Send test event", and `data` is invented. */
+  readonly test: boolean;
   /** What the sender has written about the event. */
   readonly data: unknown;
 }
@@ -68,7 +70,7 @@ export async function verifyWebhook({ secret, headers, body }: ReceivedWebhook):
 
 /** Genuine, but it may come from another service that uses Standard Webhooks and has a different body. */
 function read(id: string, body: string): WebhookEvent {
-  let content: { type?: unknown; timestamp?: unknown; data?: unknown } | null = null;
+  let content: { type?: unknown; timestamp?: unknown; test?: unknown; data?: unknown } | null = null;
   try {
     content = JSON.parse(body);
   } catch {
@@ -78,7 +80,7 @@ function read(id: string, body: string): WebhookEvent {
   if (typeof content?.type !== "string" || Number.isNaN(timestamp.getTime())) {
     throw new WebhookVerificationError("the signature is right, but the body is not an event of SignalFerry");
   }
-  return { id, type: content.type, timestamp, data: content.data };
+  return { id, type: content.type, timestamp, test: content.test === true, data: content.data };
 }
 
 function header(headers: ReceivedWebhook["headers"], name: string): string | undefined {

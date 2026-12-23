@@ -154,7 +154,7 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 
 - Overview of a day or a week: what was delivered, what is still being retried, what failed for good
 - Every delivery with every attempt and the answer of the receiver; one click sends it again
-- Test event for a new endpoint; the page follows the attempts live
+- Test event for a new endpoint, also with the example of a real event; the page follows the attempts live
 - Pause endpoints, replace signing secrets, replay everything that failed during an outage
 - A list of your events with descriptions and examples, from which customers choose
 - API keys, invitations, and a team with three roles: owners, editors, and viewers who can only look
@@ -203,6 +203,8 @@ ferry.putEventType("order.created", "A customer has placed an order.", """
 
 Or `PUT /v1/event-types/order.created`. The list describes and does not restrict: an event that is missing in it is
 delivered as well, and the dashboard tells you about it.
+
+Your customers can send the examples to their own endpoints to see whether their program understands them.
 
 ## Sending from Java
 
@@ -268,6 +270,10 @@ const { id, type, data } = await verifyWebhook({ secret: "whsec_...", headers: r
 
 Any other [Standard Webhooks library](https://github.com/standard-webhooks/standard-webhooks) works too. A webhook can
 arrive twice and in a different order, so remember the `webhook-id` values you have handled.
+
+**A test can look like a real event.** Somebody presses "Send test event", and an invented `order.paid` arrives with a
+genuine signature. Its body contains `"test": true`, so check that before you ship anything. In TypeScript it is `test` in
+the result of `verifyWebhook`.
 
 ## Numbers
 
