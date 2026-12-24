@@ -6,7 +6,6 @@ import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.tenant.TenantLimits;
-import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
 import io.github.todosievnikolay.signalferry.usage.UsageService;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.ContentTooLargeException;
@@ -74,20 +73,19 @@ public class MessageService {
      * Stores the message and one delivery per matching endpoint in a single transaction. When the caller gets an
      * answer, the work is on disk: a crash right after it loses nothing.
      */
-    Accepted accept(TenantPrincipal caller, String consumerKey, String eventType, JsonNode payload,
+    public Accepted accept(UUID tenantId, TenantLimits allowed, String consumerKey, String eventType, JsonNode payload,
             @Nullable String idempotencyKey) {
         String data = json.writeValueAsString(payload);
-        if (data.getBytes(StandardCharsets.UTF_8).length > caller.limits().payloadBytes()) {
-            throw new ContentTooLargeException("the payload is larger than " + caller.limits().payloadBytes() + " bytes");
+        if (data.getBytes(StandardCharsets.UTF_8).length > allowed.payloadBytes()) {
+            throw new ContentTooLargeException("the payload is larger than " + allowed.payloadBytes() + " bytes");
         }
-        allowance.take(caller.tenantId(), caller.limits());
+        allowance.take(tenantId, allowed);
         return transactions.execute(status ->
-                store(caller, consumerKey, eventType, payload, data, idempotencyKey));
+                store(tenantId, allowed, consumerKey, eventType, payload, data, idempotencyKey));
     }
 
-    private Accepted store(TenantPrincipal caller, String consumerKey, String eventType, JsonNode payload, String data,
-            @Nullable String idempotencyKey) {
-        UUID tenantId = caller.tenantId();
+    private Accepted store(UUID tenantId, TenantLimits allowed, String consumerKey, String eventType, JsonNode payload,
+            String data, @Nullable String idempotencyKey) {
         Consumer consumer = consumers.get(tenantId, consumerKey);
         UUID id = Ids.next();
         byte[] requestHash = Hashing.sha256(eventType + "\n" + data);
@@ -96,7 +94,7 @@ public class MessageService {
             return replay(consumer, idempotencyKey, requestHash);
         }
         int deliveries = queue(tenantId, id, matchingEndpoints(consumer, eventType)).size();
-        usage.count(tenantId, caller.limits());
+        usage.count(tenantId, allowed);
         return new Accepted(id, deliveries, false);
     }
 

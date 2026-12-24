@@ -21,6 +21,8 @@ class UiTest {
         assertThat(ui.plural(2000, "failure", "failures")).isEqualTo("2,000 failures");
         assertThat(ui.duration(999)).isEqualTo("999 ms");
         assertThat(ui.duration(1500)).isEqualTo("1.5 s");
+        assertThat(ui.duration(60_000)).isEqualTo("1 min");
+        assertThat(ui.duration(312_400)).isEqualTo("5 min 12 s");
         assertThat(ui.utc(Instant.parse("2026-12-22T20:01:07.5Z"))).isEqualTo("22 Dec, 20:01:07 UTC");
     }
 

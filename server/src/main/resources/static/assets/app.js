@@ -31,9 +31,15 @@ function copyOnClick(event) {
     });
 }
 
-/** Loads the page again and replaces one part of it until the server stops marking that part as live. */
+/**
+ * Loads the page again and replaces one part of it until the server stops marking that part as live. The mark can say
+ * after how many milliseconds there will be something new.
+ */
 function follow(element, delay) {
     setTimeout(async () => {
+        if (!element.isConnected) {
+            return;
+        }
         let next = element;
         try {
             if (!document.hidden) {
@@ -49,15 +55,66 @@ function follow(element, delay) {
                     next = document.importNode(fresh, true);
                     showLocalTimes(next);
                     element.replaceWith(next);
+                    enliven(next);
                 }
             }
         } catch {
             // no connection: try again later
         }
         if (next.dataset.live) {
-            follow(next, Math.min(delay * 1.3, 15000));
+            follow(next, Number(next.dataset.live) || Math.min(delay * 1.3, 15000));
         }
     }, delay);
+}
+
+/** Counts from what the server said was left, because the clock of the reader may be wrong. */
+function countDown(element) {
+    const end = performance.now() + Number(element.dataset.left);
+    const tick = () => {
+        const seconds = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+        element.textContent = seconds > 90 ? `in ${Math.round(seconds / 60)} minutes` : seconds ? `in ${seconds} s` : 'now';
+        if (seconds && element.isConnected) {
+            setTimeout(tick, 250);
+        }
+    };
+    tick();
+}
+
+/** For parts that have just been put into the page. */
+function enliven(part) {
+    part.querySelectorAll('[data-left]').forEach(countDown);
+    const said = document.getElementById('said');
+    const news = part.closest('[data-in-place]')?.querySelector('[data-said]')?.dataset.said;
+    if (said && news && said.textContent !== news) {
+        said.textContent = news;
+    }
+}
+
+/** Sends the forms of one part of the page without loading everything else again. */
+async function sendInPlace(event) {
+    const form = event.target;
+    const part = form.closest('[data-in-place]');
+    if (!part) {
+        return;
+    }
+    event.preventDefault();
+    if (part.dataset.busy) {
+        return;
+    }
+    part.dataset.busy = 'true';
+    const pressed = event.submitter?.id;
+    try {
+        const response = await fetch(form.action, {method: 'POST', body: new URLSearchParams(new FormData(form))});
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const next = document.importNode(page.getElementById(part.id), true);
+        part.replaceWith(next);
+        enliven(next);
+        (document.getElementById(pressed) ?? next.querySelector('.button')).focus({preventScroll: true});
+        next.querySelectorAll('[data-live]').forEach(element => follow(element, Number(element.dataset.live)));
+    } catch {
+        // the usual way shows what is wrong
+        form.submit();
+    }
 }
 
 function chart(plot) {
@@ -128,5 +185,7 @@ function chart(plot) {
 
 showLocalTimes(document);
 document.addEventListener('click', copyOnClick);
-document.querySelectorAll('[data-live]').forEach(element => follow(element, 1000));
+document.addEventListener('submit', sendInPlace);
+document.querySelectorAll('[data-left]').forEach(countDown);
+document.querySelectorAll('[data-live]').forEach(element => follow(element, Number(element.dataset.live) || 1000));
 document.querySelectorAll('.plot').forEach(chart);

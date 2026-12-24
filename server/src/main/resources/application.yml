@@ -71,6 +71,9 @@ signalferry:
     public-url: ${SIGNALFERRY_PUBLIC_URL:http://localhost:8086}
     # whether strangers may create a tenant of their own
     signup: ${SIGNALFERRY_SIGNUP:false}
+  # a start page for strangers, who can send webhooks to a receiver in this server; otherwise it is the dashboard
+  demo:
+    enabled: ${SIGNALFERRY_DEMO:false}
   # where the customers of a tenant manage their endpoints themselves
   portal:
     # how long somebody stays signed in after opening a link

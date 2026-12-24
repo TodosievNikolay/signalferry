@@ -158,6 +158,17 @@ The portal is the third door, with its own filter chain and its own cookie, whic
 customer can never be taken for a member of the team, and a colleague who tries the portal stays signed in to the
 dashboard.
 
+### The demo on the start page is no imitation
+
+Every visitor is a consumer of an ordinary tenant and has one endpoint, so the events go through the same queue, the same
+signature and the same retries as all others. The page shows the log of these deliveries. The receiver is in this server too,
+but SignalFerry calls it at the public address like a stranger. So the check of addresses needs no exception. The receiver
+verifies the signature and repeats the headers in its answer; SignalFerry keeps the start of every answer, and the page
+takes them from there.
+
+Strangers write into the database here, so there are limits: per address, for all visitors together, and one hour until
+everything of a visitor is deleted. Whoever only opens the page leaves nothing behind.
+
 ### Customers get a link and no account
 
 The application of the tenant knows its users already. So it asks the API for a link into the portal and redirects the

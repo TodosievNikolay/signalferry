@@ -54,8 +54,8 @@ class MessageController {
             @PathVariable String consumer,
             @RequestHeader(name = "Idempotency-Key", required = false) @Size(min = 1, max = 200) String idempotencyKey,
             @Valid @RequestBody SendMessageRequest request) {
-        MessageService.Accepted accepted = messages.accept(caller, consumer, request.eventType(),
-                request.payload(), idempotencyKey);
+        MessageService.Accepted accepted = messages.accept(caller.tenantId(), caller.limits(), consumer,
+                request.eventType(), request.payload(), idempotencyKey);
         return ResponseEntity.accepted()
                 .header(REPLAYED_HEADER, Boolean.toString(accepted.replayed()))
                 .body(new SendMessageResponse(accepted.id(), accepted.deliveries()));

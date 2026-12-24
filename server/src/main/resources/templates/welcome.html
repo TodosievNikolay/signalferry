@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SignalFerry: webhooks that arrive</title>
+    <meta name="description" content="Webhook delivery with signatures, retries for three days and a log of every attempt. Try it on this page.">
+    <meta property="og:title" content="SignalFerry: webhooks that arrive">
+    <meta property="og:description" content="Webhook delivery with signatures, retries for three days and a log of every attempt. Try it on this page.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" th:content="|${publicUrl}/|">
+    <link rel="icon" type="image/svg+xml" th:href="@{/assets/logo.svg}">
+    <link rel="stylesheet" th:href="@{/assets/app.css}">
+    <script defer th:src="@{/assets/app.js}"></script>
+</head>
+<body class="welcome" th:with="source='https://github.com/TodosievNikolay/signalferry'">
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar">
+    <div class="bar-inner">
+        <a class="brand" th:href="@{/}"><svg th:replace="~{parts :: logo}"></svg>SignalFerry</a>
+        <div class="who">
+            <a th:href="@{/docs}">API</a>
+            <a th:href="${source}">Source code</a>
+            <a th:if="${member == null}" th:href="@{/login}">Sign in</a>
+            <a th:unless="${member == null}" th:href="@{/app}">Dashboard</a>
+        </div>
+    </div>
+</header>
+<main id="content">
+    <div class="promise">
+        <h1>Webhooks that arrive, <br>even when the other server is down</h1>
+        <p>Your application makes one call. SignalFerry signs the event, brings it to your customer’s server, tries again for three days if it has to, and writes down every attempt.</p>
+    </div>
+
+    <section id="try" aria-label="Try it">
+        <p id="said" class="hidden" role="status"></p>
+        <div id="demo" class="sheet" data-in-place th:with="newest=${demo.events().isEmpty() ? null : demo.events()[0]}">
+            <p class="notice problem" role="alert" th:if="${param.busy}">The demo has had a lot of clicks and takes a break. Try again in 15 minutes.</p>
+            <p class="notice problem" role="alert" th:if="${param.cookies}">The demo needs a cookie to find your events again, and your browser did not send it. Try once more.</p>
+            <div class="crossing">
+                <div class="station">
+                    <h2>Your application</h2>
+                    <p class="soft">has a new order</p>
+                    <form th:action="@{/demo/send}" method="post"><button class="button" id="send" type="submit">Send an event</button></form>
+                </div>
+                <div class="leg"><span>one call</span></div>
+                <div class="station">
+                    <h2>SignalFerry</h2>
+                    <p class="soft">stores, signs, delivers</p>
+                    <svg th:replace="~{parts :: logo}"></svg>
+                </div>
+                <div class="leg out"><span>signed request</span></div>
+                <div class="station">
+                    <h2>Your customer’s server</h2>
+                    <p><span th:replace="~{parts :: state(${demo.receiver()}, ${demo.down() ? 'Down' : 'Running'})}"></span></p>
+                    <form th:action="@{/demo/switch}" method="post">
+                        <input type="hidden" name="down" th:value="${!demo.down()}">
+                        <button class="button quiet" id="switch" type="submit" th:text="${demo.down()} ? 'Repair it' : 'Take it down'">Take it down</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- app.js loads this part again while something is on its way -->
+            <div id="log" th:attr="data-live=${demo.refresh()}, data-state=${newest == null ? null : newest.state().name()}, data-said=${newest == null ? null : 'Order ' + newest.order() + ': ' + newest.label()}">
+                <p class="hint" th:switch="${demo.hint().name()}">
+                    <th:block th:case="'SEND'">Send an event. A real webhook goes to a small receiver on this server, and you see here what happens to it.</th:block>
+                    <th:block th:case="'SEND_TO_BROKEN'">The server is down now. Send an event and see what becomes of it.</th:block>
+                    <th:block th:case="'ON_THE_WAY'">On its way.</th:block>
+                    <th:block th:case="'TAKE_DOWN'">That was the easy case. Now take the server down and send another one.</th:block>
+                    <th:block th:case="'REPAIR'">The server did not accept it, so SignalFerry keeps it. Repair the server.</th:block>
+                    <th:block th:case="'WAIT'">The server works again. You do not have to do anything else.</th:block>
+                    <th:block th:case="'SEND_NOW'">The server works again. The next attempt comes by itself, or you deliver it now.</th:block>
+                    <th:block th:case="'ARRIVED_LATER'">It arrived, and your application did not have to do anything for it.</th:block>
+                </p>
+                <ol class="journeys" th:unless="${demo.events().isEmpty()}">
+                    <li th:each="event : ${demo.events()}">
+                        <div class="heading">
+                            <h3><th:block th:text="|Order ${event.order()}|">Order 4711</th:block> <span class="soft">order.created</span></h3>
+                            <span th:replace="~{parts :: state(${event.state().flag()}, ${event.label()})}"></span>
+                        </div>
+                        <ol class="journey">
+                            <li><span class="at">0 ms</span><span>Stored. Your application has its answer and can go on.</span></li>
+                            <li th:each="attempt : ${event.attempts()}">
+                                <span class="at" th:text="|+${@ui.duration(attempt.after().toMillis())}|">+12 ms</span>
+                                <span><th:block th:text="|Attempt ${attempt.number()}: |">Attempt 1: </th:block><strong th:text="${attempt.statusCode() == null ? attempt.error() : 'HTTP ' + attempt.statusCode()}">HTTP 200</strong>
+                                    <th:block th:text="|after ${@ui.duration(attempt.durationMs())}|">after 40 ms</th:block><th:block th:if="${attempt.delivered()}">, the signature is right</th:block></span>
+                            </li>
+                            <li th:if="${event.waiting() and !event.attempts().isEmpty()}">
+                                <span class="at"></span>
+                                <span>Next attempt <span th:attr="data-left=${event.left()}" th:text="|in ${@ui.duration(event.left())}|">in 5 s</span></span>
+                                <form th:if="${!demo.down() and event.left() > 10000}" th:action="@{/demo/retry}" method="post">
+                                    <input type="hidden" name="delivery" th:value="${event.id()}"><button class="button small" type="submit">Deliver now</button></form>
+                            </li>
+                        </ol>
+                    </li>
+                </ol>
+                <details class="request" th:if="${newest != null and newest.headers() != null}">
+                    <summary>What the server got</summary>
+                    <pre><code><th:block th:each="header : ${newest.headers()}"><th:block th:text="${header.key + ': ' + header.value}">webhook-id: 01a2</th:block>
+</th:block>
+<th:block th:text="${newest.body()}">{}</th:block></code></pre>
+                </details>
+                <noscript><p class="soft"><a href="/#try">Look again</a></p></noscript>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <h2>What you would otherwise build yourself</h2>
+        <dl class="tasks">
+            <div><dt>Not losing anything</dt><dd>An event is stored before your application gets its answer. One of the tests kills the server in the middle of its work and checks that every event still arrives.</dd></div>
+            <div><dt>Trying again, but not forever</dt><dd>Ten attempts in about three days: after 5 seconds, 5 minutes, 30 minutes and so on. A server that keeps failing gets a break, and your team gets an email.</dd></div>
+            <div><dt>Proving that it was you</dt><dd>Every request is signed as described by <a href="https://www.standardwebhooks.com">Standard Webhooks</a>. The secret can be replaced without missing an event.</dd></div>
+            <div><dt>Keeping one slow server from holding up the rest</dt><dd>Every receiver and every customer can only use a part of the queue, and they take turns.</dd></div>
+            <div><dt>Answering “did you send it?”</dt><dd>Your customers look it up themselves, in a portal with your name on it. They add addresses, read every attempt and send an event again.</dd></div>
+            <div><dt>Staying out of your own network</dt><dd>Nobody can enter an address that leads to your internal servers. It is checked for every connection, not only once.</dd></div>
+        </dl>
+    </section>
+
+    <section class="call">
+        <div>
+            <h2>One call from your application</h2>
+            <p>There are libraries for <a th:href="|${source}#sending-from-java|">Java</a> and <a th:href="|${source}#sending-from-typescript|">TypeScript</a>. Everything else can use the <a th:href="@{/docs}">HTTP API</a>.</p>
+            <p>The key makes it safe to repeat the call: the event is stored only once.</p>
+        </div>
+        <pre><code th:text="|var ferry = SignalFerryClient.create(&quot;${publicUrl}&quot;, apiKey);
+
+ferry.send(&quot;shop-42&quot;, Message.of(&quot;order.created&quot;, json)
+        .withKey(&quot;order-4711-created&quot;));|"></code></pre>
+    </section>
+
+    <section>
+        <h2>How it is made</h2>
+        <p class="text">Java 25, Spring Boot 4 and PostgreSQL 18, and nothing else to operate: the queue is a table. More than 450 automated tests check it, many of them with a real database and with servers that are killed on purpose. Every change is also installed on an empty server.</p>
+        <ul class="links">
+            <li><a th:href="${source}">Source code</a></li>
+            <li><a th:href="|${source}/blob/main/docs/ARCHITECTURE.md|">Architecture and the reasons behind it</a></li>
+            <li><a th:href="@{/docs}">API documentation</a></li>
+            <li th:if="${signup and member == null}"><a th:href="@{/signup}">Create an account</a></li>
+        </ul>
+        <p class="soft text">SignalFerry is in development, and no company relies on it yet. The demo uses cookies only to find your events again, and deletes them after an hour.</p>
+    </section>
+</main>
+</body>
+</html>

@@ -67,7 +67,10 @@ public class Ui {
         return DAY.format(day);
     }
 
-    public String duration(int millis) {
+    public String duration(long millis) {
+        if (millis >= 60_000) {
+            return millis / 60_000 + " min" + (millis / 1000 % 60 == 0 ? "" : " " + millis / 1000 % 60 + " s");
+        }
         return millis < 1000 ? millis + " ms" : String.format(Locale.ENGLISH, "%.1f s", millis / 1000.0);
     }
 

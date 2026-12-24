@@ -57,6 +57,13 @@ public class TenantService {
         return id;
     }
 
+    /** @return whether it was missing */
+    @Transactional
+    public boolean createIfMissing(UUID id, String name) {
+        return jdbc.sql("insert into tenant (id, name) values (:id, :name) on conflict (id) do nothing")
+                .param("id", id).param("name", name).update() == 1;
+    }
+
     public String name(UUID id) {
         return jdbc.sql("select name from tenant where id = :id").param("id", id).query(String.class)
                 .optional().orElseThrow(() -> new NotFoundException("tenant"));

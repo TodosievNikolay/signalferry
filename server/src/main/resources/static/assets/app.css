@@ -280,3 +280,65 @@ summary { cursor: pointer; }
     .code { flex-direction: column; align-items: stretch; }
     .code .button { align-self: start; }
 }
+
+/* start page for strangers */
+.welcome main { padding-top: 0; }
+.welcome main > section { margin-top: 72px; }
+.welcome main > section > h2, .call h2 { font-size: 24px; letter-spacing: -.01em; }
+.text { max-width: 68ch; }
+/* the shadow brings the dark band to both edges of the window, and unlike a wide element it needs no scrolling */
+.promise { padding: 44px 0 122px; background: var(--hull); box-shadow: 0 0 0 100vmax var(--hull); clip-path: inset(0 -100vmax); color: #fff; }
+.promise h1 { font-size: clamp(30px, 4.6vw, 48px); line-height: 1.1; letter-spacing: -.022em; text-wrap: wrap; }
+.promise p { max-width: 74ch; margin-top: 18px; font-size: 18px; color: #c4d2df; }
+.welcome main > #try { position: relative; margin-top: -84px; scroll-margin-top: 20px; }
+#demo { padding: 26px 28px; }
+.crossing { display: grid; grid-template-columns: auto minmax(70px, 1fr) auto minmax(70px, 1fr) auto; gap: 0 20px; }
+.station { display: grid; gap: 8px; align-content: start; justify-items: start; }
+.station .logo { width: 80px; height: 38px; border-radius: 1px; box-shadow: 0 0 0 1px var(--line); }
+.leg { --route: var(--field); position: relative; align-self: center; padding-bottom: 14px; color: var(--soft); font-size: 14px; text-align: center; white-space: nowrap; }
+.leg::before { content: ""; position: absolute; left: 0; right: 0; bottom: 5px; border-top: 2px solid var(--route); }
+.leg::after { content: ""; position: absolute; right: 0; bottom: 1px; width: 10px; height: 10px; border: solid var(--route); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+#demo:has([data-state=DELIVERED]) .out { --route: var(--good); }
+#demo:has([data-state=WAITING]) .out { --route: var(--wait); }
+#demo:has([data-state=FAILED]) .out { --route: var(--bad); }
+#log { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+#log .hint { font-size: 17px; font-weight: 500; color: var(--ink); }
+.journeys, .journey { list-style: none; padding: 0; }
+.journeys > li { margin-top: 18px; }
+.journeys h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.journeys h3 .soft { margin-left: 6px; font-weight: 400; }
+.journey { margin-top: 6px; }
+.journey li { display: flex; align-items: baseline; gap: 4px 14px; padding: 3px 0; }
+.journey .at { flex: 0 0 66px; color: var(--soft); text-align: right; font-variant-numeric: tabular-nums; }
+.journey .at + span { flex: 0 1 auto; }
+.request { margin-top: 18px; }
+.request pre { margin-top: 8px; padding: 11px 14px; background: var(--page); border-radius: 4px; white-space: pre-wrap; }
+.tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 26px 56px; margin-top: 24px !important; }
+.tasks dt { font-weight: 650; }
+.tasks dd { margin-top: 2px; max-width: 56ch; color: var(--soft); }
+.call { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px 56px; align-items: start; }
+.call > * { margin-top: 0 !important; }
+.call div > * + * { margin-top: 10px; }
+.call pre { padding: 18px 20px; background: var(--hull); color: #e6ebf0; border-radius: 6px; white-space: pre-wrap; }
+.links { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 26px; }
+
+@media (max-width: 760px) {
+    .promise { padding: 28px 0 108px; }
+    .promise br { display: none; }
+    .journey .at { flex-basis: 52px; }
+    .journey li:has(form) { flex-wrap: wrap; }
+    .journey form { margin-left: 66px; }
+    .promise p { font-size: 17px; }
+    #demo { padding: 20px 18px; }
+    .crossing { grid-template-columns: 1fr; gap: 0; }
+    /* so that what happens is on the screen together with the buttons */
+    .station { grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; align-items: center; }
+    .station > :is(h2, p) { grid-column: 1; }
+    .station > :is(form, svg) { grid-column: 2; grid-row: 1 / 3; }
+    .station .logo { width: 63px; height: 30px; }
+    .leg { justify-self: start; margin: 8px 0 8px 5px; padding: 4px 0 4px 20px; }
+    .leg::before { inset: 0 auto 0 0; border-top: 0; border-left: 2px solid var(--route); }
+    .leg::after { right: auto; left: -4px; bottom: 1px; transform: rotate(135deg); }
+    .call { grid-template-columns: minmax(0, 1fr); }
+    .welcome main > section { margin-top: 54px; }
+}

@@ -7,6 +7,8 @@ signalferry:
     allow-private-networks: true
   dashboard:
     signup: true
+  demo:
+    enabled: true
   plans-contact: plans@example.com
   # the mail server of DevServer keeps every email and shows it on http://localhost:8087/mail
   mail:

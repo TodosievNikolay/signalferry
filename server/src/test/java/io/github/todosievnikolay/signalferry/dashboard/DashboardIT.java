@@ -97,6 +97,17 @@ class DashboardIT {
                 value -> assertThat(value).contains("max-age=31536000"));
     }
 
+    /** Strangers get a start page only if the operator wants one, see DemoIT. */
+    @Test
+    void withoutTheDemoEverythingStartsWithTheDashboard() {
+        Browser stranger = new Browser(port);
+
+        assertThat(stranger.get("/").location()).isEqualTo("/app");
+        assertThat(stranger.submit("/login", "/demo/send").status()).isEqualTo(404);
+        assertThat(stranger.submit("/login", "/demo/switch", "down", "true").status()).isEqualTo(404);
+        assertThat(new Api(port, null).post("/demo/receiver/" + UUID.randomUUID(), "{}").status()).isEqualTo(404);
+    }
+
     @Test
     void anUnknownPageIsAPageToo() {
         for (String path : List.of("/app/nothing", "/app/deliveries/no-uuid", "/app/deliveries/" + UUID.randomUUID(),

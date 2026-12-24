@@ -47,6 +47,13 @@ curl -s localhost:8086/admin/tenants/$TENANT_ID/invitations -H "Authorization: B
 Settings such as the mail server and `SPRING_PROFILES_ACTIVE=hosted` for [plans](../README.md#plans-for-paying-customers) are
 described in [.env.example](../.env.example). Add them to `.env`, then run `docker compose up -d`.
 
+## A start page to show it to people
+
+With `SIGNALFERRY_DEMO=true` the address of your server no longer leads to the login. It opens a page that explains
+SignalFerry and lets everybody send a webhook, take the receiver down and watch the event arrive after its repair. The
+requests leave the server and come in again through the public address, so it has to be reachable with https. Visitors can
+only send to this one receiver, and what they have sent is deleted after an hour.
+
 ## Before strangers may sign up
 
 `SIGNALFERRY_SIGNUP` is off, and everybody needs an invitation. Before you change that, think of these:

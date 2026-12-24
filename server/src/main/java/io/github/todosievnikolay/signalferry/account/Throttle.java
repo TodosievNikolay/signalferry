@@ -26,6 +26,9 @@ public class Throttle {
     static final int INVITATIONS_PER_TENANT = 20;
     static final int PASSWORD_CHECKS_PER_MEMBER = 10;
     public static final int PORTAL_SENDINGS_PER_CONSUMER = 60;
+    /** Of all visitors together: enough for a busy day, and too little to fill the disk. */
+    public static final int DEMO_CLICKS = 1000;
+    static final int DEMO_CLICKS_PER_ADDRESS = 60;
     /** Within a day. A guess is right in 3 of 1,000,000 cases, so a year of guessing succeeds in about 3 of 100. */
     static final int CODES_PER_MEMBER = 30;
     private static final Duration WINDOW = Duration.ofMinutes(15);
@@ -71,6 +74,12 @@ public class Throttle {
     /** Test events and repeated deliveries that a customer starts in the portal. */
     public boolean allowPortalSending(UUID consumerId) {
         return count(Hashing.sha256("portal\n" + consumerId)) <= PORTAL_SENDINGS_PER_CONSUMER;
+    }
+
+    /** The start page writes into the database for people whom nobody knows. */
+    public boolean allowDemo(String address) {
+        return count(Hashing.sha256("demo\n" + network(address))) <= DEMO_CLICKS_PER_ADDRESS
+                && count(Hashing.sha256("demo")) <= DEMO_CLICKS;
     }
 
     /** For members who are signed in and enter their password once more. */

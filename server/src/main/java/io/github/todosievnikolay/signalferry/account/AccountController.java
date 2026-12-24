@@ -51,11 +51,6 @@ class AccountController {
             @Nullable String password) {
     }
 
-    @GetMapping("/")
-    String home() {
-        return HOME;
-    }
-
     @GetMapping("/login")
     String login(@AuthenticationPrincipal @Nullable Member member, Model model) {
         model.addAttribute("signup", properties.signup());
