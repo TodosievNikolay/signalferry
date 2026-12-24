@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.message;
 
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
@@ -35,11 +37,13 @@ public class EventCatalogue {
             new EventType(rs.getString("name"), rs.getString("description"), rs.getString("example"));
 
     private final JdbcClient jdbc;
+    private final ActivityLog log;
     private final JsonMapper json;
 
-    EventCatalogue(JdbcClient jdbc, JsonMapper json) {
+    EventCatalogue(JdbcClient jdbc, JsonMapper json, ActivityLog log) {
         this.jdbc = jdbc;
         this.json = json;
+        this.log = log;
     }
 
     public List<EventType> list(UUID tenantId) {
@@ -88,23 +92,34 @@ public class EventCatalogue {
         if (others >= MAX_SIZE) {
             throw new ConflictException("the limit of " + MAX_SIZE + " event types is reached");
         }
-        return jdbc.sql("""
+        record Saved(EventType type, boolean added, boolean changed) {
+        }
+        Saved saved = jdbc.sql("""
                         insert into event_type (tenant_id, name, description, example)
                         values (:tenantId, :name, :description, :example)
                         on conflict (tenant_id, name) do update
                             set description = excluded.description, example = excluded.example
-                        returning name, description, example""")
+                        returning new.name, new.description, new.example, old.name is null as added,
+                                  (old.description, old.example) is distinct from (new.description, new.example) as changed""")
                 .param("tenantId", tenantId).param("name", name).param("description", description).param("example", text)
-                .query(MAPPER).single();
+                .query((rs, row) -> new Saved(MAPPER.mapRow(rs, row), rs.getBoolean("added"), rs.getBoolean("changed")))
+                .single();
+        // an application may describe its events with every start
+        if (saved.added() || saved.changed()) {
+            log.add(tenantId, saved.added() ? Action.EVENT_TYPE_ADDED : Action.EVENT_TYPE_CHANGED, null, name, "");
+        }
+        return saved.type();
     }
 
     /** Endpoints that have chosen this event keep it. */
+    @Transactional
     public void delete(UUID tenantId, String name) {
         int deleted = jdbc.sql("delete from event_type where tenant_id = :tenantId and name = :name")
                 .param("tenantId", tenantId).param("name", name).update();
         if (deleted == 0) {
             throw new NotFoundException("event type");
         }
+        log.add(tenantId, Action.EVENT_TYPE_REMOVED, null, name, "");
     }
 
     /**

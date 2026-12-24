@@ -68,6 +68,14 @@ class SecondFactorIT {
         return List.of(page.find("<code>([a-z0-9\\s-]+)</code>").split("\\s+"));
     }
 
+    /** Newest first: what the log says about the second factor and who has done it. */
+    private List<String> logged() {
+        return jdbc.sql("""
+                        select actor_name || ' ' || action from activity
+                        where tenant_id = :id and subject_id = :member and action <> 'MEMBER_JOINED' order by id desc""")
+                .param("id", member.tenantId()).param("member", member.id()).query(String.class).list();
+    }
+
     private Browser halfSignedIn() {
         Browser other = new Browser(port);
         assertThat(other.submit("/login", "/login", "email", email, "password", PASSWORD).location()).isEqualTo("/login/code");
@@ -204,6 +212,7 @@ class SecondFactorIT {
 
         assertThat(renewed.text()).contains("New recovery codes");
         assertThat(browser.get(PAGE).text()).contains("10 left");
+        assertThat(logged()).containsExactly(email + " RECOVERY_CODES_REPLACED", email + " SECOND_FACTOR_ON");
         assertThat(secondFactors.check(member.id(), codes.get(1))).isEqualTo(SecondFactors.Check.WRONG);
         assertThat(secondFactors.check(member.id(), renewed.find("<code>([a-z2-9-]+)"))).isEqualTo(SecondFactors.Check.RIGHT);
     }
@@ -249,6 +258,7 @@ class SecondFactorIT {
         assertThat(browser.submit(PAGE, PAGE + "/off", "code", appCode(0)).location()).isEqualTo("/app/account");
 
         assertThat(browser.get("/app/account").text()).contains("The second factor is off.");
+        assertThat(logged()).containsExactly(email + " SECOND_FACTOR_OFF", email + " SECOND_FACTOR_ON");
         assertThat(new Browser(port).signIn(email, PASSWORD).get("/app").status()).isEqualTo(200);
         assertThat(jdbc.sql("select count(*) from recovery_code where member_id = :id").param("id", member.id())
                 .query(Integer.class).single()).isZero();
@@ -282,6 +292,7 @@ class SecondFactorIT {
         assertThat(operator.post("/admin/second-factor-resets", body).status()).isEqualTo(204);
         assertThat(operator.post("/admin/second-factor-resets", body).status()).isEqualTo(404);
 
+        assertThat(logged()).containsExactly("Operator SECOND_FACTOR_OFF", email + " SECOND_FACTOR_ON");
         assertThat(new Browser(port).signIn(email, PASSWORD).get("/app").status()).isEqualTo(200);
     }
 

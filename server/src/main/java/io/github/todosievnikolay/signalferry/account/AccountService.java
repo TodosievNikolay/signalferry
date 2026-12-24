@@ -1,5 +1,8 @@
 package io.github.todosievnikolay.signalferry.account;
 
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
+import io.github.todosievnikolay.signalferry.activity.Difference;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.mail.Mails;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
@@ -31,11 +34,12 @@ public class AccountService {
     private final Mails mails;
     private final Throttle throttle;
     private final DashboardProperties properties;
+    private final ActivityLog log;
     private final TransactionTemplate transaction;
 
     AccountService(JdbcClient jdbc, TenantService tenants, Passwords passwords, Sessions sessions,
             EmailConfirmations confirmations, MemberLinks links, Mails mails, Throttle throttle,
-            DashboardProperties properties, TransactionTemplate transaction) {
+            DashboardProperties properties, TransactionTemplate transaction, ActivityLog log) {
         this.jdbc = jdbc;
         this.tenants = tenants;
         this.passwords = passwords;
@@ -46,6 +50,7 @@ public class AccountService {
         this.throttle = throttle;
         this.properties = properties;
         this.transaction = transaction;
+        this.log = log;
     }
 
     public record Listed(UUID id, String email, Role role, boolean secondFactor, Instant createdAt) {
@@ -81,6 +86,7 @@ public class AccountService {
         if (inserted == 0) {
             throw new ConflictException("There is already an account with this email address.");
         }
+        log.addFor(member, tenantId, Action.MEMBER_JOINED, "role: " + role.label());
         return member;
     }
 
@@ -145,8 +151,12 @@ public class AccountService {
     /** @param sessionId the session that stays, or an empty text */
     @Transactional
     void setPassword(UUID memberId, String password, String sessionId) {
-        jdbc.sql("update member set password_hash = :hash where id = :id")
-                .param("hash", passwords.hash(password)).param("id", memberId).update();
+        Member member = jdbc.sql("update member set password_hash = :hash where id = :id returning tenant_id, email")
+                .param("hash", passwords.hash(password)).param("id", memberId)
+                .query((rs, row) -> new Member(memberId, rs.getObject("tenant_id", UUID.class), rs.getString("email")))
+                .single();
+        // with a link nobody is signed in, but it can only be this person
+        log.addFor(member, member.tenantId(), Action.PASSWORD_CHANGED, "");
         // whoever has an older link must not be able to undo this
         links.deleteAll(memberId, MemberLinks.Purpose.RESET_PASSWORD);
         sessions.endAllExcept(memberId, sessionId);
@@ -202,21 +212,27 @@ public class AccountService {
     @Transactional
     public void changeRole(Member caller, UUID memberId, Role role) {
         lockTeam(caller, memberId, "You cannot change your own role. Ask another owner to do it.");
-        int changed = jdbc.sql("update member set role = :role where id = :id and tenant_id = :tenantId")
-                .param("role", role.name()).param("id", memberId).param("tenantId", caller.tenantId()).update();
-        if (changed == 0) {
-            throw new NotFoundException("member");
+        record Changed(String email, Role before) {
+        }
+        Changed member = jdbc.sql("""
+                        update member set role = :role where id = :id and tenant_id = :tenantId
+                        returning new.email, old.role as before""")
+                .param("role", role.name()).param("id", memberId).param("tenantId", caller.tenantId())
+                .query((rs, row) -> new Changed(rs.getString("email"), Role.valueOf(rs.getString("before"))))
+                .optional().orElseThrow(() -> new NotFoundException("member"));
+        if (member.before() != role) {
+            log.add(caller.tenantId(), Action.ROLE_CHANGED, memberId, member.email(),
+                    new Difference().compare("role", member.before().label(), role.label()).toString());
         }
     }
 
     @Transactional
     public void remove(Member caller, UUID memberId) {
         lockTeam(caller, memberId, "You cannot remove yourself. Ask another owner to do it.");
-        int deleted = jdbc.sql("delete from member where id = :id and tenant_id = :tenantId")
-                .param("id", memberId).param("tenantId", caller.tenantId()).update();
-        if (deleted == 0) {
-            throw new NotFoundException("member");
-        }
+        String email = jdbc.sql("delete from member where id = :id and tenant_id = :tenantId returning email")
+                .param("id", memberId).param("tenantId", caller.tenantId())
+                .query(String.class).optional().orElseThrow(() -> new NotFoundException("member"));
+        log.add(caller.tenantId(), Action.MEMBER_REMOVED, memberId, email, "");
         sessions.endAll(memberId);
     }
 

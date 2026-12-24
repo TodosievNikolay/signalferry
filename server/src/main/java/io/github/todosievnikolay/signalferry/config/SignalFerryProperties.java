@@ -127,9 +127,10 @@ public record SignalFerryProperties(
     }
 
     /**
-     * @param batchSize messages deleted in one transaction
+     * @param batchSize    messages deleted in one transaction
+     * @param activityDays how long the log remembers who has changed what
      */
-    public record CleanUp(@NotNull Duration every, @Min(1) int batchSize) {
+    public record CleanUp(@NotNull Duration every, @Min(1) int batchSize, @Min(1) int activityDays) {
     }
 
     /**

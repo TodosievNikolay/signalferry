@@ -1,5 +1,8 @@
 package io.github.todosievnikolay.signalferry.tenant;
 
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
+import io.github.todosievnikolay.signalferry.activity.Difference;
 import io.github.todosievnikolay.signalferry.config.SignalFerryProperties;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
@@ -30,12 +33,14 @@ public class LimitService implements SmartInitializingSingleton {
     private final List<SignalFerryProperties.Plan> plans;
     /** The server does not read larger requests at all, so a higher limit for the payload would promise too much. */
     private final int maxRequestBytes;
+    private final ActivityLog log;
 
-    LimitService(JdbcClient jdbc, SignalFerryProperties properties) {
+    LimitService(JdbcClient jdbc, SignalFerryProperties properties, ActivityLog log) {
         this.jdbc = jdbc;
         this.defaults = properties.limits();
         this.plans = List.copyOf(properties.plans());
         this.maxRequestBytes = Math.toIntExact(properties.maxRequestSize().toBytes());
+        this.log = log;
     }
 
     /** Stops the start: a customer whose plan is missing in the settings by mistake must not lose what it pays for. */
@@ -78,6 +83,7 @@ public class LimitService implements SmartInitializingSingleton {
     /** Replaces all five values. A shorter retention deletes the older messages with the next clean-up. */
     @Transactional
     public TenantLimits change(UUID tenantId, Overrides overrides) {
+        TenantLimits before = of(tenantId);
         jdbc.sql("""
                         update tenant set messages_per_second = :messages, max_endpoints = :endpoints,
                                           max_payload_bytes = :payload, retention_days = :retention,
@@ -86,7 +92,7 @@ public class LimitService implements SmartInitializingSingleton {
                 .param("messages", overrides.messagesPerSecond()).param("endpoints", overrides.endpoints())
                 .param("payload", overrides.payloadBytes()).param("retention", overrides.retentionDays())
                 .param("monthly", overrides.messagesPerMonth()).param("id", tenantId).update();
-        return of(tenantId);
+        return logged(tenantId, Action.LIMITS_CHANGED, before);
     }
 
     /** Counts from the next request. What the operator has set for this tenant stays and still comes first. */
@@ -96,8 +102,23 @@ public class LimitService implements SmartInitializingSingleton {
             throw new InvalidRequestException(plans.isEmpty() ? "this installation has no plans"
                     : "the plans are " + plans.stream().map(SignalFerryProperties.Plan::id).collect(Collectors.joining(", ")));
         }
+        TenantLimits before = of(tenantId);
         jdbc.sql("update tenant set plan = :plan where id = :id").param("plan", planId).param("id", tenantId).update();
-        return of(tenantId);
+        return logged(tenantId, Action.PLAN_CHANGED, before);
+    }
+
+    private TenantLimits logged(UUID tenantId, Action action, TenantLimits before) {
+        TenantLimits after = of(tenantId);
+        Difference difference = new Difference().compare("plan", before.plan(), after.plan())
+                .compare("messages per second", before.messagesPerSecond(), after.messagesPerSecond())
+                .compare("endpoints", before.endpoints(), after.endpoints())
+                .compare("bytes per payload", before.payloadBytes(), after.payloadBytes())
+                .compare("days of history", before.retentionDays(), after.retentionDays())
+                .compare("messages per month", before.messagesPerMonth(), after.messagesPerMonth());
+        if (!difference.isEmpty()) {
+            log.add(tenantId, action, null, "", difference.toString());
+        }
+        return after;
     }
 
     TenantLimits read(ResultSet rs) throws SQLException {

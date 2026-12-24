@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.portal;
 
+import io.github.todosievnikolay.signalferry.activity.Acting;
+import io.github.todosievnikolay.signalferry.activity.Actor;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -12,5 +14,10 @@ import org.jspecify.annotations.Nullable;
  * @param company     the tenant, because this is the name that the customer knows
  */
 public record PortalUser(UUID tenantId, UUID consumerId, String consumerKey, String name, String company,
-        @Nullable String returnUrl) {
+        @Nullable String returnUrl) implements Acting {
+
+    @Override
+    public Actor actor() {
+        return new Actor(Actor.Kind.CUSTOMER, consumerId, consumerKey);
+    }
 }

@@ -10,7 +10,7 @@
 <header class="bar" th:if="${scope.portal()}">
     <div class="bar-inner">
         <a class="brand" th:href="@{/portal}"><span class="company" th:text="${company}">Acme</span></a>
-        <nav class="short" aria-label="Main">
+        <nav aria-label="Main">
             <a th:href="@{/portal}" th:aria-current="${section == 'consumers' ? 'page' : null}">Endpoints</a>
             <a th:if="${hasEvents}" th:href="@{/portal/events}" th:aria-current="${section == 'events' ? 'page' : null}">Events</a>
             <a th:href="@{/portal/deliveries}" th:aria-current="${section == 'deliveries' ? 'page' : null}">Deliveries</a>
@@ -31,6 +31,7 @@
             <a th:href="@{/app/events}" th:aria-current="${section == 'events' ? 'page' : null}">Events</a>
             <a th:href="@{/app/keys}" th:aria-current="${section == 'keys' ? 'page' : null}">API keys</a>
             <a th:href="@{/app/team}" th:aria-current="${section == 'team' ? 'page' : null}">Team</a>
+            <a th:href="@{/app/activity}" th:aria-current="${section == 'activity' ? 'page' : null}">Activity</a>
         </nav>
         <div class="who">
             <a th:href="@{/app/account}" th:aria-current="${section == 'account' ? 'page' : null}"

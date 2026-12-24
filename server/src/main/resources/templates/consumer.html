@@ -13,6 +13,8 @@
     <p class="soft" th:unless="${rows.isEmpty()}">The numbers are from the last 24 hours. <a th:href="@{/app/deliveries(consumer=${consumer.key()})}">All deliveries of this consumer</a></p>
     <nav th:replace="~{parts :: pager(${nextCursor}, ${firstPage}, @{/app/consumers/{c}(c=${consumer.key()})})}"></nav>
 
+    <p><a th:href="@{/app/activity(consumer=${consumer.key()})}">Who has changed something here?</a></p>
+
     <section class="settings" th:if="${role.canEdit()}">
         <h2>Portal</h2>
         <p>In the portal, this customer adds and repairs its endpoints itself. Usually your application creates the link for it with the API.</p>

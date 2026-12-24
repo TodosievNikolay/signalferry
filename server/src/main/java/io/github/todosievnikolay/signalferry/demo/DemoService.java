@@ -191,5 +191,7 @@ class DemoService {
                         delete from consumer where id in (
                             select consumer_id from demo_visit where created_at <= now() - :keptMs * interval '1 millisecond')""")
                 .param("keptMs", KEPT.toMillis()).update();
+        // nobody can look at the log of the demo, and every visitor adds two lines
+        jdbc.sql("delete from activity where tenant_id = :tenant").param("tenant", TENANT).update();
     }
 }

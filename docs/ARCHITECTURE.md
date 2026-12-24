@@ -22,7 +22,7 @@ that others need.
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
 | `client` | Java library for sending. No dependencies, Java 17, because it runs inside other applications |
 | `client-ts` | TypeScript library for sending and for checking signatures. No dependencies, not part of the Maven build |
-| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `account` (people and sign-in), `portal` (links and sign-in for customers), `mail`, `encryption`, `dashboard` (the pages of both) |
+| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `activity` (who has changed what), `account` (people and sign-in), `portal` (links and sign-in for customers), `mail`, `encryption`, `dashboard` (the pages of both) |
 | `e2e` | Starts real server processes: crash test, replacement of the master key, backup, benchmark |
 
 **Data:** a *tenant* sends webhooks and has *consumers* (its customers), who have *endpoints*. A *message* creates one
@@ -291,7 +291,7 @@ owners who remove each other at the same moment.
 
 A key lies in the configuration of an application for years, and that is where keys get stolen. One that can do
 everything lets a stranger add an endpoint and read all events from then on. So a key has either no limits or some of
-four rights: `SEND`, `READ`, `PORTAL` and `MANAGE`. In the dashboard, `SEND` is chosen from the start.
+five rights: `SEND`, `READ`, `ACTIVITY`, `PORTAL` and `MANAGE`. In the dashboard, `SEND` is chosen from the start.
 
 - Every call of the API names its right, and one place checks it before the body is read. A call that somebody forgets to
   mark needs a key without limits, and a test compares all calls that exist with a list.
@@ -299,6 +299,8 @@ four rights: `SEND`, `READ`, `PORTAL` and `MANAGE`. In the dashboard, `SEND` is 
 - `SEND` includes creating consumers and describing events, because applications do that when they start. It would be
   no gain if every application needed `MANAGE` for it.
 - `PORTAL` is a right of its own and as dangerous as `MANAGE`: a link into the portal is enough to add an endpoint.
+- `ACTIVITY` came later than the others. It is not a part of `READ`, because the log contains email addresses, and the keys
+  that exist already would suddenly see them.
 - Rights never change, so a key that is in use cannot suddenly fail or suddenly do more. Whoever needs other rights
   creates another key.
 - The API creates keys without limits if nothing else is asked for, as it did before there were rights.
@@ -306,6 +308,29 @@ four rights: `SEND`, `READ`, `PORTAL` and `MANAGE`. In the dashboard, `SEND` is 
 
 **Price:** the rights count for all consumers. A version of SignalFerry from before this change does not know them, so after
 going back to one, every key can do everything.
+
+### The log of changes is written with the change
+
+"Who has changed this address?" is asked weeks later, when it is too late to begin writing it down. So every change to
+settings and to access leaves an entry with who, what and what it was before.
+
+- The entry is an insert in the transaction of the change. There is no change without an entry and no entry about
+  something that was rolled back. `ActivityLog` refuses to work without a transaction, so a service that forgets it fails
+  with its first call and not only when it matters.
+- The services write the entries and not a filter for requests. Only they know what was there before and whether anything
+  has changed: applications repeat `PUT /v1/consumers/{id}` all day long, and that is one entry and not thousands. The
+  dashboard, the API and the portal use the same services, so nothing can be changed past the log.
+- Who it was comes from the principal of the request. Without a request it was SignalFerry itself, for example when it
+  switches off an endpoint. People who join or set a new password with a link are not signed in yet, so they are named
+  explicitly.
+- A test knows every route that can change something, and either the entries it writes or the reason why there are none.
+- An entry contains names and no foreign keys, because it has to outlive the member, the key and the endpoint. Secrets,
+  templates and links are never in it, and a test looks for them.
+- Links into the portal that an API key creates are not in the log: an application asks for one with every click of a
+  customer. What the customer changes afterwards is.
+
+**Price:** the log knows the customer but not the person: a link into the portal says only for which company it is. And it is
+no evidence against the operator, who can change the database.
 
 ### Somebody who still owes the code is not a member
 
@@ -441,7 +466,9 @@ stored nowhere as text.
 - Restoring a backup brings back API keys that were revoked after it was made.
 - Members cannot change their email address yet.
 - An email that the mail server accepted and could not deliver later is not noticed: bounces are not read.
-- Everybody who comes into the portal for a customer has the same rights, and the log does not say who did something.
+- Everybody who comes into the portal for a customer has the same rights. The log of changes names the customer and not the
+  person, and customers cannot see it.
+- Signing in and failed attempts to do so are not in the log of changes. It begins with the version that brought it.
 - In the portal, customers see the descriptions of their endpoints, also those that the team has written.
 - All customers of a tenant see the same list of events. An event that only some of them may know about should not be in it.
 - Customers get no emails about their endpoints. Only the team does.

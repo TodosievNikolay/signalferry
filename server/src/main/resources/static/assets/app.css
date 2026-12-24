@@ -159,7 +159,7 @@ input[readonly] { background: transparent; border-style: dashed; }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .filters label { min-width: min(240px, 100%); }
 .filters .short { min-width: 0; }
-.filters > a { align-self: center; }
+.filters > a { padding-bottom: 8px; }
 fieldset { margin: 10px 0 0; padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; font-weight: 500; }
 .choices .check { margin-top: 6px; }
@@ -183,6 +183,12 @@ legend { padding: 0; font-weight: 500; }
 .terms > div { grid-template-columns: 250px 1fr; }
 .terms dt { color: inherit; }
 .terms + p { margin-top: 18px; }
+
+/* the log of changes */
+.log td p { margin: 0; overflow-wrap: anywhere; }
+.log td p + p { margin-top: 3px; }
+.log td:nth-child(2) { overflow-wrap: anywhere; }
+.log small { font-size: 13px; white-space: nowrap; }
 
 /* settings that open on demand; nothing dangerous is one click away */
 .settings details { border-top: 1px solid var(--line); margin-top: 0; }
@@ -273,7 +279,7 @@ summary { cursor: pointer; }
 
 @media (max-width: 860px) {
     .bar-inner { flex-wrap: wrap; padding-top: 8px; column-gap: 10px; }
-    .bar nav { order: 3; width: calc(100% + 20px); overflow-x: auto; scrollbar-width: none; margin: 0 -10px; }
+    .bar nav { order: 3; width: calc(100% + 20px); flex-wrap: wrap; margin: 0 -10px; }
     .bar nav a { min-height: 44px; }
     .who a, .who button { min-height: 40px; line-height: 40px; }
     .summary { grid-template-columns: minmax(0, 1fr); padding: 16px; }
@@ -283,14 +289,20 @@ summary { cursor: pointer; }
 @media (max-width: 560px) {
     main { padding: 22px 14px 56px; }
     .bar-inner { padding-left: 14px; padding-right: 14px; }
-    .bar nav { font-size: 14px; gap: 0; justify-content: space-between; }
-    .bar nav.short { justify-content: start; }
+    .bar nav { font-size: 14px; gap: 0; }
+    .bar nav a { min-height: 40px; }
     .bar nav a, .who a, .who button { padding: 0 7px; }
     .who { margin-right: -7px; }
     .who a { max-width: 120px; }
     .plot .minor { display: none; }
     th, td { padding: 9px 10px; }
     .endpoint { max-width: 190px; }
+    /* one entry below the other instead of three narrow columns */
+    .log table, .log tbody, .log tr { display: block; }
+    .log thead { display: none; }
+    .log tr { padding: 10px 12px; }
+    .log td { display: inline-block; padding: 0 8px 0 0; }
+    .log td:last-child { display: block; padding: 3px 0 0; }
     .facts > div { grid-template-columns: 1fr; gap: 0; }
     .terms { gap: 12px; }
     .code { flex-direction: column; align-items: stretch; }

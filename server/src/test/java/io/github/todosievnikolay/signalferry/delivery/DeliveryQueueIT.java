@@ -202,6 +202,13 @@ class DeliveryQueueIT {
         assertThat(awaitClaim()).hasSize(1);
     }
 
+    private List<String> switchedOff(UUID endpoint) {
+        return jdbc.sql("""
+                        select concat_ws(' ', actor_kind, actor_name, consumer_key, detail) from activity
+                        where action = 'ENDPOINT_SWITCHED_OFF' and subject_id = :id""")
+                .param("id", endpoint).query(String.class).list();
+    }
+
     @Test
     void goneSwitchesTheEndpointOff() {
         UUID endpoint = endpoint();
@@ -212,6 +219,7 @@ class DeliveryQueueIT {
         JsonNode state = api.get("/v1/consumers/shop/endpoints/" + endpoint).json();
         assertThat(state.get("status").asString()).isEqualTo("DISABLED");
         assertThat(state.get("statusReason").asString()).contains("410");
+        assertThat(switchedOff(endpoint)).containsExactly("SYSTEM SignalFerry shop the receiver answered 410 Gone");
         JsonNode next = api.post("/v1/consumers/shop/messages", "{\"eventType\":\"a.b\",\"payload\":{}}").json();
         assertThat(next.get("deliveries").asInt()).isZero();
     }
@@ -226,6 +234,7 @@ class DeliveryQueueIT {
 
         assertThat(api.get("/v1/consumers/shop/endpoints/" + endpoint).json().get("status").asString())
                 .isEqualTo("DISABLED");
+        assertThat(switchedOff(endpoint)).containsExactly("SYSTEM SignalFerry shop the receiver has been failing for too long");
         // switching it on again forgets the past and continues with what was waiting
         api.patch("/v1/consumers/shop/endpoints/" + endpoint, "{\"status\":\"ACTIVE\"}");
         assertThat(health(endpoint).get("failingSince").isNull()).isTrue();

@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.tenant;
 
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
 import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
@@ -34,11 +36,13 @@ public class TenantService {
     private static final String UNSEEN = "(k.last_used_at is null or k.last_used_at < now() - interval '1 minute')";
 
     private final JdbcClient jdbc;
+    private final ActivityLog log;
     private final LimitService limits;
 
-    TenantService(JdbcClient jdbc, LimitService limits) {
+    TenantService(JdbcClient jdbc, LimitService limits, ActivityLog log) {
         this.jdbc = jdbc;
         this.limits = limits;
+        this.log = log;
     }
 
     public record NewTenant(UUID id, String name, String apiKey) {
@@ -113,6 +117,8 @@ public class TenantService {
                         : new SqlArrayValue("text", rights.stream().sorted().map(KeyRight::name).toArray()))
                 .param("prefix", key.substring(0, VISIBLE_CHARS)).param("hash", Hashing.sha256(key))
                 .update();
+        log.add(tenantId, Action.KEY_CREATED, id, name, rights == null ? "may do everything"
+                : "may only: " + rights.stream().sorted().map(KeyRight::label).collect(Collectors.joining(", ")));
         return new NewApiKey(id, name, rights, key);
     }
 
@@ -149,23 +155,28 @@ public class TenantService {
 
     @Transactional
     public void revokeKey(UUID tenantId, UUID keyId) {
-        int updated = jdbc.sql("""
+        record Revoked(String name, boolean before) {
+        }
+        Revoked key = jdbc.sql("""
                         update api_key set revoked_at = coalesce(revoked_at, now())
-                        where id = :id and tenant_id = :tenantId""")
-                .param("id", keyId).param("tenantId", tenantId).update();
-        if (updated == 0) {
-            throw new NotFoundException("API key");
+                        where id = :id and tenant_id = :tenantId
+                        returning new.name, old.revoked_at is not null as before""")
+                .param("id", keyId).param("tenantId", tenantId)
+                .query((rs, row) -> new Revoked(rs.getString("name"), rs.getBoolean("before")))
+                .optional().orElseThrow(() -> new NotFoundException("API key"));
+        if (!key.before()) {
+            log.add(tenantId, Action.KEY_REVOKED, keyId, key.name(), "");
         }
     }
 
     public Optional<TenantPrincipal> authenticate(String key) {
-        Optional<Found> found = jdbc.sql("select k.tenant_id, k.id, k.rights, " + UNSEEN + " as unseen, "
+        Optional<Found> found = jdbc.sql("select k.tenant_id, k.id, k.name, k.rights, " + UNSEEN + " as unseen, "
                         + LimitService.COLUMNS + """
                          from api_key k join tenant t on t.id = k.tenant_id
                         where k.key_hash = :hash and k.revoked_at is null""")
                 .param("hash", Hashing.sha256(key))
                 .query((rs, row) -> new Found(new TenantPrincipal(rs.getObject("tenant_id", UUID.class),
-                        rs.getObject("id", UUID.class), rights(rs), limits.read(rs)), rs.getBoolean("unseen")))
+                        rs.getObject("id", UUID.class), rs.getString("name"), rights(rs), limits.read(rs)), rs.getBoolean("unseen")))
                 .optional();
         found.filter(Found::unseen).ifPresent(it -> remember(it.caller().apiKeyId()));
         return found.map(Found::caller);

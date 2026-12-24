@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Activity', 'activity', ~{::article})}">
+<body>
+<article>
+    <h1>Activity</h1>
+    <p class="soft" th:if="${subject != null}">Only for <span class="url" th:text="${page.data().isEmpty() ? 'one thing' : page.data()[0].subject().name()}">https://example.com</span></p>
+    <form class="filters" method="get" th:action="@{/app/activity}">
+        <input type="hidden" name="subject" th:if="${subject != null}" th:value="${subject}">
+        <label>Who <select name="by">
+            <option value="">everybody</option>
+            <option th:each="kind : ${kinds}" th:value="${kind}" th:text="${kind.group()}" th:selected="${kind == by}">the team</option>
+        </select></label>
+        <label>Consumer id <input name="consumer" maxlength="100" autocomplete="off" spellcheck="false" th:value="${consumer}"></label>
+        <button class="button quiet" type="submit">Show</button>
+        <a th:if="${by != null or subject != null or !consumer.isEmpty()}" th:href="@{/app/activity}">Clear</a>
+    </form>
+    <p class="soft" th:if="${page.data().isEmpty()}">Nobody has changed anything here.</p>
+    <div class="table log" th:unless="${page.data().isEmpty()}"><table>
+        <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr></thead>
+        <tbody><tr th:each="entry : ${page.data()}">
+            <td class="when"><time th:replace="~{parts :: moment(${entry.at()})}"></time></td>
+            <td><span th:text="${entry.by().name()}">a@example.com</span> <small class="soft" th:unless="${entry.by().kind().note().isEmpty()}" th:text="${entry.by().kind().note()}">API key</small></td>
+            <td><p><strong th:text="${entry.action().label()}">Paused an endpoint</strong><th:block th:if="${entry.consumer() != null}"> <span class="soft">·</span> <a th:href="@{/app/activity(consumer=${entry.consumer()})}" th:text="${entry.consumer()}">shop-42</a></th:block></p>
+                <p class="url" th:if="${!entry.subject().name().isEmpty() and entry.subject().name() != entry.consumer() and entry.subject().name() != entry.by().name()}" th:text="${entry.subject().name()}">https://example.com</p>
+                <p class="soft" th:unless="${entry.detail().isEmpty()}" th:text="${entry.detail()}">URL: https://a.example → https://b.example</p></td>
+        </tr></tbody>
+    </table></div>
+    <nav th:replace="~{parts :: pager(${page.nextCursor()}, ${firstPage}, @{/app/activity(by=${by},consumer=${consumer},subject=${subject})})}"></nav>
+    <p class="soft" th:text="|Changes to settings and access are here for ${@ui.plural(keptDays, 'day', 'days')}. What was sent is under Deliveries.|">Changes to settings and access are here for 365 days.</p>
+</article>
+</body>
+</html>

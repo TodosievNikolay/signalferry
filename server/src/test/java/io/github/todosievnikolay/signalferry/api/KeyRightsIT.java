@@ -32,6 +32,7 @@ class KeyRightsIT {
             "GET /v1/consumers/{consumer}/endpoints", "GET /v1/consumers/{consumer}/endpoints/{id}",
             "GET /v1/consumers/{consumer}/messages", "GET /v1/messages/{id}", "GET /v1/deliveries", "GET /v1/deliveries/{id}",
             "GET /v1/event-types", "GET /v1/usage");
+    private static final Set<String> ACTIVITY = Set.of("GET /v1/activity");
     private static final Set<String> PORTAL = Set.of("POST /v1/consumers/{consumer}/portal-links",
             "DELETE /v1/consumers/{consumer}/portal-links");
     private static final Set<String> MANAGE = Set.of("PUT /v1/consumers/{consumer}", "DELETE /v1/consumers/{consumer}",
@@ -77,7 +78,7 @@ class KeyRightsIT {
     @Test
     void everyCallAsksForTheRightRight() {
         Map<KeyRight, Set<String>> allowed = new EnumMap<>(Map.of(KeyRight.SEND, SEND, KeyRight.READ, READ,
-                KeyRight.PORTAL, PORTAL, KeyRight.MANAGE, MANAGE));
+                KeyRight.ACTIVITY, ACTIVITY, KeyRight.PORTAL, PORTAL, KeyRight.MANAGE, MANAGE));
         assertThat(allowed).containsOnlyKeys(KeyRight.values());
         Set<String> known = new TreeSet<>(ONLY_WITHOUT_LIMITS);
         known.add(FOR_EVERY_KEY);

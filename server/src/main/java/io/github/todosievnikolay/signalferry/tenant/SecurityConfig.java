@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.tenant;
 
+import io.github.todosievnikolay.signalferry.activity.Actor;
 import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.config.SignalFerryProperties;
 import java.security.MessageDigest;
@@ -34,7 +35,7 @@ class SecurityConfig {
                         .anyRequest().authenticated());
         // hashes have equal length and are compared in constant time, so the answer time reveals nothing
         return stateless(http, token -> MessageDigest.isEqual(expected, Hashing.sha256(token))
-                ? Optional.of(authenticated("admin")) : Optional.empty());
+                ? Optional.of(authenticated(Actor.OPERATOR)) : Optional.empty());
     }
 
     @Bean

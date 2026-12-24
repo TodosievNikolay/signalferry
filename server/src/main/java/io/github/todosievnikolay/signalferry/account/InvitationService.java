@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.account;
 
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
 import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.config.Tokens;
@@ -28,16 +30,18 @@ public class InvitationService {
     private final EmailConfirmations confirmations;
     private final Throttle throttle;
     private final Mails mails;
+    private final ActivityLog log;
     private final DashboardProperties properties;
 
     InvitationService(JdbcClient jdbc, AccountService accounts, EmailConfirmations confirmations, Throttle throttle,
-            Mails mails, DashboardProperties properties) {
+            Mails mails, DashboardProperties properties, ActivityLog log) {
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.confirmations = confirmations;
         this.throttle = throttle;
         this.mails = mails;
         this.properties = properties;
+        this.log = log;
     }
 
     /** @param url shown only once: whoever has it can join */
@@ -96,6 +100,7 @@ public class InvitationService {
                 .param("role", role.name()).param("hash", Hashing.sha256(token)).param("emailed", emailed)
                 .param("validMs", VALID_FOR.toMillis())
                 .query(OffsetDateTime.class).single().toInstant();
+        log.add(tenantId, Action.MEMBER_INVITED, id, address, "role: " + role.label());
         return new NewInvitation(id, address, role, properties.link("/join/" + token), expiresAt);
     }
 
@@ -111,11 +116,10 @@ public class InvitationService {
 
     @Transactional
     public void withdraw(UUID tenantId, UUID id) {
-        int deleted = jdbc.sql("delete from invitation where id = :id and tenant_id = :tenantId")
-                .param("id", id).param("tenantId", tenantId).update();
-        if (deleted == 0) {
-            throw new NotFoundException("invitation");
-        }
+        String email = jdbc.sql("delete from invitation where id = :id and tenant_id = :tenantId returning email")
+                .param("id", id).param("tenantId", tenantId)
+                .query(String.class).optional().orElseThrow(() -> new NotFoundException("invitation"));
+        log.add(tenantId, Action.INVITATION_WITHDRAWN, id, email, "");
     }
 
     Open open(String token) {

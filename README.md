@@ -117,11 +117,26 @@ curl -s localhost:8086/v1/api-keys -H "Authorization: Bearer $KEY" \
 |---|---|
 | `SEND` | Send events, create consumers, describe events for the list |
 | `READ` | Read consumers, endpoints, messages with their payloads, deliveries and the usage |
+| `ACTIVITY` | Read the [log of changes](#who-has-changed-what), which contains the email addresses of your team |
 | `PORTAL` | Create links into the [portal](#portal-for-your-customers), and end the access |
 | `MANAGE` | Add, change and delete endpoints, send again, delete consumers |
 
 Only a key without `rights` can create and revoke keys. Every call in the API documentation at `/docs` says what it needs,
 and a key without that right gets a 403.
+
+### Who has changed what
+
+An endpoint has a new address since Tuesday, and nobody knows why? The page *Activity* in the dashboard shows who has
+changed it, what it was before, and everything else that was done to settings and access: consumers, endpoints, signing
+secrets, events, API keys, the team, limits. "Who" is a person of your team, an API key, a customer in the portal, the
+operator, or SignalFerry itself when it switches off an endpoint that keeps failing.
+
+```bash
+curl -s "localhost:8086/v1/activity?consumer=shop-42" -H "Authorization: Bearer $KEY"
+```
+
+Entries stay for a year (`SIGNALFERRY_ACTIVITY_DAYS`), also those about things that were deleted. Sending events, reading
+and signing in are not in the log.
 
 ### Plans for paying customers
 
@@ -211,6 +226,7 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 - Templates for the body, with a preview that shows a real event while you type
 - A list of your events with descriptions and examples, from which customers choose
 - API keys that can do only what an application needs, and when each of them was last used
+- Who has changed what: the team, API keys, customers in the portal, or SignalFerry itself
 - Invitations, and a team with three roles: owners, editors, and viewers who can only look
 - A second factor for signing in: codes from any authenticator app, and recovery codes for a lost phone
 - Emails when an endpoint keeps failing and when it is switched off, never more than one per hour

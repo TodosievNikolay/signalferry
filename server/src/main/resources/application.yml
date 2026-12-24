@@ -120,6 +120,8 @@ signalferry:
   clean-up:
     every: 10m
     batch-size: 500
+    # who has changed what; long after the messages, because people ask about it late
+    activity-days: ${SIGNALFERRY_ACTIVITY_DAYS:365}
   # Without a host SignalFerry sends no email: people pass on invitations and links for a new password themselves.
   mail:
     host: ${SIGNALFERRY_SMTP_HOST:}

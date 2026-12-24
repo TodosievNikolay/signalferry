@@ -91,6 +91,10 @@ class PlansIT {
 
         assertThat(expect(200, admin.put(admins + "/plan", "{\"plan\":\"pro\"}")).text()).isEqualTo(PRO);
         assertThat(api.get("/v1/limits").text()).isEqualTo(PRO);
+        JsonNode logged = api.get("/v1/activity?by=OPERATOR").json().at("/data/0");
+        assertThat(logged.get("action").asString()).isEqualTo("PLAN_CHANGED");
+        assertThat(logged.get("detail").asString()).startsWith("plan: free → pro; messages per second: 1000 → 2000; ")
+                .endsWith("messages per month: 3 → 5");
 
         // what the operator has set for this tenant comes before every plan
         expect(200, admin.put(admins + "/limits", "{\"endpoints\":9,\"messagesPerMonth\":70}"));

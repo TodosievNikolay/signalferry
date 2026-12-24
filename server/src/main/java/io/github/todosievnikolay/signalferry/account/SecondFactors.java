@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.account;
 
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
 import io.github.todosievnikolay.signalferry.encryption.Encryption;
 import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
@@ -41,15 +43,17 @@ public class SecondFactors {
     private final Throttle throttle;
     private final TransactionTemplate transaction;
     private final SecureRandom random = new SecureRandom();
+    private final ActivityLog log;
 
-    SecondFactors(JdbcClient jdbc, AccountService accounts, Sessions sessions, Encryption encryption, Throttle throttle,
-            TransactionTemplate transaction) {
+    SecondFactors(JdbcClient jdbc, AccountService accounts, Sessions sessions, Encryption encryption,
+            Throttle throttle, TransactionTemplate transaction, ActivityLog log) {
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.sessions = sessions;
         this.encryption = encryption;
         this.throttle = throttle;
         this.transaction = transaction;
+        this.log = log;
     }
 
     public enum Check {
@@ -130,6 +134,7 @@ public class SecondFactors {
             jdbc.sql("update second_factor set confirmed_at = now(), last_step = :step where member_id = :id")
                     .param("id", member.id()).param("step", step.getAsLong()).update();
             sessions.endAllExcept(member.id(), sessionId);
+            log.add(member.tenantId(), Action.SECOND_FACTOR_ON, member.id(), member.email(), "");
             accounts.tell(member.id(), "Second factor turned on", """
                     from now on, signing in to your SignalFerry account needs a code from your phone after the password. \
                     Keep the recovery codes in a safe place: they replace the phone if you lose it.
@@ -151,6 +156,7 @@ public class SecondFactors {
         if (check == Check.RIGHT) {
             transaction.executeWithoutResult(status -> {
                 delete(member.id());
+                log.add(member.tenantId(), Action.SECOND_FACTOR_OFF, member.id(), member.email(), "");
                 accounts.tell(member.id(), "Second factor turned off", """
                         signing in to your SignalFerry account needs only the password again.
 
@@ -163,7 +169,10 @@ public class SecondFactors {
     public Renewed renewRecoveryCodes(Member member, String input) {
         Check check = check(member.id(), input);
         return new Renewed(check, check == Check.RIGHT
-                ? transaction.execute(status -> replaceRecoveryCodes(member.id())) : List.of());
+                ? transaction.execute(status -> {
+                    log.add(member.tenantId(), Action.RECOVERY_CODES_REPLACED, member.id(), member.email(), "");
+                    return replaceRecoveryCodes(member.id());
+                }) : List.of());
     }
 
     /** For an operator, when somebody has lost the phone and the recovery codes. */
@@ -174,6 +183,7 @@ public class SecondFactors {
         if (delete(member.id()) == 0) {
             throw new NotFoundException("second factor");
         }
+        log.add(member.tenantId(), Action.SECOND_FACTOR_OFF, member.id(), member.email(), "");
         accounts.tell(member.id(), "Second factor turned off", """
                 the operator of the server has turned off the second factor of your SignalFerry account. Signing in needs \
                 only the password until you turn it on again.

@@ -2,6 +2,8 @@ package io.github.todosievnikolay.signalferry.account;
 
 import io.github.todosievnikolay.signalferry.account.MemberLinks.Link;
 import io.github.todosievnikolay.signalferry.account.MemberLinks.Purpose;
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
 import io.github.todosievnikolay.signalferry.mail.Mails;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import java.time.Duration;
@@ -23,14 +25,16 @@ class PasswordResets {
     private final MemberLinks links;
     private final Mails mails;
     private final Throttle throttle;
+    private final ActivityLog log;
 
     PasswordResets(AccountService accounts, EmailConfirmations confirmations, MemberLinks links, Mails mails,
-            Throttle throttle) {
+            Throttle throttle, ActivityLog log) {
         this.accounts = accounts;
         this.confirmations = confirmations;
         this.links = links;
         this.mails = mails;
         this.throttle = throttle;
+        this.log = log;
     }
 
     /** @param url whoever has it can take over the account */
@@ -64,6 +68,7 @@ class PasswordResets {
         Member member = accounts.credentials(email).map(AccountService.Credentials::member)
                 .orElseThrow(() -> new NotFoundException("account"));
         Link link = links.create(member.id(), Purpose.RESET_PASSWORD, VALID_FOR_BY_HAND, false);
+        log.add(member.tenantId(), Action.PASSWORD_LINK_CREATED, member.id(), member.email(), "");
         return new NewLink(member.email(), link.url(), link.expiresAt());
     }
 

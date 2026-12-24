@@ -115,7 +115,7 @@ class RolesIT {
         Browser editor = colleague(Role.EDITOR).browser();
 
         for (String path : List.of("/app", "/app/consumers", "/app/consumers/shop", endpoint, "/app/deliveries", delivery,
-                "/app/events", "/app/keys", "/app/team")) {
+                "/app/events", "/app/keys", "/app/team", "/app/activity")) {
             Page page = viewer.get(path);
             assertThat(page.status()).as(path).isEqualTo(200);
             assertThat(page.text()).as(path).doesNotContainPattern("method=\"post\"(?! *><input type=\"hidden\" name=\"_csrf\"[^>]*><button type=\"submit\">Sign out)")

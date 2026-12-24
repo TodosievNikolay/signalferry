@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.delivery;
 
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.config.SignalFerryProperties;
 import io.github.todosievnikolay.signalferry.message.DeliveryLines;
@@ -103,13 +105,15 @@ class DeliveryQueue {
     private final JdbcClient jdbc;
     private final DeliveryLines lines;
     private final SignalFerryProperties.Dispatcher dispatcher;
+    private final ActivityLog log;
     private final SignalFerryProperties.Circuit circuit;
 
-    DeliveryQueue(JdbcClient jdbc, DeliveryLines lines, SignalFerryProperties properties) {
+    DeliveryQueue(JdbcClient jdbc, DeliveryLines lines, SignalFerryProperties properties, ActivityLog log) {
         this.jdbc = jdbc;
         this.lines = lines;
         this.dispatcher = properties.dispatcher();
         this.circuit = properties.circuit();
+        this.log = log;
     }
 
     /**
@@ -207,10 +211,7 @@ class DeliveryQueue {
             return;
         }
         if (result.gone()) {
-            jdbc.sql("""
-                            update endpoint set status = 'DISABLED', updated_at = now(),
-                                                status_reason = 'the receiver answered 410 Gone'
-                            where id = :id and status = 'ACTIVE'""").param("id", endpointId).update();
+            switchOff(endpointId, "the receiver answered 410 Gone", Duration.ZERO);
             return;
         }
         // Failures that arrive while the circuit is open belong to requests sent before it opened. Counting them would
@@ -227,12 +228,22 @@ class DeliveryQueue {
                 .param("pauseMs", pause.toMillis()).param("threshold", circuit.failureThreshold())
                 .param("openMs", circuit.openFor().toMillis()).param("maxOpenMs", circuit.maxOpenFor().toMillis())
                 .param("id", endpointId).update();
+        switchOff(endpointId, "the receiver has been failing for too long", circuit.disableAfter());
+    }
+
+    /** @param failingFor nothing happens if it has not been failing for this long */
+    private void switchOff(UUID endpointId, String reason, Duration failingFor) {
         jdbc.sql("""
-                        update endpoint
-                        set status = 'DISABLED', updated_at = now(), status_reason = 'the receiver has been failing for too long'
-                        where id = :id and status = 'ACTIVE'
-                          and failing_since <= now() - :disableAfterMs * interval '1 millisecond'""")
-                .param("disableAfterMs", circuit.disableAfter().toMillis()).param("id", endpointId).update();
+                        update endpoint e set status = 'DISABLED', updated_at = now(), status_reason = :reason
+                        from consumer c
+                        where e.id = :id and c.id = e.consumer_id and e.status = 'ACTIVE'
+                          and coalesce(e.failing_since, now()) <= now() - :failingForMs * interval '1 millisecond'
+                        returning e.tenant_id, c.key, e.url""")
+                .param("reason", reason).param("failingForMs", failingFor.toMillis()).param("id", endpointId)
+                .query(rs -> {
+                    log.add(rs.getObject("tenant_id", UUID.class), Action.ENDPOINT_SWITCHED_OFF, rs.getString("key"),
+                            endpointId, rs.getString("url"), reason);
+                });
     }
 
     /** @param oldestAgeSeconds how long the oldest due delivery has been waiting: the best single sign of trouble */

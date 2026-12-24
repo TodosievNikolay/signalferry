@@ -20,6 +20,7 @@ Done:
 - Email: warnings about endpoints, invitations, password reset, confirmation of addresses
 - Roles in a team, and a second factor for signing in
 - [API keys with rights](README.md#keys-that-can-do-less), so an application gets only what it needs
+- [Log of changes](README.md#who-has-changed-what): who has changed what, in the dashboard and in the API
 - Replacing the master key while everything keeps running
 - Backups, copies of them on another computer, and a test that loses the database and restores it
 

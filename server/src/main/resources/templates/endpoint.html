@@ -37,7 +37,7 @@
         <div><dt>Events</dt><dd th:text="${endpoint.eventTypes().isEmpty() ? 'all' : #strings.listJoin(endpoint.eventTypes(), ', ')}">order.*</dd></div>
         <div><dt>Body</dt><dd><th:block th:text="${endpoint.template() == null ? 'the event as it is' : 'made by a template'}">the event as it is</th:block><th:block th:if="${role.canEdit()}">, <a th:href="|${path}/template|" th:text="${endpoint.template() == null ? 'use a template' : 'change it'}">use a template</a></th:block></dd></div>
         <div><dt>Last 24 hours</dt><dd th:text="|${@ui.count(counts.delivered())} delivered, ${@ui.count(counts.open())} not delivered yet, ${@ui.count(counts.failed())} failed|"></dd></div>
-        <div><dt>Created</dt><dd><time th:replace="~{parts :: moment(${endpoint.createdAt()})}"></time></dd></div>
+        <div><dt>Created</dt><dd><time th:replace="~{parts :: moment(${endpoint.createdAt()})}"></time><th:block th:unless="${scope.portal()}">, <a th:href="@{/app/activity(subject=${endpoint.id()})}">show changes</a></th:block></dd></div>
         <div><dt>Id</dt><dd class="code-text" th:text="${endpoint.id()}"></dd></div>
     </dl>
 

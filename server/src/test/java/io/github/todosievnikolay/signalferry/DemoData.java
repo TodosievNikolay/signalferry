@@ -2,6 +2,9 @@ package io.github.todosievnikolay.signalferry;
 
 import io.github.todosievnikolay.signalferry.account.AccountService;
 import io.github.todosievnikolay.signalferry.account.Member;
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.Actor;
+import io.github.todosievnikolay.signalferry.activity.Difference;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
@@ -18,6 +21,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -119,7 +123,47 @@ final class DemoData {
             messages.accept(tenant, context.getBean(LimitService.class).of(tenant), "shop-42", event,
                     json.readTree("{\"orderId\":5120,\"total\":12.40,\"currency\":\"EUR\"}"), "order-5120", null);
         }
+        data.history(member, kettle, bikes, coffee);
         return member;
+    }
+
+    /** The calls above belong to nobody, so the log gets people of its own. */
+    private void history(Member owner, Endpoint kettle, Endpoint bikes, Endpoint coffee) {
+        UUID tenant = owner.tenantId();
+        jdbc.sql("delete from activity where tenant_id = :id").param("id", tenant).update();
+        String host = kettle.url().replace("/flaky", "");
+        done(tenant, 9 * 24, Actor.Kind.MEMBER, EMAIL, Action.MEMBER_JOINED, null, owner.id(), EMAIL, "role: Owner");
+        done(tenant, 9 * 24 - 1, Actor.Kind.MEMBER, EMAIL, Action.KEY_CREATED, null, null, "shop backend",
+                "may only: Send events, Open the portal");
+        done(tenant, 9 * 24 - 2, Actor.Kind.API_KEY, "shop backend", Action.CONSUMER_CREATED, "shop-42", null, "shop-42",
+                "name: Harbour Coffee");
+        done(tenant, 8 * 24, Actor.Kind.MEMBER, EMAIL, Action.MEMBER_INVITED, null, null, "editor@example.com", "role: Editor");
+        done(tenant, 8 * 24 - 1, Actor.Kind.MEMBER, "editor@example.com", Action.MEMBER_JOINED, null, null, "editor@example.com",
+                "role: Editor");
+        done(tenant, 8 * 24 - 3, Actor.Kind.CUSTOMER, "shop-42", Action.ENDPOINT_CREATED, "shop-42", coffee.id(), coffee.url(), "");
+        done(tenant, 6 * 24, Actor.Kind.OPERATOR, "Operator", Action.LIMITS_CHANGED, null, null, "", "endpoints: 1000 → 2000");
+        done(tenant, 5 * 24, Actor.Kind.SYSTEM, "SignalFerry", Action.ENDPOINT_SWITCHED_OFF, "shop-23", kettle.id(), kettle.url(),
+                "the receiver has been failing for too long");
+        done(tenant, 5 * 24 - 2, Actor.Kind.CUSTOMER, "shop-23", Action.ENDPOINT_CHANGED, "shop-23", kettle.id(), kettle.url(),
+                "URL: " + host + "/old-sync → " + kettle.url() + "; events: every → order.*");
+        done(tenant, 5 * 24 - 3, Actor.Kind.CUSTOMER, "shop-23", Action.ENDPOINT_ACTIVATED, "shop-23", kettle.id(), kettle.url(), "");
+        done(tenant, 5 * 24 - 4, Actor.Kind.MEMBER, "editor@example.com", Action.DELIVERIES_REPLAYED, "shop-23", kettle.id(),
+                kettle.url(), "38 deliveries since " + Difference.time(Instant.now().minus(Duration.ofDays(6))));
+        done(tenant, 30, Actor.Kind.MEMBER, "editor@example.com", Action.ENDPOINT_CHANGED, "shop-31", bikes.id(), bikes.url(),
+                "template added");
+        done(tenant, 3, Actor.Kind.MEMBER, EMAIL, Action.SECRET_REPLACED, "shop-31", bikes.id(), bikes.url(),
+                "the old one worked for another 24 hours");
+    }
+
+    private void done(UUID tenant, int hoursAgo, Actor.Kind kind, String who, Action action, @Nullable String consumer,
+            @Nullable UUID subjectId, String subject, String detail) {
+        Instant at = Instant.now().minus(Duration.ofHours(hoursAgo)).minusSeconds(random.nextInt(2400));
+        jdbc.sql("""
+                        insert into activity (id, tenant_id, at, actor_kind, actor_name, action, consumer_key, subject_id, subject, detail)
+                        values (:id, :tenant, :at, :kind, :who, :action, :consumer, :subjectId, :subject, :detail)""")
+                .param("id", idAt(at)).param("tenant", tenant).param("at", at.atOffset(ZoneOffset.UTC)).param("kind", kind.name())
+                .param("who", who).param("action", action.name()).param("consumer", consumer).param("subjectId", subjectId)
+                .param("subject", subject).param("detail", detail).update();
     }
 
     private void delivered(UUID tenant, Endpoint endpoint, Instant at, int attempts) {

@@ -1,6 +1,10 @@
 package io.github.todosievnikolay.signalferry.portal;
 
 import io.github.todosievnikolay.signalferry.account.DashboardProperties;
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
+import io.github.todosievnikolay.signalferry.activity.Actor;
+import io.github.todosievnikolay.signalferry.activity.Difference;
 import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.config.Tokens;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
@@ -32,31 +36,41 @@ public class PortalAccess {
     private final JdbcClient jdbc;
     private final ConsumerService consumers;
     private final DashboardProperties dashboard;
+    private final ActivityLog log;
     private final PortalProperties properties;
 
-    PortalAccess(JdbcClient jdbc, ConsumerService consumers, DashboardProperties dashboard, PortalProperties properties) {
+    PortalAccess(JdbcClient jdbc, ConsumerService consumers, DashboardProperties dashboard,
+            PortalProperties properties, ActivityLog log) {
         this.jdbc = jdbc;
         this.consumers = consumers;
         this.dashboard = dashboard;
         this.properties = properties;
+        this.log = log;
     }
 
     /** @param url a secret: whoever has it can change the endpoints of the consumer */
     public record Link(String url, Instant expiresAt) {
     }
 
+    @Transactional
     public Link createLink(UUID tenantId, String consumerKey, @Nullable String returnUrl, Duration validFor) {
         if (returnUrl != null) {
             checkReturnUrl(returnUrl);
         }
         String token = Tokens.next();
+        UUID consumer = consumers.get(tenantId, consumerKey).id();
         Instant expiresAt = jdbc.sql("""
                         insert into portal_access (token_hash, kind, consumer_id, return_url, expires_at)
                         values (:hash, 'LINK', :consumerId, :returnUrl, now() + :validMs * interval '1 millisecond')
                         returning expires_at""")
-                .param("hash", Hashing.sha256(token)).param("consumerId", consumers.get(tenantId, consumerKey).id())
+                .param("hash", Hashing.sha256(token)).param("consumerId", consumer)
                 .param("returnUrl", returnUrl).param("validMs", validFor.toMillis())
                 .query(OffsetDateTime.class).single().toInstant();
+        // an application creates one for every click of a customer
+        if (Actor.current().kind() != Actor.Kind.API_KEY) {
+            log.add(tenantId, Action.PORTAL_LINK_CREATED, consumerKey, consumer, consumerKey,
+                    "works until " + Difference.time(expiresAt));
+        }
         return new Link(dashboard.link(OPEN_PATH + token), expiresAt);
     }
 
@@ -121,6 +135,7 @@ public class PortalAccess {
         // the counterpart of the lock in enter
         jdbc.sql("select id from consumer where id = :id for update").param("id", consumer).query(UUID.class).optional();
         jdbc.sql("delete from portal_access where consumer_id = :id").param("id", consumer).update();
+        log.add(tenantId, Action.PORTAL_ACCESS_ENDED, consumerKey, consumer, consumerKey, "");
     }
 
     @Scheduled(fixedDelayString = "1h")

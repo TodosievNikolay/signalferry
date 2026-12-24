@@ -1,5 +1,8 @@
 package io.github.todosievnikolay.signalferry.endpoint;
 
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
+import io.github.todosievnikolay.signalferry.activity.Difference;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
@@ -35,16 +38,18 @@ public class EndpointService {
     private final TargetUrlPolicy urlPolicy;
     private final SecretCipher cipher;
     private final LimitService limits;
+    private final ActivityLog log;
     private final JsonMapper json;
 
     EndpointService(JdbcClient jdbc, ConsumerService consumers, TargetUrlPolicy urlPolicy, SecretCipher cipher,
-            LimitService limits, JsonMapper json) {
+            LimitService limits, JsonMapper json, ActivityLog log) {
         this.jdbc = jdbc;
         this.consumers = consumers;
         this.urlPolicy = urlPolicy;
         this.cipher = cipher;
         this.limits = limits;
         this.json = json;
+        this.log = log;
     }
 
     /** @param secret shown only once; the receiver needs it to verify signatures */
@@ -97,6 +102,7 @@ public class EndpointService {
                 .param("template", template)
                 .update();
         String secret = addSecret(id);
+        log.add(tenantId, Action.ENDPOINT_CREATED, consumerKey, id, url, "");
         return new NewEndpoint(get(tenantId, consumerKey, id), secret);
     }
 
@@ -121,9 +127,18 @@ public class EndpointService {
     }
 
     public Endpoint get(UUID tenantId, String consumerKey, UUID id) {
+        return find(tenantId, consumerKey, id, "");
+    }
+
+    /** Nobody else can change it until the end of the transaction. */
+    private Endpoint lock(UUID tenantId, String consumerKey, UUID id) {
+        return find(tenantId, consumerKey, id, " for update of e");
+    }
+
+    private Endpoint find(UUID tenantId, String consumerKey, UUID id, String lock) {
         return jdbc.sql("select " + COLUMNS + """
                          from endpoint e join consumer c on c.id = e.consumer_id
-                        where e.id = :id and e.tenant_id = :tenantId and c.key = :consumer""")
+                        where e.id = :id and e.tenant_id = :tenantId and c.key = :consumer""" + lock)
                 .param("id", id).param("tenantId", tenantId).param("consumer", consumerKey)
                 .query(EndpointService::map).optional().orElseThrow(() -> new NotFoundException("endpoint"));
     }
@@ -146,7 +161,7 @@ public class EndpointService {
         if (changes.template() != null && !changes.template().isEmpty()) {
             BodyTemplate.parse(json, changes.template());
         }
-        get(tenantId, consumerKey, id);
+        Endpoint before = lock(tenantId, consumerKey, id);
         jdbc.sql("""
                         update endpoint set
                             url = coalesce(:url::text, url),
@@ -172,13 +187,40 @@ public class EndpointService {
                                                 reported = null
                             where id = :id""").param("id", id).update();
         }
-        return get(tenantId, consumerKey, id);
+        Endpoint after = get(tenantId, consumerKey, id);
+        log(tenantId, consumerKey, before, after);
+        return after;
+    }
+
+    private void log(UUID tenantId, String consumerKey, Endpoint before, Endpoint after) {
+        if (before.status() != after.status()) {
+            log.add(tenantId, after.status() == EndpointStatus.ACTIVE ? Action.ENDPOINT_ACTIVATED : Action.ENDPOINT_PAUSED,
+                    consumerKey, after.id(), after.url(), "");
+        }
+        Difference difference = new Difference().compare("URL", before.url(), after.url())
+                .compare("events", events(before), events(after))
+                .compare("description", quoted(before.description()), quoted(after.description()))
+                .mention(after.template() == null ? "template removed" : before.template() == null ? "template added"
+                        : "template changed", before.template(), after.template());
+        if (!difference.isEmpty()) {
+            log.add(tenantId, Action.ENDPOINT_CHANGED, consumerKey, after.id(), after.url(), difference.toString());
+        }
+    }
+
+    private static String events(Endpoint endpoint) {
+        return endpoint.eventTypes().isEmpty() ? "every" : String.join(", ", endpoint.eventTypes());
+    }
+
+    private static @Nullable String quoted(String text) {
+        return text.isEmpty() ? null : "“" + text + "”";
     }
 
     @Transactional
     public void delete(UUID tenantId, String consumerKey, UUID id) {
-        get(tenantId, consumerKey, id);
-        jdbc.sql("delete from endpoint where id = :id").param("id", id).update();
+        String url = get(tenantId, consumerKey, id).url();
+        if (jdbc.sql("delete from endpoint where id = :id").param("id", id).update() > 0) {
+            log.add(tenantId, Action.ENDPOINT_DELETED, consumerKey, id, url, "");
+        }
     }
 
     /**
@@ -187,15 +229,16 @@ public class EndpointService {
      */
     @Transactional
     public String rotateSecret(UUID tenantId, String consumerKey, UUID id, Duration overlap) {
-        get(tenantId, consumerKey, id);
         // concurrent rotations must not both see the same "current" secret
-        jdbc.sql("select id from endpoint where id = :id for update").param("id", id).query(UUID.class).single();
+        String url = lock(tenantId, consumerKey, id).url();
         jdbc.sql("delete from endpoint_secret where endpoint_id = :id and expires_at <= now()").param("id", id).update();
         jdbc.sql("""
                         update endpoint_secret
                         set expires_at = least(expires_at, now() + :overlapMs * interval '1 millisecond')
                         where endpoint_id = :id""")
                 .param("overlapMs", overlap.toMillis()).param("id", id).update();
+        log.add(tenantId, Action.SECRET_REPLACED, consumerKey, id, url, overlap.isZero() ? "the old one stopped working at once"
+                : "the old one worked for another " + (overlap.equals(Duration.ofHours(1)) ? "hour" : overlap.toHours() + " hours"));
         return addSecret(id);
     }
 

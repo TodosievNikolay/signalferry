@@ -9,6 +9,7 @@ public enum KeyRight {
     /** All that an application does while it runs, so it needs no second key when it starts. */
     SEND("Send events", "All that most applications need. This includes creating consumers and describing events."),
     READ("Read", "Consumers, endpoints, events with their contents, and whether they have arrived."),
+    ACTIVITY("Read the activity log", "Who has changed what, with the email addresses of your team."),
     PORTAL("Open the portal", "Create the links with which your customers see and change their endpoints, for every customer."),
     MANAGE("Manage", "Add, change and delete endpoints, send events again, delete consumers.");
 

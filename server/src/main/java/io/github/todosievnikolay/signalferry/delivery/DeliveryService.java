@@ -1,5 +1,8 @@
 package io.github.todosievnikolay.signalferry.delivery;
 
+import io.github.todosievnikolay.signalferry.activity.Action;
+import io.github.todosievnikolay.signalferry.activity.ActivityLog;
+import io.github.todosievnikolay.signalferry.activity.Difference;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
 import io.github.todosievnikolay.signalferry.message.DeliveriesQueued;
 import io.github.todosievnikolay.signalferry.message.DeliveryLines;
@@ -42,14 +45,16 @@ public class DeliveryService {
     private final DeliveryLines lines;
     private final TransactionTemplate transactions;
     private final ApplicationEventPublisher events;
+    private final ActivityLog log;
 
-    DeliveryService(JdbcClient jdbc, EndpointService endpoints, DeliveryLines lines, TransactionTemplate transactions,
-            ApplicationEventPublisher events) {
+    DeliveryService(JdbcClient jdbc, EndpointService endpoints, DeliveryLines lines,
+            TransactionTemplate transactions, ApplicationEventPublisher events, ActivityLog log) {
         this.jdbc = jdbc;
         this.endpoints = endpoints;
         this.lines = lines;
         this.transactions = transactions;
         this.events = events;
+        this.log = log;
     }
 
     record Filter(@Nullable UUID messageId, @Nullable UUID endpointId, Delivery.@Nullable Status status) {
@@ -141,7 +146,14 @@ public class DeliveryService {
                     : "this delivery is already finished");
         }
         line.ifPresent(it -> lines.callNext(List.of(it)));
-        return find(tenantId, id);
+        Delivery skipped = find(tenantId, id);
+        jdbc.sql("select c.key, e.url from endpoint e join consumer c on c.id = e.consumer_id where e.id = :id")
+                .param("id", skipped.endpointId())
+                .query(rs -> {
+                    log.add(tenantId, Action.DELIVERY_SKIPPED, rs.getString("key"), skipped.endpointId(), rs.getString("url"),
+                            skipped.eventType() + ", delivery " + id);
+                });
+        return skipped;
     }
 
     /**
@@ -149,7 +161,7 @@ public class DeliveryService {
      * same ordering key go again in their old order, and before the ones that are still waiting.
      */
     public int replayFailed(UUID tenantId, String consumerKey, UUID endpointId, Instant since) {
-        endpoints.get(tenantId, consumerKey, endpointId);
+        String url = endpoints.get(tenantId, consumerKey, endpointId).url();
         int replayed = transactions.execute(status -> {
             // There can be more lines than one transaction can lock, so they all are blocked at first.
             int updated = jdbc.sql("""
@@ -159,6 +171,8 @@ public class DeliveryService {
                             where endpoint_id = :endpointId and status = 'FAILED' and created_at >= :since""")
                     .param("endpointId", endpointId).param("since", since.atOffset(ZoneOffset.UTC)).update();
             if (updated > 0) {
+                log.add(tenantId, Action.DELIVERIES_REPLAYED, consumerKey, endpointId, url, (updated == 1 ? "1 delivery"
+                        : updated + " deliveries") + " since " + Difference.time(since));
                 events.publishEvent(new DeliveriesQueued(updated));
             }
             return updated;
