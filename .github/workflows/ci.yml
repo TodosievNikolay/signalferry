@@ -162,5 +162,17 @@ jobs:
           # whatever the key asks for, it gets only the backups
           ssh server 'touch broken-in; id' < /dev/null | tar -tf - | tail -n 1 | grep -x SHA256SUMS
           test ! -e ~/broken-in
+      - name: After a move to another domain the old one still works
+        run: |
+          sudo sed -i 's/^SIGNALFERRY_DOMAIN=.*/SIGNALFERRY_DOMAIN=new.localhost/' .env
+          echo SIGNALFERRY_OLD_DOMAINS=localhost | sudo tee -a .env > /dev/null
+          sudo --preserve-env=COMPOSE_FILE docker compose up -d --quiet-pull
+          curl --retry 60 --retry-delay 1 --retry-all-errors -kfsS https://new.localhost/login | grep 'name="password"'
+          answer() { curl -ks -o /dev/null -w '%{http_code} %{redirect_url}' "$@"; }
+          test "$(answer 'https://localhost/login?a=b')" = '308 https://new.localhost/login?a=b'
+          test "$(answer https://localhost/admin/tenants)" = '308 https://new.localhost/admin/tenants'
+          test "$(answer https://new.localhost/admin/tenants)" = '404 '
+          # the server itself asks for a key here
+          test "$(answer -X POST https://localhost/v1/messages)" = '401 '
       - if: failure()
         run: sudo --preserve-env=COMPOSE_FILE docker compose logs

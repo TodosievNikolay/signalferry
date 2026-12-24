@@ -47,6 +47,33 @@ curl -s localhost:8086/admin/tenants/$TENANT_ID/invitations -H "Authorization: B
 Settings such as the mail server and `SPRING_PROFILES_ACTIVE=hosted` for [plans](../README.md#plans-for-paying-customers) are
 described in [.env.example](../.env.example). Add them to `.env`, then run `docker compose up -d`.
 
+## Mail
+
+SignalFerry sends invitations, links for a new password and warnings about endpoints through any mail service with SMTP. The
+service shows records (SPF and DKIM) for the DNS of your domain. Without them the emails end up in spam. Then add this to
+`.env` and run `docker compose up -d`:
+
+```
+SIGNALFERRY_SMTP_HOST=smtp.example.net
+SIGNALFERRY_SMTP_USER=...
+SIGNALFERRY_SMTP_PASSWORD=...
+SIGNALFERRY_MAIL_FROM=SignalFerry <hooks@example.com>
+```
+
+To try it, ask for a new password on the login page.
+
+## Moving to another domain
+
+First let the new domain lead to the server. Then change `.env` and run `docker compose up -d`:
+
+```
+SIGNALFERRY_DOMAIN=hooks.example.com
+SIGNALFERRY_OLD_DOMAINS=old.example.com
+```
+
+Links to the old name lead to the same page under the new one, and the API answers under both, as long as the old name leads to
+the server. Several old names are separated by a comma and a space.
+
 ## A start page to show it to people
 
 With `SIGNALFERRY_DEMO=true` the address of your server no longer leads to the login. It opens a page that explains

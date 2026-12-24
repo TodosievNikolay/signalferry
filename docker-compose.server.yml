@@ -27,6 +27,8 @@ services:
       - signalferry
     environment:
       SIGNALFERRY_DOMAIN: ${SIGNALFERRY_DOMAIN:?see docs/SERVER.md}
+      # without a value here it is only passed on if .env has it
+      SIGNALFERRY_OLD_DOMAINS:
     ports:
       - "80:80"
       - "443:443"

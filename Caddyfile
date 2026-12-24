@@ -1,5 +1,5 @@
 # The door to the internet: gets a certificate by itself, renews it, and sends visitors from http to https
-{$SIGNALFERRY_DOMAIN} {
+(signalferry) {
 	# Only for the operator, who finds them at localhost:8086 on the server. They need the admin token as well.
 	@operator path /admin /admin/* /actuator /actuator/*
 	respond @operator 404
@@ -11,5 +11,20 @@
 			# shorter than on the other side, which would otherwise close a connection just when it is used again
 			keepalive 10s
 		}
+	}
+}
+
+{$SIGNALFERRY_DOMAIN} {
+	import signalferry
+}
+
+# Names that this server had before. Without any, it is a name that cannot exist.
+{$SIGNALFERRY_OLD_DOMAINS:http://old.invalid} {
+	# programs do not take their API key along to another name, so the API answers here as well
+	handle /v1/* {
+		import signalferry
+	}
+	handle {
+		redir https://{$SIGNALFERRY_DOMAIN}{uri} 308
 	}
 }
