@@ -6,6 +6,9 @@ Webhook delivery as a service: your application sends an event once, SignalFerry
 endpoint. It signs the requests, repeats failed ones for about three days, protects you from bad receivers and
 records every attempt.
 
+**[Try the live demo](https://signalferry.polandcentral.cloudapp.azure.com)**, no account needed: send a webhook, take the
+receiver down, and watch the event arrive after its repair.
+
 Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka, no Redis.
 
 <picture>
