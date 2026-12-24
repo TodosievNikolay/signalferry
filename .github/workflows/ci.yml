@@ -145,5 +145,22 @@ jobs:
           test "$(sudo sha256sum .env)" = "$before"
           test "$(sudo stat -c %a .env)" = 600
           sudo scripts/backup.sh
+      - name: Another computer fetches the backup with a key that is good for nothing else
+        run: |
+          sudo systemctl start ssh
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/backups
+          echo "restrict,command=\"$PWD/scripts/send-backups.sh\" $(cat ~/.ssh/backups.pub)" >> ~/.ssh/authorized_keys
+          printf 'Host server\n  HostName localhost\n  IdentityFile ~/.ssh/backups\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' >> ~/.ssh/config
+          chmod 600 ~/.ssh/authorized_keys ~/.ssh/config
+          scripts/fetch-backups.sh server copies | tee fetched.txt
+          grep '^1 new, 1 here' fetched.txt
+          # only root may look into the folder with the backups
+          sudo sh -c 'cmp backups/*.dump copies/*.dump'
+          test "$(stat -c %a copies/*.dump)" = 600
+          scripts/fetch-backups.sh server copies | grep '^0 new, 1 here'
+          # whatever the key asks for, it gets only the backups
+          ssh server 'touch broken-in; id' < /dev/null | tar -tf - | tail -n 1 | grep -x SHA256SUMS
+          test ! -e ~/broken-in
       - if: failure()
         run: sudo --preserve-env=COMPOSE_FILE docker compose logs

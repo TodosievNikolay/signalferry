@@ -155,7 +155,8 @@ sure that it is complete, and deletes backups after 14 days. Run it every day, f
 0 3 * * * /opt/signalferry/scripts/backup.sh
 ```
 
-Copy the files to another computer, and protect them: they contain the payloads of your customers. Keep the master key
+[Another computer should fetch them every day](docs/SERVER.md#backups-on-another-computer), because a backup on the same
+server is lost together with it. Protect the files: they contain the payloads of your customers. Keep the master key
 somewhere else. Without it, nobody can use the signing secrets in a backup, and neither can you.
 
 Restoring is a matter of seconds or minutes, and the database that is there now stays under another name:

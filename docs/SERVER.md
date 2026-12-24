@@ -63,13 +63,51 @@ only send to this one receiver, and what they have sent is deleted after an hour
 - You store email addresses of people and payloads of their customers, so you need terms and a privacy policy.
 - A mail server is necessary. Otherwise nobody can confirm an address or get a new password.
 
+## Backups on another computer
+
+A backup on the same server is lost together with it. [scripts/fetch-backups.sh](../scripts/fetch-backups.sh) copies the new ones to
+the computer on which it runs: your own one, or a second server.
+
+```bash
+scripts/fetch-backups.sh root@hooks.example.com ~/signalferry-backups
+```
+
+- It compares the checksum of every file, and a broken connection leaves no half backup.
+- **It fails if the server has made no backup for 3 days,** so you notice that as well.
+- The server cannot change or delete copies that are already there, even if somebody has broken into it.
+- Copies are deleted after 30 days, but only while new ones arrive. They contain the payloads of your customers, so use an
+  encrypted disk.
+
+Run it every day. On Linux and macOS cron does that, and it sends an email if there is an error:
+
+```
+0 12 * * * /home/me/signalferry/scripts/fetch-backups.sh root@hooks.example.com /home/me/signalferry-backups > /dev/null
+```
+
+On Windows you need [Git](https://git-scm.com/download/win). This PowerShell command creates a task without a window. If the computer
+was off at noon, the task runs later, and if something is wrong, Windows shows a notification:
+
+```powershell
+Register-ScheduledTask -TaskName 'SignalFerry backups' `
+    -Action (New-ScheduledTaskAction -Execute "$env:ProgramFiles\Git\git-bash.exe" -Argument ('--hide --no-needs-console --no-cd ' +
+        '--command=usr\bin\sh.exe C:/signalferry/scripts/fetch-backups.sh root@hooks.example.com C:/signalferry-backups')) `
+    -Trigger (New-ScheduledTaskTrigger -Daily -At 12:00) `
+    -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries)
+```
+
+The script needs a key for SSH without a password. On a computer that should not be able to do anything else on the server,
+create a new key for this and limit it with this line in `~/.ssh/authorized_keys` on the server:
+
+```
+restrict,command="/opt/signalferry/scripts/send-backups.sh" ssh-ed25519 AAAA... backups
+```
+
 ## Every day
 
 | | |
 |---|---|
 | Update | `cd /opt/signalferry && scripts/backup.sh && git pull && docker compose up -d --build`. Requests wait for some seconds meanwhile |
-| Fetch the backups, on your own computer | `scp -r root@hooks.example.com:/opt/signalferry/backups .` A backup on the same server does not help if the server is lost |
-| Restore one | See [Backups](../README.md#backups) |
+| Restore a backup | See [Backups](../README.md#backups) |
 | Logs | `docker compose logs --since 1h signalferry` |
 | No certificate | `docker compose logs caddy`. Usually the domain does not lead to the server yet, or a firewall closes port 80 or 443 |
 | Use `/admin` from your own computer | `ssh -L 8086:localhost:8086 root@hooks.example.com`, then it is at `localhost:8086` there as well |

@@ -298,6 +298,10 @@ or a link that has been used would work again after restoring.
 Restoring writes into a new database first and changes the names at the end. So a damaged file changes nothing, and
 somebody who has picked the wrong one can go back.
 
+Another computer fetches the backups; the server does not send them away. Otherwise the server would need a password for the
+place where they are, and whoever breaks into the server could delete them there too. The computer that fetches them can also
+notice that there are no new ones. A server that has stopped making backups cannot be relied on to say so.
+
 **Price:** with one backup per day, up to a day is lost. Archiving the log of PostgreSQL all the time reduces that to
 minutes, but it is one more system to run and to watch. Many providers of PostgreSQL offer it, and SignalFerry works with
 it as it is.

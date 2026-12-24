@@ -20,7 +20,7 @@ Done:
 - Email: warnings about endpoints, invitations, password reset, confirmation of addresses
 - Roles in a team, and a second factor for signing in
 - Replacing the master key while everything keeps running
-- Backups, and a test that loses the database and restores it
+- Backups, copies of them on another computer, and a test that loses the database and restores it
 
 Next:
 
