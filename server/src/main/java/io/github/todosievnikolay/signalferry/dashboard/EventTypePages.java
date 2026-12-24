@@ -97,7 +97,9 @@ class EventTypePages {
         try {
             example = form.example().isBlank() ? null : json.readTree(form.example());
         } catch (JacksonException e) {
-            errors.put("example", "This is not JSON. Look at line " + e.getLocation().getLineNr() + ".");
+            // too many levels are the only mistake without a place
+            errors.put("example", e.getLocation() == null ? "The example has too many levels."
+                    : "This is not JSON. Look at line " + e.getLocation().getLineNr() + ".");
         }
         if (errors.isEmpty()) {
             try {

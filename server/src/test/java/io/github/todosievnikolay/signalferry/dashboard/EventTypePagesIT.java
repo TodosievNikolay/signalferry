@@ -101,7 +101,8 @@ class EventTypePagesIT {
                 "This is not JSON. Look at line 2.", "value=\"order paid\"", "&quot;a&quot;: oops");
         assertThat(team.submit(NEW, NEW, "name", "order.paid", "description", "", "example", "").text())
                 .contains("This event is already in the list.");
-        for (String example : List.of("{} {}", "[1", "\"" + "x".repeat(10_000) + "\"", "[".repeat(500) + "]".repeat(500))) {
+        for (String example : List.of("{} {}", "[1", "\"" + "x".repeat(10_000) + "\"", "[".repeat(500) + "]".repeat(500),
+                "[".repeat(1000) + "]".repeat(1000))) {
             Page page = team.submit(NEW, NEW, "name", "a.b", "description", "", "example", example);
             assertThat(page.status()).as(example).isEqualTo(422);
             assertThat(page.text()).contains("<p class=\"error\" id=\"example-hint\">");
