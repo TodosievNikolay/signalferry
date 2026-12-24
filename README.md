@@ -25,6 +25,7 @@ Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka
 |---|---|
 | Your server crashes after saving the order and before sending the webhook | The event is stored in one transaction before the API answers `202`. A [crash test](e2e/src/test/java/io/github/todosievnikolay/signalferry/e2e/CrashRecoveryIT.java) kills a node in the middle of its work and checks that nothing is lost |
 | The receiver is down | 10 attempts over about three days with jitter; `Retry-After` is respected; failed deliveries can be replayed |
+| "Order paid" arrives before "order created" | Events with the same `orderingKey` are sent one after the other, also when attempts fail or a server dies |
 | One slow receiver blocks all others | Fair queue: a limit per endpoint and a circuit breaker |
 | One customer sends far too much | Limits per tenant, and in the queue tenants take turns |
 | Nobody notices that a customer gets nothing any more | An email to your team after a day of failures, and when an endpoint is switched off |
@@ -283,6 +284,29 @@ await ferry.send("shop-42", { eventType: "order.created", payload: order, key: "
 
 It is not on npm yet. `npm ci && npm pack` in `client-ts` makes a file that `npm install` accepts.
 
+## Events in order
+
+Events are sent at the same time, so they can overtake each other, above all when an attempt fails. If the order matters,
+give the events that belong together the same ordering key:
+
+```java
+ferry.send("shop-42", Message.of("order.created", json).withKey("order-17-created").withOrderingKey("order-17"));
+```
+
+In TypeScript and in the API the field is called `orderingKey`. An endpoint gets the next event of `order-17` only when it has
+accepted the one before. Everything else is not affected: other orders, other endpoints and events without a key.
+
+- **Choose a small key,** the order and not the customer. While an event is repeated, the later ones with the same key wait.
+- **After the last attempt the next event is sent,** so one event can hold up its line for about three days. If you know that it
+  will never be accepted, skip it: with a button in the dashboard or with `POST /v1/deliveries/{id}/skip`.
+- **Send one after the other.** The order is the one in which SignalFerry has stored the events, so wait for the answer
+  before you send the next one.
+- Receivers still have to recognise an event that comes twice, by its `webhook-id`.
+- Several nodes? Update all of them before you use the first ordering key. Older versions do not know that events can wait.
+
+Tests check this with eight workers on a few lines, and with [two servers of which one is killed](e2e/src/test/java/io/github/todosievnikolay/signalferry/e2e/OrderRecoveryIT.java)
+while every tenth attempt fails.
+
 ## Receiving webhooks
 
 The `signature` module has no dependencies and works with Java 17 or newer:
@@ -313,10 +337,11 @@ One node, with clients, server, PostgreSQL and receiver all on the same desktop 
 | | |
 |---|---|
 | Full speed | 2,000 to 3,400 messages/s delivered |
+| The same with ordering keys, 5,000 different ones (two runs) | 1,800 to 2,300 messages/s delivered |
 | Steady 200/s, from the API call to the arrival | p50 6 to 16 ms · p95 9 to 88 ms · p99 12 to 120 ms |
 | Deleting old messages at the same time | 8,000 to 18,000 messages/s, deliveries can get slower: p99 up to 318 ms |
 
-The range of eight runs (seven for the last line) of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java);
+The range of eight runs (two and seven for the second and the last line) of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java);
 one and the same version varies that much, also because other programs were running. Repeat it with `./mvnw -pl e2e exec:java`. It says nothing about a real
 network or a long backlog.
 

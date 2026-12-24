@@ -9,6 +9,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,7 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
 
-/** Checks every signature and counts how often each webhook arrives. */
+/** Checks every signature, counts how often each webhook arrives, and remembers in which order. */
 public final class CountingReceiver implements AutoCloseable {
 
     private final HttpServer server;
@@ -27,6 +28,9 @@ public final class CountingReceiver implements AutoCloseable {
     private final Map<String, AtomicInteger> arrivals = new ConcurrentHashMap<>();
     private final Queue<Long> latencies = new ConcurrentLinkedQueue<>();
     private final LongAdder invalid = new LongAdder();
+    private final Queue<String> order = new ConcurrentLinkedQueue<>();
+    private final AtomicInteger requests = new AtomicInteger();
+    private volatile int refuseEvery = Integer.MAX_VALUE;
 
     public CountingReceiver(Duration workTime) throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 1024);
@@ -44,6 +48,11 @@ public final class CountingReceiver implements AutoCloseable {
                 }
                 verifier.verify(id, headers.getFirst("webhook-timestamp"),
                         headers.getFirst("webhook-signature"), body);
+                if (requests.incrementAndGet() % refuseEvery == 0) {
+                    exchange.sendResponseHeaders(500, -1);
+                    return;
+                }
+                order.add(id);
                 if (arrivals.computeIfAbsent(id, key -> new AtomicInteger()).incrementAndGet() == 1) {
                     Instant created = Instant.parse(Cluster.JSON.readTree(body).get("timestamp").asString());
                     latencies.add(Duration.between(created, arrived).toMillis());
@@ -74,6 +83,16 @@ public final class CountingReceiver implements AutoCloseable {
         return arrivals;
     }
 
+    /** The ids of all accepted webhooks as they came in, also the ones that came twice. */
+    public List<String> order() {
+        return List.copyOf(order);
+    }
+
+    /** Refuses one request out of so many, whichever it is. */
+    public void refuseEvery(int requests) {
+        refuseEvery = requests;
+    }
+
     public long invalid() {
         return invalid.sum();
     }
@@ -87,6 +106,7 @@ public final class CountingReceiver implements AutoCloseable {
     public void reset() {
         arrivals.clear();
         latencies.clear();
+        order.clear();
     }
 
     @Override

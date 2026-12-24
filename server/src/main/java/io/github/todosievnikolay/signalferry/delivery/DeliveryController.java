@@ -55,6 +55,15 @@ class DeliveryController {
         return deliveries.retry(caller.tenantId(), id);
     }
 
+    /**
+     * Gives a delivery up, so the next event with the same ordering key can be sent. Without this call it takes about three
+     * days until an event has failed for good.
+     */
+    @PostMapping("/v1/deliveries/{id}/skip")
+    Delivery skip(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable UUID id) {
+        return deliveries.skip(caller.tenantId(), id);
+    }
+
     @PostMapping("/v1/consumers/{consumer}/endpoints/{id}/replay-failed")
     @ResponseStatus(HttpStatus.ACCEPTED)
     ReplayResponse replayFailed(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,

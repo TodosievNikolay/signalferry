@@ -70,9 +70,10 @@ export interface Delivery {
   readonly messageId: string;
   readonly endpointId: string;
   readonly eventType: string;
+  readonly orderingKey: string | null;
   readonly status: DeliveryStatus;
   readonly attempts: number;
-  /** null when the delivery is finished. */
+  /** null when the delivery is finished, or while an earlier one with the same ordering key is not. */
   readonly nextAttemptAt: Date | null;
   /** null if the receiver has not answered. */
   readonly lastStatusCode: number | null;
@@ -243,6 +244,7 @@ export function readDelivery(fields: Fields): Delivery {
     messageId: fields.text("messageId"),
     endpointId: fields.text("endpointId"),
     eventType: fields.text("eventType"),
+    orderingKey: fields.optionalText("orderingKey"),
     status: fields.oneOf("status", "PENDING", "SUCCEEDED", "FAILED"),
     attempts: fields.number("attempts"),
     nextAttemptAt: fields.optionalTime("nextAttemptAt"),

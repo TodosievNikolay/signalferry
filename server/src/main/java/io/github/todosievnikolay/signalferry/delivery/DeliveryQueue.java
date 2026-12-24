@@ -2,6 +2,8 @@ package io.github.todosievnikolay.signalferry.delivery;
 
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.config.SignalFerryProperties;
+import io.github.todosievnikolay.signalferry.message.DeliveryLines;
+import io.github.todosievnikolay.signalferry.message.DeliveryLines.Line;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -35,6 +37,8 @@ class DeliveryQueue {
      *
      * <p>SKIP LOCKED lets several nodes claim at the same time without waiting for each other or getting the same row.
      * A claim hides the delivery until the lease ends; if the node dies, the delivery shows up again by itself.
+     *
+     * <p>What is blocked waits for an earlier delivery in its line, see {@link DeliveryLines}.
      */
     private static final String CLAIM = """
             with busy as (
@@ -57,7 +61,7 @@ class DeliveryQueue {
                 cross join lateral (
                     select min(next_attempt_at) as oldest, count(*) as amount from (
                         select next_attempt_at from delivery d
-                        where d.endpoint_id = e.id and d.status = 'PENDING' and d.next_attempt_at <= now()
+                        where d.endpoint_id = e.id and d.status = 'PENDING' and not d.blocked and d.next_attempt_at <= now()
                         order by next_attempt_at
                         limit slots.free) d) due
                 where e.status = 'ACTIVE'
@@ -74,7 +78,7 @@ class DeliveryQueue {
                 from ready r
                 cross join lateral (
                     select id from delivery
-                    where endpoint_id = r.id and status = 'PENDING' and next_attempt_at <= now()
+                    where endpoint_id = r.id and status = 'PENDING' and not blocked and next_attempt_at <= now()
                     order by next_attempt_at
                     limit r.amount
                     for update skip locked) d
@@ -86,9 +90,9 @@ class DeliveryQueue {
                     attempt_count = d.attempt_count + 1,
                     round_attempts = d.round_attempts + 1
                 from picked where d.id = picked.id
-                returning d.id, d.message_id, d.endpoint_id, d.attempt_count, d.round_attempts
+                returning d.id, d.message_id, d.endpoint_id, d.ordering_key, d.attempt_count, d.round_attempts
             )
-            select c.*, m.body, e.url,
+            select c.*, m.body, e.url, e.consumer_id,
                    array(select s.ciphertext from endpoint_secret s
                          where s.endpoint_id = c.endpoint_id and (s.expires_at is null or s.expires_at > now())
                          order by s.created_at desc) as secrets
@@ -97,11 +101,13 @@ class DeliveryQueue {
             join endpoint e on e.id = c.endpoint_id""";
 
     private final JdbcClient jdbc;
+    private final DeliveryLines lines;
     private final SignalFerryProperties.Dispatcher dispatcher;
     private final SignalFerryProperties.Circuit circuit;
 
-    DeliveryQueue(JdbcClient jdbc, SignalFerryProperties properties) {
+    DeliveryQueue(JdbcClient jdbc, DeliveryLines lines, SignalFerryProperties properties) {
         this.jdbc = jdbc;
+        this.lines = lines;
         this.dispatcher = properties.dispatcher();
         this.circuit = properties.circuit();
     }
@@ -124,10 +130,16 @@ class DeliveryQueue {
                 .param("leaseId", leaseId)
                 .param("leaseMs", dispatcher.lease().toMillis())
                 .query((rs, row) -> new ClaimedDelivery(rs.getObject("id", UUID.class), leaseId,
-                        rs.getObject("message_id", UUID.class), rs.getObject("endpoint_id", UUID.class),
+                        rs.getObject("message_id", UUID.class), rs.getObject("endpoint_id", UUID.class), line(rs),
                         rs.getString("url"), rs.getString("body"), secrets(rs),
                         rs.getInt("attempt_count"), rs.getInt("round_attempts")))
                 .list();
+    }
+
+    private static @Nullable Line line(ResultSet rs) throws SQLException {
+        String orderingKey = rs.getString("ordering_key");
+        return orderingKey == null ? null
+                : new Line(rs.getObject("consumer_id", UUID.class), rs.getObject("endpoint_id", UUID.class), orderingKey);
     }
 
     private static List<byte[]> secrets(ResultSet rs) throws SQLException {
@@ -136,7 +148,8 @@ class DeliveryQueue {
     }
 
     /**
-     * Saves the result of an attempt and decides what happens next.
+     * Saves the result of an attempt and decides what happens next. If the delivery is finished, the next one in its line
+     * may be sent.
      *
      * @param retryIn null if there is no next attempt
      * @param pause   break requested by the receiver, applied to the whole endpoint
@@ -144,6 +157,9 @@ class DeliveryQueue {
      */
     @Transactional
     public boolean complete(ClaimedDelivery delivery, AttemptResult result, @Nullable Duration retryIn, Duration pause) {
+        if (delivery.line() != null) {
+            lines.lock(List.of(delivery.line()));
+        }
         // The endpoint row is always written before the delivery row. Deleting an endpoint locks them in the same
         // order, so the two cannot deadlock.
         updateHealth(delivery.endpointId(), result, pause);
@@ -172,6 +188,9 @@ class DeliveryQueue {
                 .param("durationMs", result.duration().toMillis())
                 .param("startedAt", result.startedAt().atOffset(ZoneOffset.UTC))
                 .update();
+        if (delivery.line() != null && !status.equals("PENDING")) {
+            lines.callNext(List.of(delivery.line()));
+        }
         return true;
     }
 
@@ -225,7 +244,7 @@ class DeliveryQueue {
                         select count(*) as due,
                                coalesce(extract(epoch from now() - min(d.next_attempt_at)), 0) as oldest_age
                         from delivery d join endpoint e on e.id = d.endpoint_id
-                        where d.status = 'PENDING' and d.next_attempt_at <= now() and e.status = 'ACTIVE'
+                        where d.status = 'PENDING' and not d.blocked and d.next_attempt_at <= now() and e.status = 'ACTIVE'
                           and (e.circuit_open_until is null or e.circuit_open_until <= now())""")
                 .query((rs, row) -> new Backlog(rs.getLong("due"), rs.getDouble("oldest_age"))).single();
     }

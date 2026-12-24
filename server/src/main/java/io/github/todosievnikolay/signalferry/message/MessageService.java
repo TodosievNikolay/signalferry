@@ -35,7 +35,7 @@ public class MessageService {
     public static final String TEST_EVENT = "signalferry.test";
 
     private static final RowMapper<Message> MAPPER = (rs, row) -> new Message(rs.getObject("id", UUID.class),
-            rs.getString("event_type"), rs.getString("body"), rs.getString("idempotency_key"),
+            rs.getString("event_type"), rs.getString("body"), rs.getString("ordering_key"), rs.getString("idempotency_key"),
             rs.getObject("created_at", OffsetDateTime.class).toInstant());
 
     private final JdbcClient jdbc;
@@ -47,10 +47,11 @@ public class MessageService {
     private final UsageService usage;
     private final TransactionTemplate transactions;
     private final EventCatalogue catalogue;
+    private final DeliveryLines lines;
 
     MessageService(JdbcClient jdbc, ConsumerService consumers, JsonMapper json, ApplicationEventPublisher events,
             MessageAllowance allowance, LimitService limits, UsageService usage, TransactionTemplate transactions,
-            EventCatalogue catalogue) {
+            EventCatalogue catalogue, DeliveryLines lines) {
         this.jdbc = jdbc;
         this.consumers = consumers;
         this.json = json;
@@ -60,6 +61,7 @@ public class MessageService {
         this.usage = usage;
         this.transactions = transactions;
         this.catalogue = catalogue;
+        this.lines = lines;
     }
 
     /**
@@ -72,28 +74,33 @@ public class MessageService {
     /**
      * Stores the message and one delivery per matching endpoint in a single transaction. When the caller gets an
      * answer, the work is on disk: a crash right after it loses nothing.
+     *
+     * @param orderingKey every endpoint gets the messages with the same key one after the other; null if order does not
+     *                    matter
      */
     public Accepted accept(UUID tenantId, TenantLimits allowed, String consumerKey, String eventType, JsonNode payload,
-            @Nullable String idempotencyKey) {
+            @Nullable String orderingKey, @Nullable String idempotencyKey) {
         String data = json.writeValueAsString(payload);
         if (data.getBytes(StandardCharsets.UTF_8).length > allowed.payloadBytes()) {
             throw new ContentTooLargeException("the payload is larger than " + allowed.payloadBytes() + " bytes");
         }
         allowance.take(tenantId, allowed);
         return transactions.execute(status ->
-                store(tenantId, allowed, consumerKey, eventType, payload, data, idempotencyKey));
+                store(tenantId, allowed, consumerKey, eventType, payload, data, orderingKey, idempotencyKey));
     }
 
     private Accepted store(UUID tenantId, TenantLimits allowed, String consumerKey, String eventType, JsonNode payload,
-            String data, @Nullable String idempotencyKey) {
+            String data, @Nullable String orderingKey, @Nullable String idempotencyKey) {
         Consumer consumer = consumers.get(tenantId, consumerKey);
         UUID id = Ids.next();
-        byte[] requestHash = Hashing.sha256(eventType + "\n" + data);
-
-        if (!insert(id, tenantId, consumer.id(), eventType, false, payload, idempotencyKey, requestHash)) {
+        byte[] requestHash = Hashing.sha256(eventType + "\n" + data + (orderingKey == null ? "" : "\n" + orderingKey));
+        if (orderingKey != null) {
+            lines.lock(consumer.id(), orderingKey);
+        }
+        if (!insert(id, tenantId, consumer.id(), eventType, false, payload, orderingKey, idempotencyKey, requestHash)) {
             return replay(consumer, idempotencyKey, requestHash);
         }
-        int deliveries = queue(tenantId, id, matchingEndpoints(consumer, eventType)).size();
+        int deliveries = queue(tenantId, id, orderingKey, matchingEndpoints(consumer, eventType)).size();
         usage.count(tenantId, allowed);
         return new Accepted(id, deliveries, false);
     }
@@ -131,23 +138,25 @@ public class MessageService {
             throw new ConflictException("this endpoint is switched off; activate it first");
         }
         UUID id = Ids.next();
-        insert(id, tenantId, consumer.id(), eventType, true, payload, null, Hashing.sha256(eventType));
-        return new TestEvent(id, queue(tenantId, id, List.of(endpointId)).getFirst());
+        insert(id, tenantId, consumer.id(), eventType, true, payload, null, null, Hashing.sha256(eventType));
+        return new TestEvent(id, queue(tenantId, id, null, List.of(endpointId)).getFirst());
     }
 
     /** Two concurrent requests with one key: the second insert waits for the first transaction, then does nothing. */
     private boolean insert(UUID id, UUID tenantId, UUID consumerId, String eventType, boolean test, JsonNode payload,
-            @Nullable String idempotencyKey, byte[] requestHash) {
+            @Nullable String orderingKey, @Nullable String idempotencyKey, byte[] requestHash) {
         return jdbc.sql("""
-                        insert into message (id, tenant_id, consumer_id, event_type, test, body, idempotency_key,
-                                             request_hash)
-                        values (:id, :tenantId, :consumerId, :eventType, :test, :body, :idempotencyKey, :requestHash)
+                        insert into message (id, tenant_id, consumer_id, event_type, test, body, ordering_key,
+                                             idempotency_key, request_hash)
+                        values (:id, :tenantId, :consumerId, :eventType, :test, :body, :orderingKey, :idempotencyKey,
+                                :requestHash)
                         on conflict (consumer_id, idempotency_key) where idempotency_key is not null do nothing""")
                 .param("id", id).param("tenantId", tenantId).param("consumerId", consumerId)
                 .param("eventType", eventType).param("test", test)
                 // built once, so every retry sends the same bytes
                 .param("body", json.writeValueAsString(Envelope.of(json, eventType, Instant.now(), test, payload)))
-                .param("idempotencyKey", idempotencyKey).param("requestHash", requestHash)
+                .param("orderingKey", orderingKey).param("idempotencyKey", idempotencyKey)
+                .param("requestHash", requestHash)
                 .update() == 1;
     }
 
@@ -182,17 +191,26 @@ public class MessageService {
                 .query(UUID.class).list();
     }
 
-    /** @return the ids of the new deliveries */
-    private List<UUID> queue(UUID tenantId, UUID messageId, List<UUID> endpointIds) {
+    /**
+     * With an ordering key the deliveries join the line of this key at their endpoints, which has to be locked.
+     *
+     * @return the ids of the new deliveries
+     */
+    private List<UUID> queue(UUID tenantId, UUID messageId, @Nullable String orderingKey, List<UUID> endpointIds) {
         if (endpointIds.isEmpty()) {
             return List.of();
         }
         List<UUID> ids = endpointIds.stream().map(endpoint -> Ids.next()).toList();
         jdbc.sql("""
-                        insert into delivery (id, tenant_id, message_id, endpoint_id, status)
-                        select t.id, :tenantId, :messageId, t.endpoint_id, 'PENDING'
+                        insert into delivery (id, tenant_id, message_id, endpoint_id, status, ordering_key, turn, blocked)
+                        select t.id, :tenantId, :messageId, t.endpoint_id, 'PENDING', :orderingKey,
+                               case when :orderingKey::text is not null then nextval('delivery_turn') end,
+                               :orderingKey::text is not null and exists (
+                                   select 1 from delivery d
+                                   where d.endpoint_id = t.endpoint_id and d.ordering_key = :orderingKey
+                                     and d.status = 'PENDING')
                         from unnest(:ids, :endpointIds) as t(id, endpoint_id)""")
-                .param("tenantId", tenantId).param("messageId", messageId)
+                .param("tenantId", tenantId).param("messageId", messageId).param("orderingKey", orderingKey)
                 .param("ids", new SqlArrayValue("uuid", ids.toArray()))
                 .param("endpointIds", new SqlArrayValue("uuid", endpointIds.toArray()))
                 .update();
@@ -203,7 +221,7 @@ public class MessageService {
     public Page<Message> list(UUID tenantId, String consumerKey, @Nullable UUID cursor, int limit) {
         Consumer consumer = consumers.get(tenantId, consumerKey);
         return Page.of(jdbc.sql("""
-                        select id, event_type, body, idempotency_key, created_at from message
+                        select id, event_type, body, ordering_key, idempotency_key, created_at from message
                         where consumer_id = :consumerId and id < :cursor order by id desc limit :limit""")
                 .param("consumerId", consumer.id()).param("cursor", cursor == null ? Page.START : cursor)
                 .param("limit", limit + 1)
@@ -212,7 +230,7 @@ public class MessageService {
 
     public Message get(UUID tenantId, UUID id) {
         return jdbc.sql("""
-                        select id, event_type, body, idempotency_key, created_at from message
+                        select id, event_type, body, ordering_key, idempotency_key, created_at from message
                         where id = :id and tenant_id = :tenantId""")
                 .param("id", id).param("tenantId", tenantId)
                 .query(MAPPER).optional().orElseThrow(() -> new NotFoundException("message"));

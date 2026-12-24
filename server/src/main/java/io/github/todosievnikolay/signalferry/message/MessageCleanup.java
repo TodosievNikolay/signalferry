@@ -49,7 +49,7 @@ class MessageCleanup {
                 select m.id from message m
                 where m.consumer_id = c.id and m.id < k.message_id and not exists (
                     select 1 from delivery d join endpoint e on e.id = d.endpoint_id
-                    where d.message_id = m.id and d.status = 'PENDING' and e.status = 'ACTIVE')
+                    where d.message_id = m.id and d.status = 'PENDING' and not d.blocked and e.status = 'ACTIVE')
                 order by m.id
                 limit :batch
                 for update skip locked) old
@@ -59,15 +59,17 @@ class MessageCleanup {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
+    private final DeliveryLines lines;
     private final int defaultDays;
     private final List<SignalFerryProperties.Plan> plans;
     private final int batchSize;
     private final Counter deleted;
 
-    MessageCleanup(JdbcClient jdbc, TransactionTemplate transactions, SignalFerryProperties properties,
-            MeterRegistry metrics) {
+    MessageCleanup(JdbcClient jdbc, TransactionTemplate transactions, DeliveryLines lines,
+            SignalFerryProperties properties, MeterRegistry metrics) {
         this.jdbc = jdbc;
         this.transactions = transactions;
+        this.lines = lines;
         this.defaultDays = properties.limits().retentionDays();
         this.plans = properties.plans();
         this.batchSize = properties.cleanUp().batchSize();
@@ -104,6 +106,8 @@ class MessageCleanup {
             deleted.increment(total);
             log.info("Deleted {} old messages in {}", total, Duration.ofNanos(System.nanoTime() - start));
         }
+        // the first delivery in a line may have been among them
+        lines.repair(null);
     }
 
     /** Spring has no exception of its own for a lock timeout of PostgreSQL. */
@@ -130,7 +134,7 @@ class MessageCleanup {
         jdbc.sql("""
                         delete from delivery d using endpoint e
                         where d.message_id = any(:ids) and e.id = d.endpoint_id
-                          and not (d.status = 'PENDING' and e.status = 'ACTIVE')""").param("ids", ids).update();
+                          and not (d.status = 'PENDING' and not d.blocked and e.status = 'ACTIVE')""").param("ids", ids).update();
         int count = jdbc.sql("""
                         delete from message m
                         where m.id = any(:ids) and not exists (select 1 from delivery d where d.message_id = m.id)""")

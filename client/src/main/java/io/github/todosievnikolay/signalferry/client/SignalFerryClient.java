@@ -118,9 +118,12 @@ public final class SignalFerryClient {
      * @param consumer the key of the customer who gets the message
      */
     public Accepted send(String consumer, Message message) {
-        String body = Json.writer().with("eventType", message.eventType()).raw("payload", message.payload()).toString();
+        Json.Writer body = Json.writer().with("eventType", message.eventType()).raw("payload", message.payload());
+        if (message.orderingKey() != null) {
+            body = body.with("orderingKey", message.orderingKey());
+        }
         HttpResponse<String> response = transport.send(new Transport.Request("POST",
-                consumerPath(consumer) + "/messages", body, message.idempotencyKey(), true));
+                consumerPath(consumer) + "/messages", body.toString(), message.idempotencyKey(), true));
         boolean replayed = response.headers().firstValue("Idempotent-Replayed").map("true"::equals).orElse(false);
         return read(response, fields -> new Accepted(fields.id("id"), fields.number("deliveries"), replayed));
     }
@@ -269,6 +272,15 @@ public final class SignalFerryClient {
     /** Sends a delivery again, also one that has succeeded. The receiver gets the same {@code webhook-id}. */
     public Delivery retryDelivery(UUID id) {
         return call("POST", "/v1/deliveries/" + id + "/retry", null, false, Delivery::read);
+    }
+
+    /**
+     * Gives a delivery up that has not succeeded yet, so the next message with the same ordering key can be sent.
+     *
+     * @see Message#withOrderingKey
+     */
+    public Delivery skipDelivery(UUID id) {
+        return call("POST", "/v1/deliveries/" + id + "/skip", null, false, Delivery::read);
     }
 
     /**

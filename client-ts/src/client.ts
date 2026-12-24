@@ -47,6 +47,15 @@ export interface Message {
    * and sends the event again after the restart.
    */
   key?: string;
+  /**
+   * Keeps events in order. Without it they are sent at the same time and may overtake each other. An endpoint gets a
+   * message only after it has accepted the previous one with the same ordering key, or after all attempts have failed.
+   *
+   * Use a key that is as small as possible, for example the number of the order and not of the customer: while one message
+   * is repeated, the later ones with the same key wait. The order is the one in which the server has stored the messages,
+   * so await `send` before you send the next message with the same key. 1 to 200 characters.
+   */
+  orderingKey?: string;
 }
 
 export interface EventDescription {
@@ -135,7 +144,7 @@ export class SignalFerryClient {
    * @param consumer the key of the customer who gets the message
    */
   async send(consumer: string, message: Message): Promise<Accepted> {
-    const { eventType, payload, key = crypto.randomUUID() } = message;
+    const { eventType, payload, key = crypto.randomUUID(), orderingKey } = message;
     if (typeof payload !== "object" || payload === null) {
       // JSON.stringify by the caller would arrive as one long string, and nobody would notice before the customer
       throw new TypeError("the payload must be an object or an array, not finished JSON text or a single value");
@@ -143,8 +152,12 @@ export class SignalFerryClient {
     if (key.length > 200 || !VISIBLE_ASCII.test(key)) {
       throw new TypeError("a key has 1 to 200 visible ASCII characters without spaces");
     }
+    if (orderingKey !== undefined && (orderingKey.length === 0 || orderingKey.length > 200)) {
+      throw new TypeError("an ordering key has 1 to 200 characters");
+    }
     const answer = await this.#transport.send({
-      method: "POST", path: `${consumerPath(consumer)}/messages`, body: JSON.stringify({ eventType, payload }),
+      method: "POST", path: `${consumerPath(consumer)}/messages`,
+      body: JSON.stringify({ eventType, payload, orderingKey }),
       idempotencyKey: key, repeatable: true,
     });
     return read(answer, (fields) => ({
@@ -273,6 +286,11 @@ export class SignalFerryClient {
   /** Sends a delivery again, also one that has succeeded. The receiver gets the same `webhook-id`. */
   async retryDelivery(id: string): Promise<Delivery> {
     return this.#call({ method: "POST", path: `/v1/deliveries/${checkId(id)}/retry`, repeatable: false }, readDelivery);
+  }
+
+  /** Gives a delivery up that has not succeeded yet, so the next message with the same `orderingKey` can be sent. */
+  async skipDelivery(id: string): Promise<Delivery> {
+    return this.#call({ method: "POST", path: `/v1/deliveries/${checkId(id)}/skip`, repeatable: false }, readDelivery);
   }
 
   /**

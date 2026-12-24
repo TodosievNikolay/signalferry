@@ -9,11 +9,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 
 /**
  * Measures one server node. Clients, server, PostgreSQL and receiver share one computer, so the numbers are a lower
- * bound for the software and say nothing about a network. Takes about a minute and a half.
+ * bound for the software and say nothing about a network. Takes about two minutes.
  */
 public final class Benchmark {
 
@@ -24,6 +25,8 @@ public final class Benchmark {
     private static final int STEADY_RATE = 200;
     private static final Duration DRAIN_LIMIT = Duration.ofSeconds(45);
     private static final int OLD_MESSAGES = 150_000;
+    /** A multiple of the endpoints, so all messages of a line go to the same one. */
+    private static final int LINES = 5_000;
 
     private final Cluster cluster;
     private final CountingReceiver receiver;
@@ -51,14 +54,15 @@ public final class Benchmark {
             Benchmark benchmark = new Benchmark(cluster, receiver);
             benchmark.warmUp();
             benchmark.steadyLoad("steady", sent -> sent < STEADY_RATE * PHASE.toSeconds());
-            benchmark.fullSpeed();
+            benchmark.fullSpeed("full speed", number -> null);
+            benchmark.fullSpeed("full speed in %d lines".formatted(LINES), number -> "order-" + number % LINES);
             benchmark.cleanUp();
             System.out.println("failed attempts: " + benchmark.failures());
         }
     }
 
     private void warmUp() throws Exception {
-        sendForAWhile(Duration.ofSeconds(8));
+        sendForAWhile(Duration.ofSeconds(8), number -> null);
         drain();
         receiver.reset();
     }
@@ -77,7 +81,7 @@ public final class Benchmark {
                 int number = messages;
                 clients.submit(() -> {
                     try {
-                        send(number);
+                        send(number, null);
                     } catch (Exception e) {
                         refused.add(e.toString());
                     }
@@ -97,16 +101,16 @@ public final class Benchmark {
         receiver.reset();
     }
 
-    private void fullSpeed() throws Exception {
+    private void fullSpeed(String name, IntFunction<String> orderingKey) throws Exception {
         long start = System.nanoTime();
-        int messages = sendForAWhile(PHASE);
+        int messages = sendForAWhile(PHASE, orderingKey);
         double sending = seconds(start);
         int arrivedMeanwhile = receiver.arrivals().size();
         drain();
         double total = seconds(start);
         check(messages);
-        System.out.printf("full speed: %.0f messages/s accepted, %.0f/s delivered meanwhile, %.0f/s delivered overall, "
-                + "backlog of %d worked off in %.1f s%n", messages / sending, arrivedMeanwhile / sending, messages / total,
+        System.out.printf("%s: %.0f messages/s accepted, %.0f/s delivered meanwhile, %.0f/s delivered overall, "
+                + "backlog of %d worked off in %.1f s%n", name, messages / sending, arrivedMeanwhile / sending, messages / total,
                 messages - arrivedMeanwhile, total - sending);
         receiver.reset();
     }
@@ -153,7 +157,7 @@ public final class Benchmark {
                     select error, count(*) as n from delivery_attempt where outcome <> 'DELIVERED' group by error) t""");
     }
 
-    private int sendForAWhile(Duration duration) throws Exception {
+    private int sendForAWhile(Duration duration, IntFunction<String> orderingKey) throws Exception {
         AtomicInteger sent = new AtomicInteger();
         Semaphore failures = new Semaphore(0);
         long end = System.nanoTime() + duration.toNanos();
@@ -162,7 +166,8 @@ public final class Benchmark {
                 clients.submit(() -> {
                     try {
                         while (System.nanoTime() < end) {
-                            send(sent.getAndIncrement());
+                            int number = sent.getAndIncrement();
+                            send(number, orderingKey.apply(number));
                         }
                     } catch (Exception e) {
                         failures.release();
@@ -178,11 +183,11 @@ public final class Benchmark {
         return sent.get();
     }
 
-    private Void send(int number) throws Exception {
+    private void send(int number, String orderingKey) throws Exception {
         node.json("POST", "/v1/consumers/shop-" + number % ENDPOINTS + "/messages", key,
                 "{\"eventType\":\"order.created\",\"payload\":{\"orderId\":" + number
-                        + ",\"total\":49.90,\"currency\":\"EUR\",\"customer\":\"jan@example.com\"}}");
-        return null;
+                        + ",\"total\":49.90,\"currency\":\"EUR\",\"customer\":\"jan@example.com\"}"
+                        + (orderingKey == null ? "" : ",\"orderingKey\":\"" + orderingKey + "\"") + "}");
     }
 
     private void drain() throws Exception {

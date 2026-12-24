@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** @param body the exact JSON text that receivers get */
-public record Message(UUID id, String eventType, @JsonRawValue String body, @Nullable String idempotencyKey,
+public record Message(UUID id, String eventType, @JsonRawValue String body, @Nullable String orderingKey,
+        @Nullable String idempotencyKey,
         Instant createdAt) {
 }

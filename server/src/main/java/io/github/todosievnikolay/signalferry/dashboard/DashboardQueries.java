@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +28,8 @@ import org.springframework.stereotype.Component;
 class DashboardQueries {
 
     private static final String DELIVERY = """
-            select d.id, d.message_id, m.event_type, m.test, d.endpoint_id, e.url, c.key as consumer_key, d.status,
+            select d.id, d.message_id, m.event_type, m.test, d.endpoint_id, e.url, c.key as consumer_key, d.ordering_key,
+                   d.status, d.blocked,
                    d.lease_id is not null and d.next_attempt_at > now() as leased, d.attempt_count, d.next_attempt_at,
                    d.last_status_code, d.last_error, d.created_at, e.status as endpoint_status, e.circuit_open_until
             from delivery d
@@ -238,6 +240,23 @@ class DashboardQueries {
                 .query(DashboardQueries::delivery).optional().orElseThrow(() -> new NotFoundException("delivery"));
     }
 
+    /** The first delivery in a line, for which all the others wait. */
+    record First(UUID id, String eventType) {
+    }
+
+    /** @return empty if this delivery is the first one itself, or is not in a line any more */
+    Optional<First> firstInLine(DeliveryRow row) {
+        if (row.orderingKey() == null || !row.blocked()) {
+            return Optional.empty();
+        }
+        return jdbc.sql("""
+                        select d.id, m.event_type from delivery d join message m on m.id = d.message_id
+                        where d.endpoint_id = :endpointId and d.ordering_key = :orderingKey and d.status = 'PENDING'
+                          and not d.blocked""")
+                .param("endpointId", row.endpointId()).param("orderingKey", row.orderingKey())
+                .query((rs, n) -> new First(rs.getObject("id", UUID.class), rs.getString("event_type"))).optional();
+    }
+
     /** The clocks of two nodes may differ a little; the exact condition is on created_at. */
     private static UUID lowestId(Instant from) {
         return Ids.lowestAt(from.minus(Duration.ofMinutes(5)));
@@ -246,7 +265,8 @@ class DashboardQueries {
     private static DeliveryRow delivery(ResultSet rs, int row) throws SQLException {
         return new DeliveryRow(rs.getObject("id", UUID.class), rs.getObject("message_id", UUID.class),
                 rs.getString("event_type"), rs.getBoolean("test"), rs.getObject("endpoint_id", UUID.class), rs.getString("url"),
-                rs.getString("consumer_key"), Delivery.Status.valueOf(rs.getString("status")), rs.getBoolean("leased"),
+                rs.getString("consumer_key"), rs.getString("ordering_key"),
+                Delivery.Status.valueOf(rs.getString("status")), rs.getBoolean("blocked"), rs.getBoolean("leased"),
                 rs.getInt("attempt_count"), rs.getObject("next_attempt_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("last_status_code", Integer.class), rs.getString("last_error"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),

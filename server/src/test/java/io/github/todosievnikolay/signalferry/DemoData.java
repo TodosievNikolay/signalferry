@@ -8,6 +8,7 @@ import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
 import io.github.todosievnikolay.signalferry.message.EventCatalogue;
 import io.github.todosievnikolay.signalferry.message.MessageService;
+import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
 import java.time.Duration;
 import java.time.Instant;
@@ -99,6 +100,11 @@ final class DemoData {
         for (Endpoint endpoint : List.of(books, kettle, coffee)) {
             String consumer = endpoint == books ? "shop-17" : endpoint == kettle ? "shop-23" : "shop-42";
             messages.sendTest(tenant, consumer, endpoint.id(), endpoint == kettle ? "order.paid" : null);
+        }
+        // the till is still broken, so the later events of this order wait for the first one
+        for (String event : List.of("order.created", "order.paid", "order.shipped")) {
+            messages.accept(tenant, context.getBean(LimitService.class).of(tenant), "shop-42", event,
+                    json.readTree("{\"orderId\":5120,\"total\":12.40,\"currency\":\"EUR\"}"), "order-5120", null);
         }
         return member;
     }

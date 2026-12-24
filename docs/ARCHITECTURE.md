@@ -64,6 +64,29 @@ one. One tenant gets at most half of the slots of a node (`max-in-flight-per-ten
 others. **Price:** an installation with a single tenant and slow receivers uses only half of its slots until this
 setting is raised.
 
+### Only the first delivery in a line is in the queue
+
+Deliveries with the same ordering key for the same endpoint stand in a line. Looking for earlier ones in every claim would be
+simple, but with a line of 100,000 waiting deliveries every search would read all of them. So a delivery that has to wait is
+marked as `blocked`, and the index of the queue does not contain it. Whoever finishes the first one unblocks the next in the
+same transaction. Measured with ten and with 100,000 waiting deliveries: a claim takes 0.4 to 0.7 ms and saving a result
+0.7 to 1.1 ms, the long line is not slower.
+
+That needs a lock. Otherwise a new message could see the first delivery unfinished at the moment when it is saved as
+finished, and wait for it forever. So everybody who changes a line takes a lock for the key first, and this also
+gives messages from two servers one clear order. The place in the line is a number from the database and not a time, because
+clocks differ. A unique index allows only one delivery per line that can be sent, in case the code is wrong: without the lock,
+the test fails at this index.
+
+Old messages are deleted, and the first one in a line may be among them. The clean-up looks for lines without a first
+delivery afterwards and repairs them. The same step follows when many failed deliveries are sent again, because one
+transaction cannot lock any number of lines.
+
+**Price:** a line can never be faster than the receiver: with an answer after 20 ms it is less than 50 events per second. An
+event that is never accepted holds up its line until all attempts are used, about three days, or until somebody skips it. If
+events come faster than that, the line grows, so what waits is deleted after the retention like everything else. And a
+receiver that has given no answer in time may still be working on an event when it gets the next one.
+
 ### Circuit breaker in the database
 
 After 5 failures in a row an endpoint rests for 30 s, then 1 min, up to 15 min, and gets one trial request each time.
@@ -357,7 +380,7 @@ stored nowhere as text.
 
 ## Known limits
 
-- The order of messages is not guaranteed.
+- The order of messages is only guaranteed if they have the same ordering key.
 - Nobody pays automatically: the operator changes plans by hand, and messages over a soft limit are only counted.
 - A new master key comes too late for somebody who has the old one and a copy of the database. Then the signing secrets
   have to be replaced as well, one endpoint after the other.

@@ -8,6 +8,7 @@ import io.github.todosievnikolay.signalferry.support.ServerTest;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,6 +99,37 @@ class MessageCleanupIT {
     }
 
     @Test
+    void aLineGoesOnWhenItsFirstMessagesAreDeleted() {
+        UUID endpoint = endpoint(api, "a");
+        List<UUID> line = Stream.generate(() -> inLine("order-1")).limit(3).toList();
+        UUID other = inLine("order-2");
+        expect(200, api.patch("/v1/consumers/a/endpoints/" + endpoint, "{\"status\":\"PAUSED\"}"));
+        makeOlder(line.get(0));
+        makeOlder(line.get(1));
+
+        cleanup.cleanUp();
+
+        assertThat(messages()).containsExactlyInAnyOrder(line.get(2), other);
+        assertThat(jdbc.sql("select count(*) from delivery where blocked").query(Integer.class).single()).isZero();
+    }
+
+    /** An event that a receiver never accepts holds up its line for days, and new ones may come faster than old ones go. */
+    @Test
+    void whatWaitsInALineIsNotKeptForeverEither() {
+        endpoint(api, "a");
+        UUID first = inLine("order-1");
+        UUID old = inLine("order-1");
+        UUID recent = inLine("order-1");
+        UUID trying = makeOlder(first);
+        makeOlder(old);
+
+        cleanup.cleanUp();
+
+        assertThat(messages()).containsExactlyInAnyOrder(trying, recent);
+        assertThat(jdbc.sql("select message_id from delivery where not blocked").query(UUID.class).single()).isEqualTo(trying);
+    }
+
+    @Test
     void aReplayAtTheSameMomentWins() {
         UUID endpoint = endpoint(api, "a");
         UUID message = message(endpoint, 31);
@@ -158,6 +190,25 @@ class MessageCleanupIT {
                         insert into delivery_attempt (id, delivery_id, number, outcome, duration_ms, started_at)
                         values (uuidv7(), :id, 1, 'REJECTED', 5, now())""").param("id", id).update();
         return id;
+    }
+
+    private UUID inLine(String orderingKey) {
+        return UUID.fromString(expect(202, api.post("/v1/consumers/a/messages",
+                "{\"eventType\":\"a.b\",\"payload\":{},\"orderingKey\":\"" + orderingKey + "\"}")).json().get("id").asString());
+    }
+
+    /** The age is in the id. */
+    private UUID makeOlder(UUID message) {
+        return transactions.execute(status -> {
+            UUID id = jdbc.sql("""
+                            insert into message (id, tenant_id, consumer_id, event_type, body, ordering_key, request_hash, created_at)
+                            select uuidv7(interval '-31 days'), tenant_id, consumer_id, event_type, body, ordering_key,
+                                   request_hash, now() - interval '31 days'
+                            from message where id = :id returning id""").param("id", message).query(UUID.class).single();
+            jdbc.sql("update delivery set message_id = :new where message_id = :old").param("new", id).param("old", message).update();
+            jdbc.sql("delete from message where id = :id").param("id", message).update();
+            return id;
+        });
     }
 
     private List<UUID> messages() {

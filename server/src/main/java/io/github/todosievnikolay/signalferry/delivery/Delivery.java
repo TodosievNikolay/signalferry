@@ -5,8 +5,12 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** @param nextAttemptAt null when the delivery is finished */
-public record Delivery(UUID id, UUID messageId, UUID endpointId, String eventType, Status status, int attempts,
+/**
+ * @param blocked       an earlier delivery with the same ordering key has to be finished first
+ * @param nextAttemptAt null when the delivery is finished or blocked
+ */
+public record Delivery(UUID id, UUID messageId, UUID endpointId, String eventType, @Nullable String orderingKey,
+        Status status, boolean blocked, int attempts,
         @Nullable Instant nextAttemptAt, @Nullable Integer lastStatusCode, @Nullable String lastError,
         Instant createdAt, @Nullable Instant completedAt) {
 

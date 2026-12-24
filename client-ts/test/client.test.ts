@@ -294,6 +294,20 @@ test("many calls at the same time leave a dead node together", async () => {
   assert.equal(server.requests.length, 25);
 });
 
+test("sends the ordering key only if there is one", async () => {
+  server.answer(202, ACCEPTED).answer(202, ACCEPTED);
+
+  await client.send("shop", MESSAGE);
+  await client.send("shop", { ...MESSAGE, orderingKey: "order 17" });
+
+  assert.deepEqual(server.requests.map((request) => JSON.parse(request.body)), [
+    { eventType: "order.created", payload: { total: 49.9 } },
+    { eventType: "order.created", payload: { total: 49.9 }, orderingKey: "order 17" },
+  ]);
+  await assert.rejects(client.send("shop", { ...MESSAGE, orderingKey: "" }), TypeError);
+  await assert.rejects(client.send("shop", { ...MESSAGE, orderingKey: "x".repeat(201) }), TypeError);
+});
+
 test("loads the next page only when it is needed", async () => {
   const consumer = (i: number) => ({ key: `shop-${i}`, name: "Shop", createdAt: TIME });
   const page = { data: [consumer(0), consumer(1)], nextCursor: ID };

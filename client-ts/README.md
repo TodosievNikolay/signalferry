@@ -22,6 +22,9 @@ const { secret } = await ferry.createEndpoint("shop-42", {
 await ferry.send("shop-42", { eventType: "order.created", payload: order, key: "order-17-created" });
 ```
 
+**Does the order matter?** Give events that belong together the same `orderingKey`, for example `order-17`. An endpoint gets
+the next one only when it has accepted the one before.
+
 **The key belongs to the event.** With the same key a message is delivered only once, so your application can send it again
 after a crash. Without one, the library makes up a random key, which protects only the repetitions within one call.
 

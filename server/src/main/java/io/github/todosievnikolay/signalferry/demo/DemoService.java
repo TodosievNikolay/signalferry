@@ -100,7 +100,7 @@ class DemoService {
             int order = ThreadLocalRandom.current().nextInt(1000, 10000);
             messages.accept(TENANT, limits.of(TENANT), visit.consumerKey(), "order.created",
                     json.createObjectNode().put("orderId", order).put("total", new BigDecimal("49.90")).put("currency", "EUR"),
-                    null);
+                    null, null);
         });
     }
 

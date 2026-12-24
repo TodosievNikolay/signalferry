@@ -38,7 +38,8 @@ class MessageController {
 
     record SendMessageRequest(
             @NotNull @Size(max = EventTypes.MAX_LENGTH) @Pattern(regexp = EventTypes.NAME_PATTERN) String eventType,
-            @NotNull JsonNode payload) {
+            @NotNull JsonNode payload,
+            @Nullable @Size(min = 1, max = 200) @Pattern(regexp = "[^\\x00]*") String orderingKey) {
     }
 
     record SendMessageResponse(UUID id, int deliveries) {
@@ -48,6 +49,10 @@ class MessageController {
      * Accepts an event for delivery. Send an {@code Idempotency-Key} header to make retries of this call safe: the
      * same key with the same message returns the first result and does not send the webhook twice. A key is
      * remembered as long as its message is kept, see {@code GET /v1/limits}.
+     *
+     * <p>Events are sent at the same time and may overtake each other. If their order matters, give them the same
+     * {@code orderingKey}, for example the number of the order they belong to: an endpoint gets the next one only after it
+     * has accepted the one before, or after all attempts have failed. Send them one after the other yourself, too.
      */
     @PostMapping("/v1/consumers/{consumer}/messages")
     ResponseEntity<SendMessageResponse> send(@AuthenticationPrincipal TenantPrincipal caller,
@@ -55,7 +60,7 @@ class MessageController {
             @RequestHeader(name = "Idempotency-Key", required = false) @Size(min = 1, max = 200) String idempotencyKey,
             @Valid @RequestBody SendMessageRequest request) {
         MessageService.Accepted accepted = messages.accept(caller.tenantId(), caller.limits(), consumer,
-                request.eventType(), request.payload(), idempotencyKey);
+                request.eventType(), request.payload(), request.orderingKey(), idempotencyKey);
         return ResponseEntity.accepted()
                 .header(REPLAYED_HEADER, Boolean.toString(accepted.replayed()))
                 .body(new SendMessageResponse(accepted.id(), accepted.deliveries()));

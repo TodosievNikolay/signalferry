@@ -67,6 +67,7 @@ class DeliveryPages {
         DeliveryRow row = find(scope, id);
         model.addAttribute("delivery", row);
         model.addAttribute("attempts", deliveries.get(scope.tenantId(), id).attempts().reversed());
+        model.addAttribute("first", queries.firstInLine(row).orElse(null));
         model.addAttribute("body", messages.get(scope.tenantId(), row.messageId()).body());
         return "delivery";
     }
@@ -80,8 +81,19 @@ class DeliveryPages {
             }
             deliveries.retry(scope.tenantId(), id);
         } catch (ConflictException e) {
-            redirect.addFlashAttribute("problem", "An attempt is running right now. Wait for its result first.");
+            redirect.addFlashAttribute("problem", EndpointPages.sentence(e.getMessage()));
         } catch (TooManyRequestsException e) {
+            redirect.addFlashAttribute("problem", EndpointPages.sentence(e.getMessage()));
+        }
+        return "redirect:" + scope.delivery(id);
+    }
+
+    @PostMapping({"/app/deliveries/{id}/skip", "/portal/deliveries/{id}/skip"})
+    String skip(@RequestAttribute Scope scope, @PathVariable UUID id, RedirectAttributes redirect) {
+        find(scope, id);
+        try {
+            deliveries.skip(scope.tenantId(), id);
+        } catch (ConflictException e) {
             redirect.addFlashAttribute("problem", EndpointPages.sentence(e.getMessage()));
         }
         return "redirect:" + scope.delivery(id);

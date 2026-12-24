@@ -305,6 +305,27 @@ class SignalFerryClientTest {
     }
 
     @Test
+    void sendsTheOrderingKeyOnlyIfThereIsOne() {
+        server.answer(202, ACCEPTED).answer(202, ACCEPTED);
+
+        client.send("shop", MESSAGE);
+        client.send("shop", MESSAGE.withOrderingKey("order \"17\""));
+        List<String> bodies = List.of(server.requests.get(0).body(), server.requests.get(1).body());
+
+        assertThat(bodies.get(0)).doesNotContain("orderingKey");
+        assertThat(bodies.get(1)).isEqualTo("""
+                {"eventType":"order.created","payload":{"total":49.90},"orderingKey":"order \\"17\\""}""");
+        // the methods can be called in any order
+        assertThat(MESSAGE.withOrderingKey("17").withKey("other").orderingKey()).isEqualTo("17");
+    }
+
+    @Test
+    void refusesOrderingKeysThatTheServerWouldRefuse() {
+        assertThatIllegalArgumentException().isThrownBy(() -> MESSAGE.withOrderingKey(""));
+        assertThatIllegalArgumentException().isThrownBy(() -> MESSAGE.withOrderingKey("x".repeat(201)));
+    }
+
+    @Test
     void refusesAPayloadThatIsNotJson() {
         assertThatIllegalArgumentException().isThrownBy(() -> Message.of("order.created", "{}, \"eventType\": \"x\""))
                 .withMessage("the payload is not JSON: unexpected character at position 2");

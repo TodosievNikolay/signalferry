@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -142,7 +143,7 @@ class DashboardIT {
             assertThat(stranger.get(page).text()).as(page).doesNotContain(URL, "private.event", keyId, invitation, "Acme");
         }
         for (String action : List.of(path + "/test", path + "/pause", path + "/activate", path + "/replay",
-                path + "/rotate-secret", path + "/edit", path + "/delete", delivery + "/retry", "/app/keys/" + keyId + "/revoke",
+                path + "/rotate-secret", path + "/edit", path + "/delete", delivery + "/retry", delivery + "/skip", "/app/keys/" + keyId + "/revoke",
                 "/app/team/invitations/" + invitation + "/withdraw", "/app/team/" + member.id() + "/remove", "/app/team/" + member.id() + "/role")) {
             assertThat(stranger.submit("/app", action, "role", "VIEWER", "hours", "24", "url", URL, "description", "", "eventTypes", "").status())
                     .as(action).isEqualTo(404);
@@ -314,6 +315,36 @@ class DashboardIT {
         browser.submit(path, path + "/replay", "hours", "72");
         assertThat(browser.get(path).text()).contains("1 delivery is sent again.");
         assertThat(api.deliveryOf(second).get("status").asString()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void anEventInLineShowsWhatItWaitsForAndTheFirstOneCanBeSkipped() {
+        shopWithEndpoint();
+        List<UUID> line = Stream.of("order.created", "order.paid", "order.shipped").map(event -> UUID.fromString(Api.expect(202,
+                api.post("/v1/consumers/shop/messages", "{\"eventType\":\"" + event + "\",\"payload\":{},\"orderingKey\":\"<order 17>\"}"))
+                .json().get("id").asString())).toList();
+        String first = deliveryPath(line.get(0));
+        String second = deliveryPath(line.get(1));
+
+        assertThat(browser.get("/app/deliveries").text()).contains("In line", "Waiting");
+        assertThat(browser.get(first).text()).contains("The first attempt is after", "Send now", "Skip this event", "&lt;order 17&gt;")
+                .doesNotContain("<order 17>");
+        Page waiting = browser.get(second);
+        assertThat(waiting.text()).contains("It is sent after <a href=\"" + first + "\">order.created</a>", "Skip this event", "data-live")
+                .doesNotContain("Send now");
+        // from a page that was opened before
+        browser.submit(second, second + "/retry");
+        assertThat(browser.get(second).text()).contains("An earlier event with the same ordering key comes first.");
+
+        assertThat(browser.submit(first, first + "/skip").location()).isEqualTo(first);
+        assertThat(browser.get(first).text()).contains("Somebody has skipped it,", "Send again").doesNotContain("Skip this event", "data-live");
+        assertThat(browser.get(second).text()).contains("Send now").doesNotContain("It is sent after");
+        assertThat(browser.get(deliveryPath(line.get(2))).text()).contains("It is sent after <a href=\"" + second + "\">order.paid</a>");
+        // twice from two windows
+        browser.submit(second, first + "/skip");
+        assertThat(browser.get(first).text()).contains("This delivery is already finished.");
+        // without a key nobody waits, so there is nothing to skip
+        assertThat(browser.get(deliveryPath(api.send("shop", "a.b", "{}"))).text()).doesNotContain("Skip this event", "Ordering key");
     }
 
     @Test

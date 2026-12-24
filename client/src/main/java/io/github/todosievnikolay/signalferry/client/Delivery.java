@@ -7,13 +7,14 @@ import java.util.UUID;
 /**
  * One message on its way to one endpoint.
  *
- * @param nextAttemptAt  null when the delivery is finished
+ * @param orderingKey    see {@link Message#withOrderingKey}, or null
+ * @param nextAttemptAt  null when the delivery is finished, or while an earlier one with the same ordering key is not
  * @param lastStatusCode null if the receiver has not answered
  * @param lastError      null if there was no error
  * @param completedAt    null until the delivery is finished
  */
-public record Delivery(UUID id, UUID messageId, UUID endpointId, String eventType, Status status, int attempts,
-        Instant nextAttemptAt, Integer lastStatusCode, String lastError, Instant createdAt, Instant completedAt) {
+public record Delivery(UUID id, UUID messageId, UUID endpointId, String eventType, String orderingKey, Status status,
+        int attempts, Instant nextAttemptAt, Integer lastStatusCode, String lastError, Instant createdAt, Instant completedAt) {
 
     public enum Status {
         PENDING, SUCCEEDED, FAILED,
@@ -56,7 +57,7 @@ public record Delivery(UUID id, UUID messageId, UUID endpointId, String eventTyp
 
     static Delivery read(Json.Fields fields) {
         return new Delivery(fields.id("id"), fields.id("messageId"), fields.id("endpointId"), fields.text("eventType"),
-                fields.oneOf("status", Status.class, Status.UNKNOWN), fields.number("attempts"),
+                fields.text("orderingKey"), fields.oneOf("status", Status.class, Status.UNKNOWN), fields.number("attempts"),
                 fields.time("nextAttemptAt"), fields.number("lastStatusCode"), fields.text("lastError"),
                 fields.time("createdAt"), fields.time("completedAt"));
     }

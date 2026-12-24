@@ -16,12 +16,16 @@
                 <th:block th:case="'SENDING'">The request is on its way.</th:block>
                 <th:block th:case="'WAITING'"><th:block th:if="${delivery.attempts() == 0}">The first attempt is after</th:block><th:block th:unless="${delivery.attempts() == 0}">The next attempt is after</th:block>
                     <time th:replace="~{parts :: moment(${delivery.nextAttemptAt()})}"></time></th:block>
+                <th:block th:case="'IN_LINE'"><th:block th:if="${first != null}">It is sent after <a th:href="@{${scope.delivery(first.id())}}" th:text="${first.eventType()}">order.created</a>, an earlier event with the same ordering key.</th:block><th:block th:if="${first == null}">It is sent after earlier events with the same ordering key.</th:block></th:block>
                 <th:block th:case="'ON_HOLD'">The endpoint is switched off. The delivery goes on when somebody activates it.</th:block>
-                <th:block th:case="'FAILED'">All attempts are used up, so nothing more is sent by itself.</th:block>
+                <th:block th:case="'FAILED'" th:text="${delivery.skipped()} ? 'Somebody has skipped it, so nothing more is sent by itself.' : 'All attempts are used up, so nothing more is sent by itself.'"></th:block>
             </p>
             <div class="actions" th:unless="${delivery.state().name() == 'SENDING'}">
-                <form th:if="${role.canEdit()}" th:action="@{${scope.delivery(delivery.id()) + '/retry'}}" method="post">
+                <form th:if="${role.canEdit() and delivery.state().name() != 'IN_LINE'}" th:action="@{${scope.delivery(delivery.id()) + '/retry'}}" method="post">
                     <button class="button" th:classappend="${delivery.state().name() == 'DELIVERED'} ? 'quiet'" type="submit" th:text="${delivery.finished()} ? 'Send again' : 'Send now'">Send again</button></form>
+                <!-- the events behind it wait for it, so there has to be a way out -->
+                <form th:if="${role.canEdit() and delivery.orderingKey() != null and !delivery.finished()}" th:action="@{${scope.delivery(delivery.id()) + '/skip'}}" method="post">
+                    <button class="button quiet" type="submit">Skip this event</button></form>
             </div>
         </div>
         <h2>Attempts</h2>
@@ -48,6 +52,7 @@
     <p class="soft">Line breaks are added here for reading. The request has the original text, and the signature covers exactly that.</p>
     <dl class="facts">
         <div><dt>Created</dt><dd><time th:replace="~{parts :: moment(${delivery.createdAt()})}"></time></dd></div>
+        <div th:if="${delivery.orderingKey() != null}"><dt>Ordering key</dt><dd class="code-text" th:text="${delivery.orderingKey()}"></dd></div>
         <div><dt>Header webhook-id</dt><dd class="code-text" th:text="${delivery.messageId()}"></dd></div>
         <div><dt>Delivery id</dt><dd class="code-text" th:text="${delivery.id()}"></dd></div>
     </dl>
