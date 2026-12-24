@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.delivery;
 
+import io.github.todosievnikolay.signalferry.tenant.KeyRight;
+import io.github.todosievnikolay.signalferry.tenant.NeedsRight;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
 import io.github.todosievnikolay.signalferry.web.Page;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,6 +38,7 @@ class DeliveryController {
     }
 
     @GetMapping("/v1/deliveries")
+    @NeedsRight(KeyRight.READ)
     Page<Delivery> list(@AuthenticationPrincipal TenantPrincipal caller,
             @RequestParam(required = false) UUID messageId, @RequestParam(required = false) UUID endpointId,
             @RequestParam(required = false) Delivery.Status status, @RequestParam(required = false) UUID cursor,
@@ -45,11 +48,13 @@ class DeliveryController {
 
     /** The delivery with every attempt: status codes, errors, durations and the start of each answer. */
     @GetMapping("/v1/deliveries/{id}")
+    @NeedsRight(KeyRight.READ)
     Delivery.Details get(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable UUID id) {
         return deliveries.get(caller.tenantId(), id);
     }
 
     @PostMapping("/v1/deliveries/{id}/retry")
+    @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     Delivery retry(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable UUID id) {
         return deliveries.retry(caller.tenantId(), id);
@@ -60,11 +65,13 @@ class DeliveryController {
      * days until an event has failed for good.
      */
     @PostMapping("/v1/deliveries/{id}/skip")
+    @NeedsRight(KeyRight.MANAGE)
     Delivery skip(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable UUID id) {
         return deliveries.skip(caller.tenantId(), id);
     }
 
     @PostMapping("/v1/consumers/{consumer}/endpoints/{id}/replay-failed")
+    @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     ReplayResponse replayFailed(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
             @PathVariable UUID id, @Valid @RequestBody ReplayRequest request) {

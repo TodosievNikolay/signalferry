@@ -168,6 +168,7 @@ legend { padding: 0; font-weight: 500; }
 .choices li .check { align-items: start; }
 .choices li input { margin-top: 2px; }
 .choices .example { margin-left: 28px; }
+.choices .hint { margin-top: 8px; }
 /* white in the dark mode too: many scanners cannot read an inverted code */
 .qr { display: block; border: 1px solid var(--line); border-radius: 6px; }
 
@@ -190,6 +191,7 @@ legend { padding: 0; font-weight: 500; }
 summary { cursor: pointer; }
 .settings summary { padding: 11px 2px; }
 .settings details form { max-width: 560px; padding: 2px 0 20px 20px; }
+.inline summary { white-space: nowrap; }
 .inline form { display: grid; gap: 8px; justify-items: start; padding: 6px 0; }
 
 /* events */

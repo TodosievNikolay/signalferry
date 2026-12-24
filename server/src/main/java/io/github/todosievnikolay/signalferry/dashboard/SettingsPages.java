@@ -8,6 +8,7 @@ import io.github.todosievnikolay.signalferry.account.Member;
 import io.github.todosievnikolay.signalferry.account.Role;
 import io.github.todosievnikolay.signalferry.account.SecondFactors;
 import io.github.todosievnikolay.signalferry.mail.Mails;
+import io.github.todosievnikolay.signalferry.tenant.KeyRight;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
@@ -15,6 +16,7 @@ import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -48,19 +50,44 @@ class SettingsPages {
         this.mails = mails;
     }
 
+    /**
+     * The form for a new key.
+     *
+     * @param everything the other choice is a list of rights
+     */
+    public record KeyForm(String name, boolean everything, Set<KeyRight> rights) {
+
+        /** Most applications need no more, and the harmless choice should be the one that needs no thinking. */
+        static final KeyForm EMPTY = new KeyForm("", false, Set.of(KeyRight.SEND));
+    }
+
     @GetMapping("/app/keys")
     String keys(@AuthenticationPrincipal Member member, Model model) {
+        return keys(member, KeyForm.EMPTY, Map.of(), model);
+    }
+
+    private String keys(Member member, KeyForm form, Map<String, String> errors, Model model) {
         model.addAttribute("keys", tenants.listKeys(member.tenantId()));
+        model.addAttribute("rights", KeyRight.values());
+        model.addAttribute("form", form);
+        model.addAttribute("errors", errors);
         return "keys";
     }
 
     /** No redirect, for the same reason as with signing secrets: the key is shown once and stored nowhere. */
     @PostMapping("/app/keys")
     @RequiresRole(Role.OWNER)
-    String createKey(@AuthenticationPrincipal Member member, @RequestParam String name, Model model) {
+    String createKey(@AuthenticationPrincipal Member member, @RequestParam String name,
+            @RequestParam(defaultValue = "some") String access, @RequestParam(defaultValue = "") Set<KeyRight> rights,
+            Model model, HttpServletResponse response) {
         String text = name.replace("\0", "").strip();
         text = text.isEmpty() ? "unnamed" : text.substring(0, Math.min(text.length(), MAX_NAME));
-        model.addAttribute("created", tenants.createKey(member.tenantId(), text));
+        boolean everything = access.equals("every");
+        if (!everything && rights.isEmpty()) {
+            response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
+            return keys(member, new KeyForm(name, false, rights), Map.of("rights", "Choose at least one."), model);
+        }
+        model.addAttribute("created", tenants.createKey(member.tenantId(), text, everything ? null : rights));
         return keys(member, model);
     }
 

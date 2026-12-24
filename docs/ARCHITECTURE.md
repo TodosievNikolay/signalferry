@@ -287,6 +287,26 @@ Only owners create API keys, because a key goes on working after its creator has
 remove their own membership. That is enough to keep at least one owner in every team, together with a lock for two
 owners who remove each other at the same moment.
 
+### An API key gets only what it needs, and new calls are closed for it
+
+A key lies in the configuration of an application for years, and that is where keys get stolen. One that can do
+everything lets a stranger add an endpoint and read all events from then on. So a key has either no limits or some of
+four rights: `SEND`, `READ`, `PORTAL` and `MANAGE`. In the dashboard, `SEND` is chosen from the start.
+
+- Every call of the API names its right, and one place checks it before the body is read. A call that somebody forgets to
+  mark needs a key without limits, and a test compares all calls that exist with a list.
+- There is no right for API keys. A key that can create others could give itself everything.
+- `SEND` includes creating consumers and describing events, because applications do that when they start. It would be
+  no gain if every application needed `MANAGE` for it.
+- `PORTAL` is a right of its own and as dangerous as `MANAGE`: a link into the portal is enough to add an endpoint.
+- Rights never change, so a key that is in use cannot suddenly fail or suddenly do more. Whoever needs other rights
+  creates another key.
+- The API creates keys without limits if nothing else is asked for, as it did before there were rights.
+- Whether a key is still used is written down at most once a minute, so sending gets no additional write per message.
+
+**Price:** the rights count for all consumers. A version of SignalFerry from before this change does not know them, so after
+going back to one, every key can do everything.
+
 ### Somebody who still owes the code is not a member
 
 After the right password, an account with a second factor gets a session with a principal of another type. Every page
@@ -394,7 +414,7 @@ stored nowhere as text.
 
 ## Security
 
-- API keys are random and only their SHA-256 is stored.
+- API keys are random and only their SHA-256 is stored. Give each application its own with the rights it needs.
 - Signing secrets are encrypted with AES-256-GCM. The endpoint id is part of the authenticated data, so a ciphertext
   copied to another endpoint cannot be read.
 - Templates are written by strangers. They can read nothing but the event and its id, and their work is limited.
@@ -425,7 +445,7 @@ stored nowhere as text.
 - In the portal, customers see the descriptions of their endpoints, also those that the team has written.
 - All customers of a tenant see the same list of events. An event that only some of them may know about should not be in it.
 - Customers get no emails about their endpoints. Only the team does.
-- An API key can do everything that an editor can, for all consumers. There are no keys that can only send or only read.
+- The rights of an API key count for all consumers. There are no keys for a single one, and none that expire by themselves.
 - Viewers see the payloads of messages too.
 - An owner sees who has a second factor, but cannot demand it from the team yet.
 - The codes of the second factor need a server clock that is right to within half a minute.

@@ -6,9 +6,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -86,15 +88,24 @@ class TenantController {
      * The answer to a message over the limit per month is 402, unless the limit is soft.
      */
     @GetMapping("/v1/limits")
+    @NeedsRight({})
     TenantLimits limits(@AuthenticationPrincipal TenantPrincipal caller) {
         return caller.limits();
     }
 
+    record KeyRequest(@NotBlank @Size(max = 200) @Pattern(regexp = "[^\\x00]*") String name,
+            @Nullable @Size(min = 1) Set<@NotNull KeyRight> rights) {
+    }
+
+    /**
+     * Without {@code rights} the key may do everything, also create other keys. Give an application only what it needs,
+     * usually {@code ["SEND"]}. The rights of a key never change.
+     */
     @PostMapping("/v1/api-keys")
     @ResponseStatus(HttpStatus.CREATED)
     TenantService.NewApiKey createKey(@AuthenticationPrincipal TenantPrincipal caller,
-            @Valid @RequestBody NameRequest request) {
-        return tenants.createKey(caller.tenantId(), request.name());
+            @Valid @RequestBody KeyRequest request) {
+        return tenants.createKey(caller.tenantId(), request.name(), request.rights());
     }
 
     @GetMapping("/v1/api-keys")

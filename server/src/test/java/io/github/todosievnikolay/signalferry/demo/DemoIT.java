@@ -77,12 +77,13 @@ class DemoIT {
     void aVisitorSeesAnEventArriveWithTheRightSignature() {
         Page answer = browser.submit("/", "/demo/send");
 
-        Page page = awaitPage(browser, text -> text.contains("the signature is right"));
+        // the attempt can be on the page a moment before the new state of the delivery is
+        Page page = awaitPage(browser, text -> text.contains("the signature is right") && !text.contains("data-live"));
 
         assertThat(answer.status()).isEqualTo(302);
         assertThat(answer.location()).isEqualTo("/");
         assertThat(page.text()).contains("Attempt 1: ", "HTTP 200", "webhook-id: ", "webhook-signature: v1,",
-                "&quot;type&quot;:&quot;order.created&quot;").doesNotContain("data-live");
+                "&quot;type&quot;:&quot;order.created&quot;");
         // the request has left the server and has come in again like one from outside
         assertThat(PROXY.requests).isEqualTo(1);
     }

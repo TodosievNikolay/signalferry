@@ -63,7 +63,7 @@ class PortalIT {
         String email = UUID.randomUUID() + "@example.com";
         member = accounts.signUp("Acme", email, Browser.PASSWORD);
         team = new Browser(port).signIn(email, Browser.PASSWORD);
-        api = new Api(port, team.submit("/app/keys", "/app/keys", "name", "test").find("<code>(sf_[^<]+)</code>"));
+        api = new Api(port, team.submit("/app/keys", "/app/keys", "name", "test", "access", "every").find("<code>(sf_[^<]+)</code>"));
         Api.expect(200, api.put("/v1/consumers/shop-1", "{\"name\":\"First shop\"}"));
         Api.expect(200, api.put("/v1/consumers/shop-2", "{\"name\":\"Second shop\"}"));
         customer = enter(link("shop-1", "{}"));

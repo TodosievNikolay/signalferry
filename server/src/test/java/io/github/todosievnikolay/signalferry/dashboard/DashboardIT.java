@@ -52,7 +52,7 @@ class DashboardIT {
     }
 
     private String createKey(String name) {
-        return browser.submit("/app/keys", "/app/keys", "name", name).find("<code>(sf_[^<]+)</code>");
+        return browser.submit("/app/keys", "/app/keys", "name", name, "access", "every").find("<code>(sf_[^<]+)</code>");
     }
 
     private String endpointPath(Api.CreatedEndpoint endpoint) {
@@ -230,6 +230,28 @@ class DashboardIT {
 
         assertThat(new Api(port, key).get("/v1/consumers").status()).isEqualTo(401);
         assertThat(browser.get("/app/keys").text()).contains("Key revoked.", "Revoked <time");
+    }
+
+    @Test
+    void aNewKeyMaySendAndNothingElseUnlessSomebodyChoosesMore() {
+        String form = browser.get("/app/keys").text();
+        assertThat(form).containsPattern("value=\"some\" checked").containsPattern("value=\"SEND\" checked")
+                .doesNotContainPattern("value=\"(READ|PORTAL|MANAGE|every)\" checked");
+
+        Page none = browser.submit("/app/keys", "/app/keys", "name", "till", "access", "some");
+        assertThat(none.status()).isEqualTo(422);
+        assertThat(none.text()).contains("Choose at least one.", "value=\"till\"", "What may it do?")
+                .doesNotContain("Copy it now", "<td>till</td>");
+
+        Page created = browser.submit("/app/keys", "/app/keys", "name", "till", "access", "some", "rights", "READ", "rights", "SEND");
+        Api till = new Api(port, created.find("<code>(sf_[^<]+)</code>"));
+        assertThat(created.text()).contains("Send events, read", "Everything", "Not seen yet");
+        assertThat(till.get("/v1/consumers").status()).isEqualTo(200);
+        assertThat(till.get("/v1/api-keys").status()).isEqualTo(403);
+        assertThat(browser.get("/app/keys").text()).as("only the first key was never used")
+                .containsPattern("(?s)<td>till</td>.*Not seen yet").containsOnlyOnce("Not seen yet");
+        assertThat(browser.submit("/app/keys", "/app/keys", "name", "odd", "rights", "KEYS").status()).isEqualTo(404);
+        assertThat(browser.get("/app/keys").text()).doesNotContain("<td>odd</td>");
     }
 
     private int inSessions(String text) {

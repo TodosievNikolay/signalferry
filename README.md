@@ -103,6 +103,26 @@ curl -s -X PUT localhost:8086/admin/tenants/$TENANT_ID/limits -H "Authorization:
      -H 'Content-Type: application/json' -d '{"messagesPerSecond": 500, "retentionDays": 90}'
 ```
 
+### Keys that can do less
+
+The key that comes with a new tenant can do everything. Give your applications others, so a stolen one does less harm.
+This one can send events and nothing else:
+
+```bash
+curl -s localhost:8086/v1/api-keys -H "Authorization: Bearer $KEY" \
+     -H 'Content-Type: application/json' -d '{"name": "shop backend", "rights": ["SEND"]}'
+```
+
+| Right | |
+|---|---|
+| `SEND` | Send events, create consumers, describe events for the list |
+| `READ` | Read consumers, endpoints, messages with their payloads, deliveries and the usage |
+| `PORTAL` | Create links into the [portal](#portal-for-your-customers), and end the access |
+| `MANAGE` | Add, change and delete endpoints, send again, delete consumers |
+
+Only a key without `rights` can create and revoke keys. Every call in the API documentation at `/docs` says what it needs,
+and a key without that right gets a 403.
+
 ### Plans for paying customers
 
 Do other companies sign up at your installation? With `SPRING_PROFILES_ACTIVE=hosted` every tenant has a plan, and new ones
@@ -190,7 +210,8 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 - Pause endpoints, replace signing secrets, replay everything that failed during an outage
 - Templates for the body, with a preview that shows a real event while you type
 - A list of your events with descriptions and examples, from which customers choose
-- API keys, invitations, and a team with three roles: owners, editors, and viewers who can only look
+- API keys that can do only what an application needs, and when each of them was last used
+- Invitations, and a team with three roles: owners, editors, and viewers who can only look
 - A second factor for signing in: codes from any authenticator app, and recovery codes for a lost phone
 - Emails when an endpoint keeps failing and when it is switched off, never more than one per hour
 - How many messages you have sent this month, and how many you may send

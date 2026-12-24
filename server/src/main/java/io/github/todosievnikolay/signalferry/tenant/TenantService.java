@@ -6,14 +6,22 @@ import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
 import java.security.SecureRandom;
+import java.sql.Array;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +31,7 @@ public class TenantService {
     private static final String KEY_PREFIX = "sf_";
     private static final int VISIBLE_CHARS = 10;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String UNSEEN = "(k.last_used_at is null or k.last_used_at < now() - interval '1 minute')";
 
     private final JdbcClient jdbc;
     private final LimitService limits;
@@ -39,14 +48,17 @@ public class TenantService {
     public record Listed(UUID id, String name, Instant createdAt, long messages, TenantLimits limits) {
     }
 
-    /** @param key the full key; this is the only time it is shown */
-    public record NewApiKey(UUID id, String name, String key) {
+    /**
+     * @param key    the full key; this is the only time it is shown
+     * @param rights null: it may do everything
+     */
+    public record NewApiKey(UUID id, String name, @Nullable Set<KeyRight> rights, String key) {
     }
 
     @Transactional
     public NewTenant createTenant(String name) {
         UUID id = create(name);
-        return new NewTenant(id, name, createKey(id, "default").key());
+        return new NewTenant(id, name, createKey(id, "default", null).key());
     }
 
     /** Without an API key: people who sign up in the dashboard create their keys there. */
@@ -84,34 +96,47 @@ public class TenantService {
     /**
      * Stores a plain SHA-256 of the key. A slow password hash is not needed: the key has 256 random bits, so nobody
      * can guess it from the hash, and the hash is computed on every request.
+     *
+     * @param rights at least one, or null for everything
      */
     @Transactional
-    public NewApiKey createKey(UUID tenantId, String name) {
+    public NewApiKey createKey(UUID tenantId, String name, @Nullable Set<KeyRight> rights) {
         byte[] random = new byte[32];
         RANDOM.nextBytes(random);
         String key = KEY_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(random);
         UUID id = Ids.next();
         jdbc.sql("""
-                        insert into api_key (id, tenant_id, name, prefix, key_hash)
-                        values (:id, :tenantId, :name, :prefix, :hash)""")
+                        insert into api_key (id, tenant_id, name, rights, prefix, key_hash)
+                        values (:id, :tenantId, :name, :rights::text[], :prefix, :hash)""")
                 .param("id", id).param("tenantId", tenantId).param("name", name)
+                .param("rights", rights == null ? null
+                        : new SqlArrayValue("text", rights.stream().sorted().map(KeyRight::name).toArray()))
                 .param("prefix", key.substring(0, VISIBLE_CHARS)).param("hash", Hashing.sha256(key))
                 .update();
-        return new NewApiKey(id, name, key);
+        return new NewApiKey(id, name, rights, key);
     }
 
     public List<ApiKey> listKeys(UUID tenantId) {
         return jdbc.sql("""
-                        select id, name, prefix, created_at, revoked_at from api_key
+                        select id, name, prefix, rights, created_at, last_used_at, revoked_at from api_key
                         where tenant_id = :tenantId order by id desc""")
                 .param("tenantId", tenantId)
-                .query((rs, row) -> {
-                    OffsetDateTime revokedAt = rs.getObject("revoked_at", OffsetDateTime.class);
-                    return new ApiKey(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("prefix"),
-                            rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                            revokedAt == null ? null : revokedAt.toInstant());
-                })
+                .query((rs, row) -> new ApiKey(rs.getObject("id", UUID.class), rs.getString("name"),
+                        rs.getString("prefix"), rights(rs),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                        instant(rs, "last_used_at"), instant(rs, "revoked_at")))
                 .list();
+    }
+
+    private static @Nullable Instant instant(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
+    }
+
+    private static @Nullable Set<KeyRight> rights(ResultSet rs) throws SQLException {
+        Array names = rs.getArray("rights");
+        return names == null ? null : Arrays.stream((String[]) names.getArray()).map(KeyRight::valueOf)
+                .collect(Collectors.toCollection(() -> EnumSet.noneOf(KeyRight.class)));
     }
 
     @Transactional
@@ -134,12 +159,24 @@ public class TenantService {
     }
 
     public Optional<TenantPrincipal> authenticate(String key) {
-        return jdbc.sql("select k.tenant_id, k.id, " + LimitService.COLUMNS + """
+        Optional<Found> found = jdbc.sql("select k.tenant_id, k.id, k.rights, " + UNSEEN + " as unseen, "
+                        + LimitService.COLUMNS + """
                          from api_key k join tenant t on t.id = k.tenant_id
                         where k.key_hash = :hash and k.revoked_at is null""")
                 .param("hash", Hashing.sha256(key))
-                .query((rs, row) -> new TenantPrincipal(rs.getObject("tenant_id", UUID.class),
-                        rs.getObject("id", UUID.class), limits.read(rs)))
+                .query((rs, row) -> new Found(new TenantPrincipal(rs.getObject("tenant_id", UUID.class),
+                        rs.getObject("id", UUID.class), rights(rs), limits.read(rs)), rs.getBoolean("unseen")))
                 .optional();
+        found.filter(Found::unseen).ifPresent(it -> remember(it.caller().apiKeyId()));
+        return found.map(Found::caller);
+    }
+
+    private record Found(TenantPrincipal caller, boolean unseen) {
+    }
+
+    /** One write in a minute and not one per request. Of many requests at the same time one writes, and none waits. */
+    private void remember(UUID keyId) {
+        jdbc.sql("update api_key set last_used_at = now() where id in (select k.id from api_key k where k.id = :id and "
+                + UNSEEN + " for update skip locked)").param("id", keyId).update();
     }
 }

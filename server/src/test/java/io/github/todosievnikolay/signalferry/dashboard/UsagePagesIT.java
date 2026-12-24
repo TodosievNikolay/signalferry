@@ -38,7 +38,7 @@ class UsagePagesIT {
         String email = UUID.randomUUID() + "@example.com";
         tenant = accounts.signUp("Acme", email, PASSWORD).tenantId();
         team = new Browser(port).signIn(email, PASSWORD);
-        api = new Api(port, team.submit("/app/keys", "/app/keys", "name", "test").find("<code>(sf_[^<]+)</code>"));
+        api = new Api(port, team.submit("/app/keys", "/app/keys", "name", "test", "access", "every").find("<code>(sf_[^<]+)</code>"));
         api.createConsumer("shop");
     }
 

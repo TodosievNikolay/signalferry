@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.consumer;
 
+import io.github.todosievnikolay.signalferry.tenant.KeyRight;
+import io.github.todosievnikolay.signalferry.tenant.NeedsRight;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
 import io.github.todosievnikolay.signalferry.web.Page;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -37,23 +39,27 @@ class ConsumerController {
     }
 
     @PutMapping("/{consumer}")
+    @NeedsRight({KeyRight.SEND, KeyRight.MANAGE})
     Consumer put(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
             @Valid @RequestBody PutConsumerRequest request) {
         return consumers.put(caller.tenantId(), consumer, request.name());
     }
 
     @GetMapping("/{consumer}")
+    @NeedsRight(KeyRight.READ)
     Consumer get(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer) {
         return consumers.get(caller.tenantId(), consumer);
     }
 
     @GetMapping
+    @NeedsRight(KeyRight.READ)
     Page<Consumer> list(@AuthenticationPrincipal TenantPrincipal caller, @RequestParam(required = false) UUID cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(Page.MAX_LIMIT) int limit) {
         return consumers.list(caller.tenantId(), cursor, limit);
     }
 
     @DeleteMapping("/{consumer}")
+    @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer) {
         consumers.delete(caller.tenantId(), consumer);

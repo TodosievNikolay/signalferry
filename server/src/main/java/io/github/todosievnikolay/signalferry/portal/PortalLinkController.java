@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.portal;
 
+import io.github.todosievnikolay.signalferry.tenant.KeyRight;
+import io.github.todosievnikolay.signalferry.tenant.NeedsRight;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -41,6 +43,7 @@ class PortalLinkController {
     }
 
     @PostMapping
+    @NeedsRight(KeyRight.PORTAL)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a link into the portal", description = """
             Whoever opens it can manage the endpoints of this consumer and see its deliveries, without an account. \
@@ -53,6 +56,7 @@ class PortalLinkController {
     }
 
     @DeleteMapping
+    @NeedsRight(KeyRight.PORTAL)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "End all access to the portal", description = """
             All links of this consumer stop working, and everybody who came in through one is signed out at once.""")

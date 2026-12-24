@@ -8,6 +8,7 @@ import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
 import io.github.todosievnikolay.signalferry.message.EventCatalogue;
 import io.github.todosievnikolay.signalferry.message.MessageService;
+import io.github.todosievnikolay.signalferry.tenant.KeyRight;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
 import java.time.Duration;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -53,8 +55,13 @@ final class DemoData {
                         select uuidv7(), tenant_id, colleague.email, colleague.role, password_hash, now()
                         from member, (values ('editor@example.com', 'EDITOR'), ('viewer@example.com', 'VIEWER')) colleague (email, role)
                         where member.id = :id""").param("id", member.id()).update();
-        context.getBean(TenantService.class).createKey(tenant, "production");
-        context.getBean(TenantService.class).createKey(tenant, "staging");
+        context.getBean(TenantService.class).createKey(tenant, "shop backend", Set.of(KeyRight.SEND, KeyRight.PORTAL));
+        context.getBean(TenantService.class).createKey(tenant, "nightly report", Set.of(KeyRight.READ));
+        context.getBean(TenantService.class).createKey(tenant, "setup script", null);
+        data.jdbc.sql("""
+                        update api_key set created_at = now() - interval '9 days',
+                               last_used_at = case when name <> 'setup script' then now() - interval '4 minutes' end
+                        where tenant_id = :id""").param("id", tenant).update();
         for (String[] shop : new String[][] {{"shop-17", "Lighthouse Books"}, {"shop-23", "Kettle & Co"},
                 {"shop-31", "North Pier Bikes"}, {"shop-42", "Harbour Coffee"}}) {
             consumers.put(tenant, shop[0], shop[1]);

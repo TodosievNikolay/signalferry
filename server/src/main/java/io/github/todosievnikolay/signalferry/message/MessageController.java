@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.message;
 
+import io.github.todosievnikolay.signalferry.tenant.KeyRight;
+import io.github.todosievnikolay.signalferry.tenant.NeedsRight;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
 import io.github.todosievnikolay.signalferry.web.Page;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -55,6 +57,7 @@ class MessageController {
      * has accepted the one before, or after all attempts have failed. Send them one after the other yourself, too.
      */
     @PostMapping("/v1/consumers/{consumer}/messages")
+    @NeedsRight(KeyRight.SEND)
     ResponseEntity<SendMessageResponse> send(@AuthenticationPrincipal TenantPrincipal caller,
             @PathVariable String consumer,
             @RequestHeader(name = "Idempotency-Key", required = false) @Size(min = 1, max = 200) String idempotencyKey,
@@ -76,6 +79,7 @@ class MessageController {
      * contains {@code "test": true}.
      */
     @PostMapping("/v1/consumers/{consumer}/endpoints/{id}/test")
+    @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     MessageService.TestEvent test(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
             @PathVariable UUID id, @Valid @RequestBody(required = false) @Nullable TestRequest request) {
@@ -83,6 +87,7 @@ class MessageController {
     }
 
     @GetMapping("/v1/consumers/{consumer}/messages")
+    @NeedsRight(KeyRight.READ)
     Page<Message> list(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
             @RequestParam(required = false) UUID cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(Page.MAX_LIMIT) int limit) {
@@ -90,6 +95,7 @@ class MessageController {
     }
 
     @GetMapping("/v1/messages/{id}")
+    @NeedsRight(KeyRight.READ)
     Message get(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable UUID id) {
         return messages.get(caller.tenantId(), id);
     }

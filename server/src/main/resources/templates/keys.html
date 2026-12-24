@@ -10,17 +10,16 @@
         <p><strong>Copy it now.</strong> Only its hash is stored, so nobody can show it again.</p>
     </div>
     <p class="soft" th:unless="${role.canManage()}">Only an owner can create and revoke keys.</p>
-    <form class="filters" th:if="${role.canManage()}" th:action="@{/app/keys}" method="post">
-        <label>Name of the new key <input name="name" required maxlength="200" autocomplete="off" placeholder="production"></label>
-        <button class="button" type="submit">Create a key</button>
-    </form>
     <p class="soft" th:if="${keys.isEmpty()}">No keys yet. Your application needs one to send events.</p>
     <div class="table" th:unless="${keys.isEmpty()}"><table>
-        <thead><tr><th scope="col">Name</th><th scope="col">Starts with</th><th scope="col" class="wide">Created</th><th scope="col">State</th></tr></thead>
+        <thead><tr><th scope="col">Name</th><th scope="col" class="wide">Starts with</th><th scope="col">May</th><th scope="col" class="wide">Created</th><th scope="col">Last used</th><th scope="col">State</th></tr></thead>
         <tbody><tr th:each="key : ${keys}">
             <td th:text="${key.name()}">ci</td>
-            <td class="code-text" th:text="|${key.prefix()}…|">sf_abc</td>
+            <td class="wide code-text" th:text="|${key.prefix()}…|">sf_abc</td>
+            <td><span th:replace="~{:: may(${key.rights()})}"></span></td>
             <td class="wide when"><time th:replace="~{parts :: moment(${key.createdAt()})}"></time></td>
+            <td class="when"><th:block th:if="${key.lastUsedAt() != null}"><time th:replace="~{parts :: moment(${key.lastUsedAt()})}"></time></th:block>
+                <span class="soft" th:if="${key.lastUsedAt() == null}">Not seen yet</span></td>
             <td th:if="${key.revokedAt() != null}" class="soft">Revoked <time th:replace="~{parts :: moment(${key.revokedAt()})}"></time></td>
             <td th:if="${key.revokedAt() == null}"><th:block th:unless="${role.canManage()}">Works</th:block><details class="inline" th:if="${role.canManage()}"><summary>Revoke</summary>
                 <form th:action="@{/app/keys/{id}/revoke(id=${key.id()})}" method="post"><p>Applications that use it stop working at once.</p>
@@ -28,7 +27,28 @@
         </tr></tbody>
     </table></div>
 
+    <section th:if="${role.canManage()}">
+        <h2>New key</h2>
+        <form class="stack narrow" th:action="@{/app/keys}" method="post">
+            <label>Name <input name="name" required maxlength="200" autocomplete="off" placeholder="production" th:value="${form.name()}"></label>
+            <fieldset class="choices" th:aria-describedby="${errors.get('rights') != null ? 'rights-error' : null}">
+                <legend>What may it do?</legend>
+                <label class="check"><input type="radio" name="access" value="every" th:checked="${form.everything()}"> Everything, also creating and revoking keys</label>
+                <label class="check"><input type="radio" name="access" value="some" th:checked="${!form.everything()}"> Only this</label>
+                <ul class="sheet">
+                    <li th:each="right : ${rights}"><label class="check"><input type="checkbox" name="rights" th:value="${right}" th:checked="${form.rights().contains(right)}">
+                        <span><span th:text="${right.label()}">Send events</span> <span class="soft" th:text="${right.meaning()}"></span></span></label></li>
+                </ul>
+                <p class="hint">Whoever steals a key with everything, <em>Open the portal</em> or <em>Manage</em> can have your events sent to another address.</p>
+            </fieldset>
+            <p th:replace="~{parts :: error('rights-error', ${errors.get('rights')})}"></p>
+            <div class="actions"><button class="button" type="submit">Create key</button></div>
+        </form>
+        <p class="soft narrow">The rights of a key never change. To replace a key, create a new one and give it to your application. Revoke the old one when <em>Last used</em> shows that nobody needs it any more.</p>
+    </section>
+
     <p class="soft">How much you may send, and how much you have sent: see <a th:href="@{/app/usage}">your usage</a>.</p>
 </article>
+<span th:fragment="may(rights)" th:remove="tag"><th:block th:if="${rights == null}">Everything</th:block><th:block th:unless="${rights == null}" th:each="right, at : ${rights}"><th:block th:text="${at.first ? right.label() : ', ' + #strings.unCapitalize(right.label())}"></th:block></th:block></span>
 </body>
 </html>

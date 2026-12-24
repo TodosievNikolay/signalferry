@@ -1,5 +1,7 @@
 package io.github.todosievnikolay.signalferry.message;
 
+import io.github.todosievnikolay.signalferry.tenant.KeyRight;
+import io.github.todosievnikolay.signalferry.tenant.NeedsRight;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
 import io.github.todosievnikolay.signalferry.web.Page;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +42,7 @@ class EventTypeController {
      * payload: every customer can see it. Events that are not in the list are delivered as well.
      */
     @PutMapping("/{name}")
+    @NeedsRight({KeyRight.SEND, KeyRight.MANAGE})
     EventType put(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String name,
             @Valid @RequestBody PutEventTypeRequest request) {
         return catalogue.put(caller.tenantId(), name, request.description() == null ? "" : request.description(),
@@ -48,12 +51,14 @@ class EventTypeController {
 
     /** All of them at once, sorted by name. */
     @GetMapping
+    @NeedsRight(KeyRight.READ)
     Page<EventType> list(@AuthenticationPrincipal TenantPrincipal caller) {
         return new Page<>(catalogue.list(caller.tenantId()), null);
     }
 
     /** Only the description goes: endpoints that have chosen this event still get it. */
     @DeleteMapping("/{name}")
+    @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String name) {
         catalogue.delete(caller.tenantId(), name);

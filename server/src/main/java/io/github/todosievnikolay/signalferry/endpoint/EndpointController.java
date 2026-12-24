@@ -1,6 +1,8 @@
 package io.github.todosievnikolay.signalferry.endpoint;
 
 import io.github.todosievnikolay.signalferry.message.EventTypes;
+import io.github.todosievnikolay.signalferry.tenant.KeyRight;
+import io.github.todosievnikolay.signalferry.tenant.NeedsRight;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import io.github.todosievnikolay.signalferry.web.Page;
@@ -69,6 +71,7 @@ class EndpointController {
     }
 
     @PostMapping
+    @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.CREATED)
     EndpointService.NewEndpoint create(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
             @Valid @RequestBody CreateEndpointRequest request) {
@@ -83,6 +86,7 @@ class EndpointController {
     }
 
     @GetMapping
+    @NeedsRight(KeyRight.READ)
     Page<Endpoint> list(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
             @RequestParam(required = false) UUID cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(Page.MAX_LIMIT) int limit) {
@@ -90,11 +94,13 @@ class EndpointController {
     }
 
     @GetMapping("/{id}")
+    @NeedsRight(KeyRight.READ)
     Endpoint get(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer, @PathVariable UUID id) {
         return endpoints.get(caller.tenantId(), consumer, id);
     }
 
     @PatchMapping("/{id}")
+    @NeedsRight(KeyRight.MANAGE)
     Endpoint update(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
             @PathVariable UUID id, @Valid @RequestBody UpdateEndpointRequest request) {
         if (request.status() == EndpointStatus.DISABLED) {
@@ -106,6 +112,7 @@ class EndpointController {
     }
 
     @DeleteMapping("/{id}")
+    @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer, @PathVariable UUID id) {
         endpoints.delete(caller.tenantId(), consumer, id);
@@ -113,6 +120,7 @@ class EndpointController {
 
     /** The old secret keeps working for {@code overlapHours}, 24 by default. */
     @PostMapping("/{id}/rotate-secret")
+    @NeedsRight(KeyRight.MANAGE)
     SecretResponse rotateSecret(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
             @PathVariable UUID id, @Valid @RequestBody RotateSecretRequest request) {
         int hours = request.overlapHours() == null ? 24 : request.overlapHours();

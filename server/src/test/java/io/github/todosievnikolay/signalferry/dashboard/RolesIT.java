@@ -106,7 +106,7 @@ class RolesIT {
 
     @Test
     void aViewerSeesEverythingAndNoButtonThatFails() {
-        Api api = new Api(port, ownersBrowser.submit("/app/keys", "/app/keys", "name", "test").find("<code>(sf_[^<]+)</code>"));
+        Api api = new Api(port, ownersBrowser.submit("/app/keys", "/app/keys", "name", "test", "access", "every").find("<code>(sf_[^<]+)</code>"));
         api.createConsumer("shop");
         Api.expect(200, api.put("/v1/event-types/order.paid", "{}"));
         String endpoint = "/app/consumers/shop/endpoints/" + api.createEndpoint("shop", "https://example.com/hooks").id();
@@ -141,7 +141,7 @@ class RolesIT {
 
         assertThat(ownersBrowser.submit("/app/team", "/app/team/" + colleague.id() + "/role", "role", "OWNER").location())
                 .isEqualTo("/app/team");
-        assertThat(colleague.browser().submit("/app/keys", "/app/keys", "name", "mine").status()).isEqualTo(200);
+        assertThat(colleague.browser().submit("/app/keys", "/app/keys", "name", "mine", "access", "every").status()).isEqualTo(200);
 
         ownersBrowser.submit("/app/team", "/app/team/" + colleague.id() + "/role", "role", "EDITOR");
         assertThat(colleague.browser().submit("/app/account", "/app/keys", "name", "mine").status()).isEqualTo(403);
