@@ -3,6 +3,8 @@ package io.github.todosievnikolay.signalferry.delivery;
 import io.github.todosievnikolay.signalferry.endpoint.SecretCipher;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
 import io.github.todosievnikolay.signalferry.signature.WebhookSignature;
+import io.github.todosievnikolay.signalferry.template.BodyTemplate;
+import io.github.todosievnikolay.signalferry.template.TemplateException;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -12,8 +14,9 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
-/** Handles one claimed delivery from start to end: sign, send, save the result. */
+/** Handles one claimed delivery from start to end: build the body, sign, send, save the result. */
 @Component
 class DeliveryWorker {
 
@@ -26,14 +29,16 @@ class DeliveryWorker {
     private final SecretCipher cipher;
     private final RetryPolicy retries;
     private final MeterRegistry metrics;
+    private final JsonMapper json;
 
     DeliveryWorker(DeliveryQueue queue, WebhookSender sender, SecretCipher cipher, RetryPolicy retries,
-            MeterRegistry metrics) {
+            MeterRegistry metrics, JsonMapper json) {
         this.queue = queue;
         this.sender = sender;
         this.cipher = cipher;
         this.retries = retries;
         this.metrics = metrics;
+        this.json = json;
     }
 
     void process(ClaimedDelivery delivery) {
@@ -52,15 +57,29 @@ class DeliveryWorker {
     private AttemptResult attempt(ClaimedDelivery delivery) {
         Instant startedAt = Instant.now();
         try {
-            byte[] body = delivery.body().getBytes(StandardCharsets.UTF_8);
+            byte[] body = body(delivery).getBytes(StandardCharsets.UTF_8);
             return sender.send(delivery.url(), headers(delivery, startedAt, body), body);
+        } catch (TemplateException e) {
+            return nothingSent(Outcome.TEMPLATE_FAILED, e.getMessage(), startedAt);
         } catch (RuntimeException e) {
             // Saved like any other failure. If it were only thrown, the delivery would come back after every lease,
             // forever, and nobody would see why.
             log.error("Attempt {} of delivery {} failed inside SignalFerry", delivery.attemptNumber(), delivery.id(), e);
-            return new AttemptResult(Outcome.INTERNAL_ERROR, null, "internal error", null, null, startedAt,
-                    Duration.between(startedAt, Instant.now()));
+            return nothingSent(Outcome.INTERNAL_ERROR, "internal error", startedAt);
         }
+    }
+
+    private static AttemptResult nothingSent(Outcome outcome, String error, Instant startedAt) {
+        return new AttemptResult(outcome, null, error, null, null, startedAt, Duration.between(startedAt, Instant.now()));
+    }
+
+    /**
+     * The template is used now and not when the message was accepted. After a mistake in it has been corrected, the next
+     * attempt is right.
+     */
+    private String body(ClaimedDelivery delivery) {
+        return delivery.template() == null ? delivery.body()
+                : BodyTemplate.parse(json, delivery.template()).apply(delivery.body(), delivery.messageId()).body();
     }
 
     /** The timestamp is the time of this attempt, not of the event, so receivers can reject replayed requests. */

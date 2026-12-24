@@ -20,7 +20,7 @@ public final class Envelope {
      * @param test a test looks like a real event, so it says what it is. This is in the body and not in a header, because
      *             the signature covers only the body: nobody can declare a real event to be a test.
      */
-    static ObjectNode of(JsonMapper json, String eventType, Instant time, boolean test, JsonNode payload) {
+    public static ObjectNode of(JsonMapper json, String eventType, Instant time, boolean test, JsonNode payload) {
         ObjectNode envelope = json.createObjectNode();
         envelope.put("type", eventType);
         envelope.put("timestamp", time.truncatedTo(ChronoUnit.MILLIS).toString());

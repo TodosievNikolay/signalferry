@@ -120,6 +120,16 @@ class ClientIT {
         assertThat(changed.description()).isEqualTo("second");
         assertThat(changed.eventTypes()).isEmpty();
         assertThat(changed.url()).isEqualTo(receiver.url());
+        assertThat(changed.template()).isNull();
+
+        String template = "{\"text\":\"Order {{ data.id }}\",\"count\":1.50}";
+        assertThat(ferry.updateEndpoint("shop-1", id, Endpoint.change().template(template)).template()).isEqualTo(template);
+        assertThat(ferry.updateEndpoint("shop-1", id, Endpoint.change().description("third")).template()).isEqualTo(template);
+        assertThat(ferry.updateEndpoint("shop-1", id, Endpoint.change().withoutTemplate()).template()).isNull();
+        assertRefused(400, () -> ferry.updateEndpoint("shop-1", id, Endpoint.change().template("\"{{ order.id }}\"")));
+        Endpoint second = ferry.createEndpoint("shop-1", receiver.url(), "", List.of("never"), template).endpoint();
+        assertThat(second.template()).isEqualTo(template);
+        ferry.deleteEndpoint("shop-1", second.id());
 
         String secret = ferry.rotateSecret("shop-1", id, 0);
         assertThat(awaitDelivery(ferry.sendTest("shop-1", id)).delivery().eventType()).isEqualTo("signalferry.test");

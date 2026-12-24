@@ -4,6 +4,7 @@ import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
+import io.github.todosievnikolay.signalferry.template.BodyTemplate;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
@@ -20,12 +21,13 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class EndpointService {
 
     private static final String COLUMNS = """
-            e.id, e.url, e.description, e.event_types, e.status, e.status_reason, e.consecutive_failures,
+            e.id, e.url, e.description, e.event_types, e.template, e.status, e.status_reason, e.consecutive_failures,
             e.failing_since, e.circuit_open_until, e.created_at, e.updated_at""";
 
     private final JdbcClient jdbc;
@@ -33,43 +35,66 @@ public class EndpointService {
     private final TargetUrlPolicy urlPolicy;
     private final SecretCipher cipher;
     private final LimitService limits;
+    private final JsonMapper json;
 
     EndpointService(JdbcClient jdbc, ConsumerService consumers, TargetUrlPolicy urlPolicy, SecretCipher cipher,
-            LimitService limits) {
+            LimitService limits, JsonMapper json) {
         this.jdbc = jdbc;
         this.consumers = consumers;
         this.urlPolicy = urlPolicy;
         this.cipher = cipher;
         this.limits = limits;
+        this.json = json;
     }
 
     /** @param secret shown only once; the receiver needs it to verify signatures */
     public record NewEndpoint(Endpoint endpoint, String secret) {
     }
 
-    /** Null fields stay as they are. */
+    /**
+     * Null fields stay as they are.
+     *
+     * @param template an empty one means that events are sent as they are again
+     */
     public record Changes(@Nullable String url, @Nullable String description, @Nullable List<String> eventTypes,
-            @Nullable EndpointStatus status) {
+            @Nullable String template, @Nullable EndpointStatus status) {
+
+        public static Changes to(EndpointStatus status) {
+            return new Changes(null, null, null, null, status);
+        }
+
+        public static Changes toTemplate(String template) {
+            return new Changes(null, null, null, template, null);
+        }
     }
 
     @Transactional
     public NewEndpoint create(UUID tenantId, String consumerKey, String url, String description, List<String> eventTypes) {
-        return create(tenantId, consumerKey, url, description, eventTypes, Integer.MAX_VALUE);
+        return create(tenantId, consumerKey, url, description, eventTypes, null, Integer.MAX_VALUE);
     }
 
-    /** @param limitOfConsumer how many endpoints this consumer may have, in addition to the limit of the tenant */
+    /**
+     * @param template        null if events are sent as they are
+     * @param limitOfConsumer how many endpoints this consumer may have, in addition to the limit of the tenant
+     */
     @Transactional
     public NewEndpoint create(UUID tenantId, String consumerKey, String url, String description, List<String> eventTypes,
-            int limitOfConsumer) {
+            @Nullable String template, int limitOfConsumer) {
         urlPolicy.check(url);
+        if (template != null) {
+            BodyTemplate.parse(json, template);
+        }
         Consumer consumer = consumers.get(tenantId, consumerKey);
         checkLimits(tenantId, consumer.id(), limitOfConsumer);
         UUID id = Ids.next();
         jdbc.sql("""
-                        insert into endpoint (id, tenant_id, consumer_id, url, description, event_types, status)
-                        values (:id, :tenantId, :consumerId, :url, :description, :eventTypes, 'ACTIVE')""")
+                        insert into endpoint (id, tenant_id, consumer_id, url, description, event_types, template,
+                                              template_changed_at, status)
+                        values (:id, :tenantId, :consumerId, :url, :description, :eventTypes, :template,
+                                case when :template::text is not null then now() end, 'ACTIVE')""")
                 .param("id", id).param("tenantId", tenantId).param("consumerId", consumer.id())
                 .param("url", url).param("description", description).param("eventTypes", textArray(eventTypes))
+                .param("template", template)
                 .update();
         String secret = addSecret(id);
         return new NewEndpoint(get(tenantId, consumerKey, id), secret);
@@ -118,18 +143,26 @@ public class EndpointService {
         if (changes.url() != null) {
             urlPolicy.check(changes.url());
         }
+        if (changes.template() != null && !changes.template().isEmpty()) {
+            BodyTemplate.parse(json, changes.template());
+        }
         get(tenantId, consumerKey, id);
         jdbc.sql("""
                         update endpoint set
                             url = coalesce(:url::text, url),
                             description = coalesce(:description::text, description),
                             event_types = coalesce(:eventTypes::text[], event_types),
+                            template = nullif(coalesce(:template::text, template), ''),
+                            template_changed_at = case
+                                when nullif(coalesce(:template::text, template), '') is distinct from template then now()
+                                else template_changed_at end,
                             status = coalesce(:status::text, status),
                             status_reason = case when :status::text is null then status_reason end,
                             updated_at = now()
                         where id = :id""")
                 .param("url", changes.url()).param("description", changes.description())
                 .param("eventTypes", changes.eventTypes() == null ? null : textArray(changes.eventTypes()))
+                .param("template", changes.template())
                 .param("status", changes.status() == null ? null : changes.status().name())
                 .param("id", id).update();
         // a new URL or an explicit activation is a fresh start: old failures say nothing about it
@@ -186,7 +219,7 @@ public class EndpointService {
 
     private static Endpoint map(ResultSet rs, int row) throws SQLException {
         return new Endpoint(rs.getObject("id", UUID.class), rs.getString("url"), rs.getString("description"),
-                List.of((String[]) rs.getArray("event_types").getArray()),
+                List.of((String[]) rs.getArray("event_types").getArray()), rs.getString("template"),
                 EndpointStatus.valueOf(rs.getString("status")), rs.getString("status_reason"),
                 new Endpoint.Health(rs.getInt("consecutive_failures"), instant(rs, "failing_since"),
                         instant(rs, "circuit_open_until")),

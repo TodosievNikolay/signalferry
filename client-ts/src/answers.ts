@@ -39,6 +39,8 @@ export interface Endpoint {
   readonly description: string;
   /** Empty means every event; `invoice.*` means every event that starts with `invoice.` */
   readonly eventTypes: readonly string[];
+  /** Says what the body looks like, see {@link NewEndpoint}; null if events are sent as they are. */
+  readonly template: unknown;
   readonly status: EndpointStatus;
   /** Why SignalFerry has disabled the endpoint, otherwise null. */
   readonly statusReason: string | null;
@@ -222,6 +224,7 @@ export function readEndpoint(fields: Fields): Endpoint {
     url: fields.text("url"),
     description: fields.text("description"),
     eventTypes: fields.texts("eventTypes"),
+    template: fields.value("template"),
     status: fields.oneOf("status", "ACTIVE", "PAUSED", "DISABLED"),
     statusReason: fields.optionalText("statusReason"),
     health: {

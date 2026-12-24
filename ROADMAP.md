@@ -38,8 +38,8 @@ Done:
   nothing is left
 - [Setup of a server](docs/SERVER.md) with one command, and a start page where everybody can
   [try it out](docs/SERVER.md#a-start-page-to-show-it-to-people)
-
 - [Events in order](README.md#events-in-order): the ones with the same key are sent one after the other
+- [Templates](README.md#a-body-of-your-own) that turn an event into what the receiver expects, for example a message in Slack
 
 Next:
 
@@ -47,4 +47,4 @@ Next:
 
 ## Ideas without a date
 
-Payload transformation · other targets than HTTP (SQS, Pub/Sub) · receiving webhooks
+Other targets than HTTP (SQS, Pub/Sub) · receiving webhooks

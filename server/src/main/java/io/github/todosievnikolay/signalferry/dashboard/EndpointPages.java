@@ -12,6 +12,7 @@ import io.github.todosievnikolay.signalferry.message.EventType;
 import io.github.todosievnikolay.signalferry.message.EventTypes;
 import io.github.todosievnikolay.signalferry.message.MessageService;
 import io.github.todosievnikolay.signalferry.portal.PortalLimits;
+import io.github.todosievnikolay.signalferry.template.Starter;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
@@ -135,7 +136,7 @@ class EndpointPages {
         if (errors.isEmpty()) {
             try {
                 EndpointService.NewEndpoint created = endpoints.create(scope.tenantId(), scope.requiredConsumer(), url.strip(),
-                        description.strip(), form.types(), scope.portal() ? portal.endpoints() : Integer.MAX_VALUE);
+                        description.strip(), form.types(), null, scope.portal() ? portal.endpoints() : Integer.MAX_VALUE);
                 return secret(scope, created.endpoint(), created.secret(), "Endpoint created", model);
             } catch (InvalidRequestException e) {
                 errors.put("url", sentence(e.getMessage()));
@@ -162,6 +163,7 @@ class EndpointPages {
         // an example of something that this endpoint never gets would only confuse
         model.addAttribute("examples", catalogue.withExample(scope.tenantId()).stream()
                 .filter(type -> EventTypes.matches(endpoint.eventTypes(), type)).toList());
+        model.addAttribute("needsTemplate", endpoint.template() != null ? null : Starter.of(endpoint.url()).orElse(null));
         return "endpoint";
     }
 
@@ -185,7 +187,7 @@ class EndpointPages {
                 // an unchanged URL is no fresh start, so the failure counters must stay
                 String newUrl = url.strip().equals(endpoint.url()) ? null : url.strip();
                 endpoints.update(scope.tenantId(), scope.requiredConsumer(), id,
-                        new EndpointService.Changes(newUrl, description.strip(), form.types(), null));
+                        new EndpointService.Changes(newUrl, description.strip(), form.types(), null, null));
                 redirect.addFlashAttribute("notice", "Changes saved.");
                 return "redirect:" + endpoint(scope, id);
             } catch (InvalidRequestException e) {
@@ -270,7 +272,7 @@ class EndpointPages {
     }
 
     private String switchTo(Scope scope, UUID id, EndpointStatus status, String notice, RedirectAttributes redirect) {
-        endpoints.update(scope.tenantId(), scope.requiredConsumer(), id, new EndpointService.Changes(null, null, null, status));
+        endpoints.update(scope.tenantId(), scope.requiredConsumer(), id, EndpointService.Changes.to(status));
         redirect.addFlashAttribute("notice", notice);
         return "redirect:" + endpoint(scope, id);
     }

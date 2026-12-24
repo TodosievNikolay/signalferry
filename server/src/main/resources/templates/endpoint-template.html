@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Template', 'consumers', ~{::article})}">
+<body>
+<article th:with="path=@{${scope.template(consumer.key(), endpoint.id())}}">
+    <p class="crumbs" th:replace="~{parts :: crumbs(${consumer.key()})}"></p>
+    <h1>Template</h1>
+    <p class="text">For receivers that expect a body of their own, for example Slack. The template is used for every event that goes to
+        <a class="url" th:href="@{${scope.endpoint(consumer.key(), endpoint.id())}}" th:text="${endpoint.url()}">https://example.com</a>.</p>
+    <p class="text" th:if="${suggested != null}"><strong th:text="${suggested.label()}">Slack</strong> does not understand the usual body, so here is something to start with. Nothing changes until you save it.</p>
+
+    <!-- app.js brings the parts with data-fresh up to date while somebody is typing -->
+    <form class="sides" method="post" th:action="${path}" th:attr="data-preview=|${path}/preview|">
+        <div class="stack">
+            <label>Template <textarea name="template" rows="18" maxlength="10000" autocomplete="off" spellcheck="false" autofocus aria-describedby="template-error template-hint"
+                   th:text="${template}"></textarea></label>
+            <div id="template-error" role="status" data-fresh><p class="error" th:if="${error != null}" th:text="${error}"></p></div>
+            <p class="hint" id="template-hint">JSON with placeholders such as <code>{{ data.id }}</code>. If it is empty, events are sent as they are.</p>
+            <div class="actions starters"><span class="soft">Start with</span>
+                <button class="button quiet small" type="submit" name="start" th:each="starter : ${starters}" th:value="${starter.name()}"
+                        th:attr="formaction=|${path}/preview|" th:text="${starter.label()}">Slack</button></div>
+            <div class="actions"><button class="button" type="submit">Save</button>
+                <button class="button quiet" type="submit" data-by-hand th:attr="formaction=|${path}/preview|">Preview</button>
+                <a class="button quiet" th:href="@{${scope.endpoint(consumer.key(), endpoint.id())}}">Cancel</a></div>
+        </div>
+        <div class="stack">
+            <label>Try it with <select name="event"><option th:each="option : ${samples}" th:value="${option.key()}" th:text="${option.label()}" th:selected="${option.key() == sample.key()}">Example of order.created</option></select></label>
+            <div id="tried-event" data-fresh><pre tabindex="0" aria-label="The event"><code th:text="${@ui.pretty(sample.body())}">{}</code></pre></div>
+            <h2>What the receiver gets</h2>
+            <div id="tried-body" data-fresh>
+                <pre th:if="${result != null}" tabindex="0" aria-label="What the receiver gets"><code th:text="${@ui.pretty(result.body())}">{}</code></pre>
+                <p class="hint" th:if="${result != null and !result.missing().isEmpty()}">This event has no <th:block th:each="path, i : ${result.missing()}"><code th:text="${path}">data.name</code><th:block th:unless="${i.last}">, </th:block></th:block>.
+                    Something else can take its place: <code th:text="|{{ ${result.missing().iterator().next()} ?? 'unknown' }}|">{{ data.name ?? 'unknown' }}</code></p>
+                <p class="soft" th:if="${error != null}">Nothing yet, because the template has a mistake.</p>
+                <p class="soft" th:if="${result == null and error == null}">The event as it is.</p>
+            </div>
+        </div>
+    </form>
+
+    <section>
+        <h2>Placeholders</h2>
+        <dl class="facts terms">
+            <div><dt><code>{{ data.total }}</code></dt><dd>A value from the event. Alone between the quotation marks it keeps its type: a number stays a number, a list stays a list.</dd></div>
+            <div><dt><code>{{ data.customer.name }}</code></dt><dd>A value inside of another one. If a name contains spaces or dots, write <code>data.'first name'</code>.</dd></div>
+            <div><dt><code>{{ data.items.0.name }}</code></dt><dd>Something from the first element of a list.</dd></div>
+            <div><dt><code>{{ data.items.*.name }}</code></dt><dd>The same from every element. Inside of a text there are commas between them.</dd></div>
+            <div><dt><code>{{ data.note ?? 'none' }}</code></dt><dd>What to use if the event does not have it: a text or another value.</dd></div>
+            <div><dt><code>{{ type }}</code>, <code>{{ timestamp }}</code></dt><dd>What has happened, and when.</dd></div>
+            <div><dt><code>{{ id }}</code></dt><dd>The same as the header <code>webhook-id</code>. It stays the same if an event arrives twice.</dd></div>
+            <div><dt><code>{{ test }}</code></dt><dd><code>true</code> for tests, otherwise <code>false</code>.</dd></div>
+        </dl>
+        <p class="text">An endpoint has one template. If some events need a different one, add another endpoint with the same URL and choose these events there.</p>
+    </section>
+</article>
+</body>
+</html>

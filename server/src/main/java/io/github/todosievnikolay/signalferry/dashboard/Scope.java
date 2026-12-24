@@ -45,6 +45,10 @@ public record Scope(UUID tenantId, @Nullable String consumer, @Nullable PortalUs
         return home(consumerKey) + "/endpoints/" + id;
     }
 
+    public String template(String consumerKey, UUID id) {
+        return endpoint(consumerKey, id) + "/template";
+    }
+
     public String deliveries() {
         return portal() ? "/portal/deliveries" : "/app/deliveries";
     }

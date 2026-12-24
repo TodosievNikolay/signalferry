@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.dashboard;
 
+import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.delivery.Outcome;
 import io.github.todosievnikolay.signalferry.message.Envelope;
 import io.github.todosievnikolay.signalferry.message.EventType;
@@ -9,6 +10,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.PrettyPrinter;
@@ -29,7 +31,8 @@ public class Ui {
     private static final PrettyPrinter PRINTER = new DefaultPrettyPrinter(
             Separators.createDefaultInstance().withObjectNameValueSpacing(Separators.Spacing.AFTER));
 
-    private static final Instant EXAMPLE_TIME = Instant.parse("2026-01-31T09:30:15.250Z");
+    static final Instant EXAMPLE_TIME = Instant.parse("2026-01-31T09:30:15.250Z");
+    static final UUID EXAMPLE_ID = Ids.lowestAt(EXAMPLE_TIME);
 
     private final JsonMapper json;
 
@@ -87,6 +90,7 @@ public class Ui {
             case TIMEOUT -> "Timed out";
             case CONNECTION_FAILED -> "No connection";
             case ADDRESS_BLOCKED -> "Address not allowed";
+            case TEMPLATE_FAILED -> "The template failed";
             case INTERNAL_ERROR -> "Error in SignalFerry";
         };
     }
@@ -98,8 +102,12 @@ public class Ui {
 
     /** The whole body of a webhook with the example as its payload. */
     public String example(EventType type) {
-        return pretty(json.writeValueAsString(
-                Envelope.of(json, type.name(), EXAMPLE_TIME, json.readTree(Objects.requireNonNull(type.example())))));
+        return pretty(exampleBody(type));
+    }
+
+    String exampleBody(EventType type) {
+        return json.writeValueAsString(
+                Envelope.of(json, type.name(), EXAMPLE_TIME, json.readTree(Objects.requireNonNull(type.example()))));
     }
 
     static String pretty(JsonMapper json, String text) {

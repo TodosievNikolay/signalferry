@@ -74,6 +74,12 @@ final class DemoData {
         Endpoint kettle = endpoints.create(tenant, "shop-23", receiver + "/flaky", "Order sync", List.of("order.*")).endpoint();
         Endpoint bikes = endpoints.create(tenant, "shop-31", receiver + "/ok?target=billing", "Accounting", List.of("invoice.paid")).endpoint();
         Endpoint coffee = endpoints.create(tenant, "shop-42", receiver + "/fail", "Till in the old shop", List.of("order.*")).endpoint();
+        endpoints.update(tenant, "shop-31", bikes.id(), EndpointService.Changes.toTemplate("""
+                {
+                  "text": "{{ data.total }} {{ data.currency }} for {{ data.invoiceId ?? data.orderId }}",
+                  "booked_at": "{{ timestamp }}",
+                  "key": "{{ id }}"
+                }"""));
 
         context.getBean(TransactionTemplate.class).executeWithoutResult(status -> {
             Instant now = Instant.now();

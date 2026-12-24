@@ -33,7 +33,8 @@ that others need.
 1. The API stores the message and its deliveries in one transaction, then answers `202`.
 2. The dispatcher claims due deliveries. A claim sets a lease: `next_attempt_at` moves 60 s ahead and `lease_id` gets a
    new value.
-3. A worker decrypts the secrets, signs the body and sends the request with a hard limit of 15 s.
+3. A worker decrypts the secrets, applies the template if the endpoint has one, signs the body and sends the request with a
+   hard limit of 15 s.
 4. The result is saved only if `lease_id` is still the same.
 
 If a node dies between 2 and 4, the lease ends and another node takes the delivery. If a node was only slow, its late
@@ -238,6 +239,30 @@ signature does not cover headers: somebody on the way could turn a real event in
 
 The database marks these messages too, so the lists of deliveries can show which `order.paid` was only a test.
 
+With a template the receiver sees only what the template contains, so `"test": true` can be missing. Adding it anyway is no
+way out, because the template is there for receivers that want exactly their own format. The page says so next to the button.
+
+### A template is JSON with holes, not a program
+
+Other services run JavaScript of their customers to change a payload. That can do everything, and it needs a prison: code of
+strangers must not read files, call other services or run forever. A usual template engine is not made for strangers either.
+Here a template is JSON, and its texts can contain paths into the event. There are no conditions, no loops and no functions,
+so there is nothing to break out of, and the result is always correct JSON: a quotation mark in the name of a customer cannot
+end a text and begin a new field.
+
+Even so a small template could make a lot of work: hundreds of placeholders that all read every element of a long list. One
+run may visit 200,000 values, and the body may be 64 KB larger than the event. The worst inputs we could think of take 3 to
+5 ms on a desktop computer, a usual one about 5 µs, which the benchmark does not notice. Names of
+fields and paths are checked when somebody saves the template, so most mistakes never reach an event.
+
+The database stores the event, and the template is applied for every attempt. So correcting a template repairs the deliveries
+that are still waiting, and an event with ten endpoints is stored once. **Price:** what an older attempt has really sent
+is not stored. If the template has changed since, the page of the delivery says so. A template that fails is not the fault of
+the receiver: the attempt is recorded, but the circuit breaker does not count it.
+
+**Price of the small language:** "send only orders over 100 euros" or "write this date differently" is impossible. If many
+people ask for it, functions such as `{{ data.date | date }}` can be added without changing existing templates.
+
 ### Sessions are in PostgreSQL
 
 Any node can answer any request, and a restart signs nobody out. Ending the sessions of a removed member or after a new
@@ -372,6 +397,7 @@ stored nowhere as text.
 - API keys are random and only their SHA-256 is stored.
 - Signing secrets are encrypted with AES-256-GCM. The endpoint id is part of the authenticated data, so a ciphertext
   copied to another endpoint cannot be read.
+- Templates are written by strangers. They can read nothing but the event and its id, and their work is limited.
 - Every query of the API and the dashboard contains the tenant id. Objects of others answer `404`, not `403`.
 - The secret of the second factor is encrypted in the same way, and recovery codes are stored as SHA-256 only.
 - Passwords are hashed with BCrypt (strength 12). An unknown address takes as long as a wrong password.
@@ -385,6 +411,8 @@ stored nowhere as text.
 ## Known limits
 
 - The order of messages is only guaranteed if they have the same ordering key.
+- An endpoint has one template for all its events, without conditions, loops and functions. What an older attempt has sent
+  is not stored.
 - Nobody pays automatically: the operator changes plans by hand, and messages over a soft limit are only counted.
 - A new master key comes too late for somebody who has the old one and a copy of the database. Then the signing secrets
   have to be replaced as well, one endpoint after the other.

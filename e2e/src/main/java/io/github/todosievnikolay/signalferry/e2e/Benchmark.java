@@ -2,6 +2,8 @@ package io.github.todosievnikolay.signalferry.e2e;
 
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
@@ -11,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Measures one server node. Clients, server, PostgreSQL and receiver share one computer, so the numbers are a lower
@@ -28,10 +31,16 @@ public final class Benchmark {
     /** A multiple of the endpoints, so all messages of a line go to the same one. */
     private static final int LINES = 5_000;
 
+    /** What Slack would get, and the time from which the receiver calculates the latency. */
+    private static final String TEMPLATE = """
+            {"timestamp": "{{ timestamp }}", "text": "{{ type }}", "blocks": [{"type": "section", "text": {"type": "plain_text",
+                "text": "Order {{ data.orderId }}: {{ data.total }} {{ data.currency }} from {{ data.customer ?? 'somebody' }}"}}]}""";
+
     private final Cluster cluster;
     private final CountingReceiver receiver;
     private final Cluster.Node node;
     private final String key;
+    private final List<String> endpoints = new ArrayList<>();
 
     private Benchmark(Cluster cluster, CountingReceiver receiver) throws Exception {
         this.cluster = cluster;
@@ -42,8 +51,10 @@ public final class Benchmark {
         for (int i = 0; i < ENDPOINTS; i++) {
             String name = "shop-" + i;
             node.json("PUT", "/v1/consumers/" + name, key, "{\"name\":\"shop\"}");
-            receiver.expect(name, node.json("POST", "/v1/consumers/" + name + "/endpoints", key,
-                    "{\"url\":\"" + receiver.url(name) + "\"}").get("secret").asString());
+            JsonNode created = node.json("POST", "/v1/consumers/" + name + "/endpoints", key,
+                    "{\"url\":\"" + receiver.url(name) + "\"}");
+            receiver.expect(name, created.get("secret").asString());
+            endpoints.add("/v1/consumers/" + name + "/endpoints/" + created.get("endpoint").get("id").asString());
         }
     }
 
@@ -56,8 +67,17 @@ public final class Benchmark {
             benchmark.steadyLoad("steady", sent -> sent < STEADY_RATE * PHASE.toSeconds());
             benchmark.fullSpeed("full speed", number -> null);
             benchmark.fullSpeed("full speed in %d lines".formatted(LINES), number -> "order-" + number % LINES);
+            benchmark.template(TEMPLATE);
+            benchmark.fullSpeed("full speed with templates", number -> null);
+            benchmark.template("null");
             benchmark.cleanUp();
             System.out.println("failed attempts: " + benchmark.failures());
+        }
+    }
+
+    private void template(String template) throws Exception {
+        for (String endpoint : endpoints) {
+            node.json("PATCH", endpoint, key, "{\"template\":" + template + "}");
         }
     }
 

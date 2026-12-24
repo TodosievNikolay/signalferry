@@ -93,7 +93,7 @@ article > .heading + .summary, article > .soft + .summary { margin-top: 16px; }
 .mark.running { stroke: var(--good); }
 
 /* surfaces */
-.sheet, .table, .code pre, .attempts { background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; }
+.sheet, .table, .code pre, .sides pre, .attempts { background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; }
 .status { padding: 16px 18px; display: grid; gap: 10px; }
 .status .state { font-size: 17px; font-weight: 650; }
 .facts { display: grid; gap: 6px; }
@@ -170,6 +170,18 @@ legend { padding: 0; font-weight: 500; }
 .choices .example { margin-left: 28px; }
 /* white in the dark mode too: many scanners cannot read an inverted code */
 .qr { display: block; border: 1px solid var(--line); border-radius: 6px; }
+
+/* template: what somebody writes, and next to it what comes out */
+.sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 36px; align-items: start; margin-top: 8px; }
+.sides pre { padding: 11px 14px; max-height: 300px; overflow: auto; white-space: pre-wrap; }
+.sides h2 { margin-top: 14px; }
+.sides .hint + pre, .sides pre + .hint { margin-top: 8px; }
+/* the buttons below must not jump while somebody is typing */
+#template-error { min-height: 21px; }
+.starters { align-items: center; }
+.terms > div { grid-template-columns: 250px 1fr; }
+.terms dt { color: inherit; }
+.terms + p { margin-top: 18px; }
 
 /* settings that open on demand; nothing dangerous is one click away */
 .settings details { border-top: 1px solid var(--line); margin-top: 0; }
@@ -263,6 +275,7 @@ summary { cursor: pointer; }
     .bar nav a { min-height: 44px; }
     .who a, .who button { min-height: 40px; line-height: 40px; }
     .summary { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .sides { grid-template-columns: minmax(0, 1fr); }
     .wide { display: none; }
 }
 @media (max-width: 560px) {
@@ -277,6 +290,7 @@ summary { cursor: pointer; }
     th, td { padding: 9px 10px; }
     .endpoint { max-width: 190px; }
     .facts > div { grid-template-columns: 1fr; gap: 0; }
+    .terms { gap: 12px; }
     .code { flex-direction: column; align-items: stretch; }
     .code .button { align-self: start; }
 }

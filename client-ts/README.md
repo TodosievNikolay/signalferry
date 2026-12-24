@@ -25,6 +25,18 @@ await ferry.send("shop-42", { eventType: "order.created", payload: order, key: "
 **Does the order matter?** Give events that belong together the same `orderingKey`, for example `order-17`. An endpoint gets
 the next one only when it has accepted the one before.
 
+**Does the receiver expect another body?** With a `template` it gets that instead of the usual event:
+
+```ts
+await ferry.createEndpoint("shop-42", {
+  url: "https://hooks.slack.com/services/…",
+  template: { text: "Order {{ data.id }}: {{ data.total }} {{ data.currency }}" },
+});
+```
+
+[All placeholders](https://github.com/TodosievNikolay/signalferry#a-body-of-your-own). `updateEndpoint` with
+`template: null` removes it.
+
 **The key belongs to the event.** With the same key a message is delivered only once, so your application can send it again
 after a crash. Without one, the library makes up a random key, which protects only the repetitions within one call.
 
@@ -76,6 +88,8 @@ app.post("/hooks", express.raw({ type: "application/json" }), async (request, re
   }
 });
 ```
+
+If the endpoint has a template, it must keep `type` and `timestamp`, or `verifyWebhook` rejects a genuine webhook.
 
 The signature covers the exact bytes, so give it the raw body and not the parsed one. In handlers with a web `Request`, that
 is `await request.text()`.

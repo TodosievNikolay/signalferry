@@ -31,6 +31,7 @@ Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka
 | Nobody notices that a customer gets nothing any more | An email to your team after a day of failures, and when an endpoint is switched off |
 | The history fills the disk | Old messages are deleted, by default after 30 days |
 | A customer registers `http://169.254.169.254/` to read your cloud credentials | Addresses are checked when the connection is made, so DNS rebinding does not help either |
+| A customer wants the events in Slack, or in the format of some other program | A [template](#a-body-of-your-own) per endpoint, no server in between |
 | The receiver cannot tell your requests from fake ones | [Standard Webhooks](https://www.standardwebhooks.com) signatures (HMAC-SHA256), secret rotation with an overlap |
 | Your own call to the API times out and you send it again | `Idempotency-Key` |
 
@@ -187,6 +188,7 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 - Every delivery with every attempt and the answer of the receiver; one click sends it again
 - Test event for a new endpoint, also with the example of a real event; the page follows the attempts live
 - Pause endpoints, replace signing secrets, replay everything that failed during an outage
+- Templates for the body, with a preview that shows a real event while you type
 - A list of your events with descriptions and examples, from which customers choose
 - API keys, invitations, and a team with three roles: owners, editors, and viewers who can only look
 - A second factor for signing in: codes from any authenticator app, and recovery codes for a lost phone
@@ -308,6 +310,53 @@ accepted the one before. Everything else is not affected: other orders, other en
 Tests check this with eight workers on a few lines, and with [two servers of which one is killed](e2e/src/test/java/io/github/todosievnikolay/signalferry/e2e/OrderRecoveryIT.java)
 while every tenth attempt fails.
 
+## A body of your own
+
+Slack, Discord and many other programs accept webhooks, but only in their own format. Give such an endpoint a template: the
+JSON that it should get, with placeholders for what comes from the event.
+
+```json
+{
+  "text": "Order {{ data.id }}: {{ data.total }} {{ data.currency ?? 'EUR' }}",
+  "items": "{{ data.items.*.name }}",
+  "key": "{{ id }}"
+}
+```
+
+| | |
+|---|---|
+| `{{ data.total }}` | A value from the event. Alone between the quotation marks it keeps its type: a number stays a number, a list stays a list |
+| `{{ data.items.0.name }}` | From the first element of a list |
+| `{{ data.items.*.name }}` | From every element. Inside of a text there are commas between them |
+| `{{ data.'first name' }}` | A name with spaces or dots |
+| `{{ data.note ?? 'none' }}` | What to use if the event does not have it: a text or another value |
+| `{{ type }}`, `{{ timestamp }}`, `{{ id }}`, `{{ test }}` | What has happened, when, the `webhook-id`, and whether it is only a test |
+
+Write it on the page of the endpoint, where Slack and Discord have a template to start with and a preview shows the result.
+Your customers can do the same in the portal. In the API it is the field `template` of an endpoint:
+
+```bash
+# null instead of the template removes it
+curl -s -X PATCH localhost:8086/v1/consumers/shop-42/endpoints/$ENDPOINT -H "Authorization: Bearer $KEY" \
+     -H 'Content-Type: application/json' -d '{"template": {"text": "Order {{ data.id }} is paid"}}'
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/template-dark.png">
+  <img src="docs/images/template-light.png" alt="The page of a template: the JSON with placeholders, a real event, and what the receiver gets">
+</picture>
+
+- **One template per endpoint.** If some events need a different one, add another endpoint with the same URL and choose these
+  events there.
+- **A corrected template helps at once,** also for events that are still being repeated. If a template makes no body out of an
+  event, nothing is sent, and it does not count against the endpoint.
+- **Tests look like real events** unless the template contains `{{ test }}`.
+- The signature covers the body that is really sent. `verifyWebhook` of the TypeScript library also reads the event, so there
+  the template has to keep `type` and `timestamp`.
+- The templates for Slack and Discord follow their documentation, but nobody has tried them with a real channel yet. Both have
+  limits for the length of a message, and SignalFerry does not shorten anything.
+- Several nodes? Update all of them before you save the first template. Older versions send the usual body.
+
 ## Receiving webhooks
 
 The `signature` module has no dependencies and works with Java 17 or newer:
@@ -337,12 +386,13 @@ One node, with clients, server, PostgreSQL and receiver all on the same desktop 
 
 | | |
 |---|---|
-| Full speed | 2,000 to 3,400 messages/s delivered |
-| The same with ordering keys, 5,000 different ones (two runs) | 1,800 to 2,300 messages/s delivered |
-| Steady 200/s, from the API call to the arrival | p50 6 to 16 ms · p95 9 to 88 ms · p99 12 to 120 ms |
+| Full speed | 1,500 to 3,400 messages/s delivered |
+| The same with ordering keys, 5,000 different ones | 1,400 to 2,300 messages/s delivered |
+| The same with a template for every endpoint | 2,000 to 2,700 messages/s delivered |
+| Steady 200/s, from the API call to the arrival | p50 5 to 16 ms · p95 9 to 88 ms · p99 10 to 120 ms |
 | Deleting old messages at the same time | 8,000 to 18,000 messages/s, deliveries can get slower: p99 up to 318 ms |
 
-The range of eight runs (two and seven for the second and the last line) of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java);
+The range of twelve runs (six with ordering keys, two with templates, nine with deleting) of [`Benchmark`](e2e/src/main/java/io/github/todosievnikolay/signalferry/e2e/Benchmark.java);
 one and the same version varies that much, also because other programs were running. Repeat it with `./mvnw -pl e2e exec:java`. It says nothing about a real
 network or a long backlog.
 

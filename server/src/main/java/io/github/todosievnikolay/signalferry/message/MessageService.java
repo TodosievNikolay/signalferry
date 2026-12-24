@@ -115,8 +115,7 @@ public class MessageService {
      */
     public TestEvent sendTest(UUID tenantId, String consumerKey, UUID endpointId, @Nullable String example) {
         String eventType = example == null ? TEST_EVENT : example;
-        JsonNode payload = example == null
-                ? json.createObjectNode().put("message", "This is a test event from SignalFerry.")
+        JsonNode payload = example == null ? testPayload(json)
                 : json.readTree(catalogue.find(tenantId, example).map(EventType::example).orElseThrow(
                         () -> new InvalidRequestException("the list of events has no example of " + example)));
         TenantLimits allowed = limits.of(tenantId);
@@ -126,6 +125,15 @@ public class MessageService {
             usage.count(tenantId, allowed);
             return test;
         });
+    }
+
+    private static JsonNode testPayload(JsonMapper json) {
+        return json.createObjectNode().put("message", "This is a test event from SignalFerry.");
+    }
+
+    /** What {@link #sendTest} sends without an example. */
+    public static String testBody(JsonMapper json, Instant time) {
+        return json.writeValueAsString(Envelope.of(json, TEST_EVENT, time, true, testPayload(json)));
     }
 
     private TestEvent storeTest(UUID tenantId, String consumerKey, UUID endpointId, String eventType, JsonNode payload) {

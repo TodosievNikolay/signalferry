@@ -70,6 +70,11 @@ export interface NewEndpoint {
   description?: string;
   /** Which events to send to this URL, for example `order.created` or `invoice.*`; all of them if it is left out. */
   eventTypes?: readonly string[];
+  /**
+   * For a receiver that expects something else than the usual event: the JSON that it gets, with placeholders in its
+   * texts, for example `{ text: "Order {{ data.id }} is paid" }`.
+   */
+  template?: object | string;
 }
 
 /** Everything that is not mentioned stays as it is. */
@@ -78,6 +83,8 @@ export interface EndpointChanges {
   description?: string;
   /** Replaces the whole list; an empty one means every event. */
   eventTypes?: readonly string[];
+  /** See {@link NewEndpoint}. With null, events are sent as they are again. */
+  template?: object | string | null;
   /** `PAUSED`: new messages wait. `ACTIVE` also works for an endpoint that SignalFerry has disabled. */
   status?: "ACTIVE" | "PAUSED";
 }
@@ -227,9 +234,9 @@ export class SignalFerryClient {
   }
 
   async createEndpoint(consumer: string, endpoint: NewEndpoint): Promise<CreatedEndpoint> {
-    const { url, description, eventTypes } = endpoint;
+    const { url, description, eventTypes, template } = endpoint;
     return this.#call({ method: "POST", path: `${consumerPath(consumer)}/endpoints`, repeatable: false },
-      readCreatedEndpoint, { url, description, eventTypes });
+      readCreatedEndpoint, { url, description, eventTypes, template });
   }
 
   async endpoint(consumer: string, id: string): Promise<Endpoint> {
@@ -241,9 +248,9 @@ export class SignalFerryClient {
   }
 
   async updateEndpoint(consumer: string, id: string, changes: EndpointChanges): Promise<Endpoint> {
-    const { url, description, eventTypes, status } = changes;
+    const { url, description, eventTypes, template, status } = changes;
     return this.#call({ method: "PATCH", path: endpointPath(consumer, id), repeatable: true }, readEndpoint,
-      { url, description, eventTypes, status });
+      { url, description, eventTypes, template, status });
   }
 
   async deleteEndpoint(consumer: string, id: string): Promise<void> {

@@ -6,6 +6,11 @@
     <h1 class="url" th:text="${endpoint.url()}">https://example.com</h1>
     <p class="soft" th:unless="${endpoint.description().isEmpty()}" th:text="${endpoint.description()}"></p>
 
+    <div class="notice ask" th:if="${needsTemplate != null and role.canEdit()}">
+        <p><strong th:text="${needsTemplate.label()}">Slack</strong> does not understand the usual body of a webhook. With a template it gets a message that it can show.</p>
+        <a class="button quiet small" th:href="|${path}/template|">Set up the template</a>
+    </div>
+
     <div class="sheet status">
         <p><span th:replace="~{parts :: state(${state.flag()}, ${state.label()})}"></span></p>
         <p th:switch="${state.name()}">
@@ -25,11 +30,12 @@
             <form th:if="${endpoint.status().name() == 'ACTIVE'}" th:action="|${path}/pause|" method="post"><button class="button quiet" type="submit">Pause</button></form>
             <a class="button quiet" th:href="|${path}/edit|">Edit</a>
         </div>
-        <p class="hint" th:if="${role.canEdit() and endpoint.status().name() == 'ACTIVE' and !examples.isEmpty()}">An example looks like a real event. Only <code>"test": true</code> in the body tells the server that it is invented.</p>
+        <p class="hint" th:if="${role.canEdit() and endpoint.status().name() == 'ACTIVE' and !examples.isEmpty()}"><th:block th:if="${endpoint.template() == null}">An example looks like a real event. Only <code>"test": true</code> in the body tells the server that it is invented.</th:block><th:block th:unless="${endpoint.template() == null}">An example goes through the template like a real event. The receiver sees no difference, unless the template contains <code>{{ test }}</code>.</th:block></p>
     </div>
 
     <dl class="facts">
         <div><dt>Events</dt><dd th:text="${endpoint.eventTypes().isEmpty() ? 'all' : #strings.listJoin(endpoint.eventTypes(), ', ')}">order.*</dd></div>
+        <div><dt>Body</dt><dd><th:block th:text="${endpoint.template() == null ? 'the event as it is' : 'made by a template'}">the event as it is</th:block><th:block th:if="${role.canEdit()}">, <a th:href="|${path}/template|" th:text="${endpoint.template() == null ? 'use a template' : 'change it'}">use a template</a></th:block></dd></div>
         <div><dt>Last 24 hours</dt><dd th:text="|${@ui.count(counts.delivered())} delivered, ${@ui.count(counts.open())} not delivered yet, ${@ui.count(counts.failed())} failed|"></dd></div>
         <div><dt>Created</dt><dd><time th:replace="~{parts :: moment(${endpoint.createdAt()})}"></time></dd></div>
         <div><dt>Id</dt><dd class="code-text" th:text="${endpoint.id()}"></dd></div>

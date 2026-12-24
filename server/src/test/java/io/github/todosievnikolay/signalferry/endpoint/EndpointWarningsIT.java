@@ -111,7 +111,7 @@ class EndpointWarningsIT {
         assertThat(SERVER.mailsTo(email).getLast().subject()).isEqualTo("An endpoint was switched off");
 
         endpoints.update(member.tenantId(), "shop-42", endpoint,
-                new EndpointService.Changes(null, null, null, EndpointStatus.ACTIVE));
+                EndpointService.Changes.to(EndpointStatus.ACTIVE));
         anHourLater();
         assertThat(emails()).isEqualTo(2);
         failing(endpoint, "2 days");
@@ -152,7 +152,7 @@ class EndpointWarningsIT {
         UUID endpoint = endpoint("off");
         failing(endpoint, "2 days");
         endpoints.update(member.tenantId(), "shop-42", endpoint,
-                new EndpointService.Changes(null, null, null, EndpointStatus.PAUSED));
+                EndpointService.Changes.to(EndpointStatus.PAUSED));
 
         warnings.send();
 

@@ -46,10 +46,14 @@
     </div>
 
     <h2>What is sent</h2>
-    <p th:if="${delivery.example()}">An invented example from the list of events. Only tests contain <code>"test": true</code>.</p>
-    <div class="code"><pre id="body"><code th:text="${@ui.pretty(body)}">{}</code></pre>
+    <p th:if="${delivery.example()}">An invented example from the list of events.<th:block th:if="${template == null}"> Only tests contain <code>"test": true</code>.</th:block></p>
+    <p th:unless="${template == null}">Made by the <a th:if="${role.canEdit()}" th:href="@{${scope.template(delivery.consumerKey(), delivery.endpointId())}}">template</a><th:block th:unless="${role.canEdit()}">template</th:block> of the endpoint.<th:block th:if="${changed}"> It was changed after the last attempt, which had another body.</th:block></p>
+    <p th:if="${template == null and changed}">The endpoint had a template at the last attempt, so the body was a different one.</p>
+    <p class="error" th:if="${templateError != null}" th:text="|Nothing can be sent. ${templateError}|"></p>
+    <div class="code" th:if="${templateError == null}"><pre id="body"><code th:text="${@ui.pretty(body)}">{}</code></pre>
         <button class="button quiet" type="button" data-copy="body">Copy</button></div>
-    <p class="soft">Line breaks are added here for reading. The request has the original text, and the signature covers exactly that.</p>
+    <p class="soft" th:if="${templateError == null}">Line breaks are added here for reading. The request has the original text, and the signature covers exactly that.</p>
+    <details class="example" th:unless="${template == null}"><summary>The event itself</summary><pre><code th:text="${@ui.pretty(event)}">{}</code></pre></details>
     <dl class="facts">
         <div><dt>Created</dt><dd><time th:replace="~{parts :: moment(${delivery.createdAt()})}"></time></dd></div>
         <div th:if="${delivery.orderingKey() != null}"><dt>Ordering key</dt><dd class="code-text" th:text="${delivery.orderingKey()}"></dd></div>

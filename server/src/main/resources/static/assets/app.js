@@ -1,6 +1,7 @@
 'use strict';
 
-// The pages work without this file. It adds local times, copy buttons, live progress and the tooltip of the chart.
+// The pages work without this file. It adds local times, copy buttons, live progress, the tooltip of the chart and
+// a preview of templates while somebody is typing.
 
 const clock = new Intl.DateTimeFormat('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 const day = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
@@ -117,6 +118,57 @@ async function sendInPlace(event) {
     }
 }
 
+/** Tries a template again after every change of the form. */
+function preview(form) {
+    const text = form.elements.template;
+    let timer;
+    let latest = 0;
+
+    async function show(start) {
+        const call = ++latest;
+        const fields = new URLSearchParams(new FormData(form));
+        if (start) {
+            fields.set('start', start);
+        }
+        try {
+            const response = await fetch(form.dataset.preview, {method: 'POST', body: fields});
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (!response.ok || response.redirected || call !== latest) {
+                return;
+            }
+            for (const part of form.querySelectorAll('[data-fresh]')) {
+                const fresh = document.importNode(page.getElementById(part.id), true);
+                // what has not changed keeps its scroll position
+                if (fresh.innerHTML !== part.innerHTML) {
+                    part.replaceChildren(...fresh.childNodes);
+                }
+            }
+            if (start) {
+                const suggested = page.querySelector('textarea[name=template]').value;
+                text.select();
+                // unlike a new value this can be undone with Ctrl+Z, so nobody loses a template
+                if (!document.execCommand('insertText', false, suggested)) {
+                    text.value = suggested;
+                }
+            }
+        } catch {
+            // no connection: the next change tries again
+        }
+    }
+
+    form.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(show, 350);
+    });
+    form.addEventListener('submit', event => {
+        if (event.submitter?.name === 'start') {
+            event.preventDefault();
+            show(event.submitter.value);
+        }
+    });
+    form.querySelector('[data-by-hand]').hidden = true;
+}
+
 function chart(plot) {
     const svg = plot.querySelector('.columns');
     const tooltip = plot.querySelector('.tooltip');
@@ -189,3 +241,4 @@ document.addEventListener('submit', sendInPlace);
 document.querySelectorAll('[data-left]').forEach(countDown);
 document.querySelectorAll('[data-live]').forEach(element => follow(element, Number(element.dataset.live) || 1000));
 document.querySelectorAll('.plot').forEach(chart);
+document.querySelectorAll('[data-preview]').forEach(preview);

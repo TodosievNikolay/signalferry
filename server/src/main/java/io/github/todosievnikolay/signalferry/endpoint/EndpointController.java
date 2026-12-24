@@ -28,6 +28,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @RequestMapping("/v1/consumers/{consumer}/endpoints")
@@ -35,24 +37,29 @@ import org.springframework.web.bind.annotation.RestController;
 class EndpointController {
 
     private final EndpointService endpoints;
+    private final JsonMapper json;
 
-    EndpointController(EndpointService endpoints) {
+    EndpointController(EndpointService endpoints, JsonMapper json) {
         this.endpoints = endpoints;
+        this.json = json;
     }
 
+    /** @param template JSON with placeholders such as {@code {{ data.id }}}, for receivers with a format of their own */
     record CreateEndpointRequest(
             @NotBlank String url,
             @Nullable @Size(max = 500) @Pattern(regexp = "[^\\x00]*") String description,
             @Nullable @Size(max = 100) List<@NotNull @Size(max = EventTypes.MAX_LENGTH)
-                    @Pattern(regexp = EventTypes.FILTER_PATTERN) String> eventTypes) {
+                    @Pattern(regexp = EventTypes.FILTER_PATTERN) String> eventTypes,
+            @Nullable JsonNode template) {
     }
 
+    /** @param template missing: it stays as it is; null: events are sent as they are again */
     record UpdateEndpointRequest(
             @Nullable String url,
             @Nullable @Size(max = 500) @Pattern(regexp = "[^\\x00]*") String description,
             @Nullable @Size(max = 100) List<@NotNull @Size(max = EventTypes.MAX_LENGTH)
                     @Pattern(regexp = EventTypes.FILTER_PATTERN) String> eventTypes,
-            @Nullable EndpointStatus status) {
+            @Nullable JsonNode template, @Nullable EndpointStatus status) {
     }
 
     record RotateSecretRequest(@Nullable @Min(0) @Max(168) Integer overlapHours) {
@@ -67,7 +74,12 @@ class EndpointController {
             @Valid @RequestBody CreateEndpointRequest request) {
         return endpoints.create(caller.tenantId(), consumer, request.url(),
                 request.description() == null ? "" : request.description(),
-                request.eventTypes() == null ? List.of() : request.eventTypes());
+                request.eventTypes() == null ? List.of() : request.eventTypes(),
+                isNull(request.template()) ? null : json.writeValueAsString(request.template()), Integer.MAX_VALUE);
+    }
+
+    private static boolean isNull(@Nullable JsonNode value) {
+        return value == null || value.isNull();
     }
 
     @GetMapping
@@ -89,7 +101,8 @@ class EndpointController {
             throw new InvalidRequestException("only SignalFerry disables endpoints; use PAUSED or delete the endpoint");
         }
         return endpoints.update(caller.tenantId(), consumer, id, new EndpointService.Changes(
-                request.url(), request.description(), request.eventTypes(), request.status()));
+                request.url(), request.description(), request.eventTypes(), request.template() == null ? null
+                        : isNull(request.template()) ? "" : json.writeValueAsString(request.template()), request.status()));
     }
 
     @DeleteMapping("/{id}")

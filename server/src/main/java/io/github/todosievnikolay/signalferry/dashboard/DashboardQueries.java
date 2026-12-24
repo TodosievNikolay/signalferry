@@ -240,6 +240,30 @@ class DashboardQueries {
                 .query(DashboardQueries::delivery).optional().orElseThrow(() -> new NotFoundException("delivery"));
     }
 
+    record SentEvent(UUID messageId, String eventType, String body) {
+    }
+
+    /** The last real event for this endpoint; tests do not count. */
+    Optional<SentEvent> latestEvent(UUID endpointId) {
+        return jdbc.sql("""
+                        select m.id, m.event_type, m.body
+                        from (select id, message_id from delivery where endpoint_id = :endpointId order by id desc limit 50) d
+                        join message m on m.id = d.message_id
+                        where not m.test order by d.id desc limit 1""")
+                .param("endpointId", endpointId)
+                .query((rs, row) -> new SentEvent(rs.getObject("id", UUID.class), rs.getString("event_type"), rs.getString("body")))
+                .optional();
+    }
+
+    /** @param changedAt null if there has never been a template */
+    record EndpointTemplate(@Nullable String text, @Nullable Instant changedAt) {
+    }
+
+    EndpointTemplate template(UUID endpointId) {
+        return jdbc.sql("select template, template_changed_at from endpoint where id = :id").param("id", endpointId)
+                .query((rs, row) -> new EndpointTemplate(rs.getString("template"), instant(rs, "template_changed_at"))).single();
+    }
+
     /** The first delivery in a line, for which all the others wait. */
     record First(UUID id, String eventType) {
     }

@@ -138,7 +138,7 @@ class PortalIT {
                 assertThat(customer.get(fill(path, endpoint, delivery)).status()).isEqualTo(404));
         assertThat(actions).filteredOn(path -> path.contains("{id}")).allSatisfy(path ->
                 assertThat(customer.submit("/portal", fill(path, endpoint, delivery), "hours", "24", "url", URL, "description", "",
-                        "eventTypes", "").status()).isEqualTo(404));
+                        "eventTypes", "", "template", "{}").status()).isEqualTo(404));
         for (String path : List.of("/portal", "/portal/deliveries", "/portal/deliveries?consumer=shop-2",
                 "/portal/deliveries?endpoint=" + endpoint, "/portal/deliveries?status=PENDING&consumer=shop-2")) {
             assertThat(customer.get(path).text()).as(path).doesNotContain("private.event", URL, "shop-2", "Second shop");
@@ -158,7 +158,9 @@ class PortalIT {
                 .allSatisfy(path -> {
             Page page = customer.get(fill(path, endpoint, delivery));
             assertThat(page.status()).isEqualTo(path.equals(ENDED) ? 410 : 200);
-            assertThat(page.text()).contains("</html>").doesNotContain("SignalFerry", "shop-1", "\"/app", "th:", "??")
+            assertThat(page.text()).contains("</html>").doesNotContain("SignalFerry", "shop-1", "\"/app", "th:")
+                    // a text that Thymeleaf has not found
+                    .doesNotContainPattern("\\?\\?\\S")
                     // the content security policy would block them
                     .doesNotContainPattern("<script(?![^>]* src=)|<style|\\s(style|on\\w+)=\"");
             assertThat(page.raw().headers().firstValue("Content-Security-Policy")).hasValueSatisfying(

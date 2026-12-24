@@ -276,6 +276,9 @@ class SignalFerryClientTest {
         server.answer(201, CREATED.formatted(ID, "ACTIVE"));
 
         assertThat(client.createEndpoint("shop-1", "https://example.com", "", List.of()).toString()).doesNotContain("top-secret");
+        assertThatThrownBy(() -> client.createEndpoint("shop-1", "https://example.com", "", List.of(), "{text: 1}"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("the template");
+        assertThatThrownBy(() -> Endpoint.change().template("")).isInstanceOf(IllegalArgumentException.class);
         assertThat(MESSAGE.toString()).isEqualTo("Message[order.created, key order-1]");
         // java.net.http would print the header with the key
         assertThatIllegalArgumentException().isThrownBy(() -> SignalFerryClient.create(server.address(), "sf_a\nsf_b"))

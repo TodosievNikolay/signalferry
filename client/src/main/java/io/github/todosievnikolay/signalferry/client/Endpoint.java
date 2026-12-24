@@ -8,10 +8,12 @@ import java.util.UUID;
  * A URL to which a consumer gets webhooks.
  *
  * @param eventTypes   empty means every event; {@code invoice.*} means every event that starts with {@code invoice.}
+ * @param template     JSON text that says what the body looks like, see {@link Changes#template}; null if events are sent
+ *                     as they are
  * @param statusReason why SignalFerry has disabled the endpoint, otherwise null
  */
-public record Endpoint(UUID id, String url, String description, List<String> eventTypes, Status status,
-        String statusReason, Health health, Instant createdAt, Instant updatedAt) {
+public record Endpoint(UUID id, String url, String description, List<String> eventTypes, String template,
+        Status status, String statusReason, Health health, Instant createdAt, Instant updatedAt) {
 
     public enum Status {
         ACTIVE,
@@ -62,6 +64,21 @@ public record Endpoint(UUID id, String url, String description, List<String> eve
             return new Changes(fields.with("eventTypes", eventTypes));
         }
 
+        /**
+         * For a receiver that expects something else than the usual event. A template is the JSON that it gets, with
+         * placeholders in its texts: {@code {"text": "Order {{ data.id }} is paid"}}.
+         *
+         * @throws IllegalArgumentException if it is not JSON
+         */
+        public Changes template(String template) {
+            return new Changes(fields.raw("template", Json.check(template, "the template")));
+        }
+
+        /** Sends events as they are again. */
+        public Changes withoutTemplate() {
+            return new Changes(fields.raw("template", "null"));
+        }
+
         String json() {
             return fields.toString();
         }
@@ -85,7 +102,7 @@ public record Endpoint(UUID id, String url, String description, List<String> eve
     static Endpoint read(Json.Fields fields) {
         Json.Fields health = fields.object("health");
         return new Endpoint(fields.id("id"), fields.text("url"), fields.text("description"), fields.texts("eventTypes"),
-                fields.oneOf("status", Status.class, Status.UNKNOWN), fields.text("statusReason"),
+                fields.json("template"), fields.oneOf("status", Status.class, Status.UNKNOWN), fields.text("statusReason"),
                 new Health(health.number("consecutiveFailures"), health.time("failingSince"),
                         health.time("circuitOpenUntil")),
                 fields.time("createdAt"), fields.time("updatedAt"));

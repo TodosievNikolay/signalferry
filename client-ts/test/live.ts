@@ -129,6 +129,16 @@ test("manages endpoints", async () => {
   assert.equal((await ferry.updateEndpoint("shop-1", id, { status: "PAUSED" })).status, "PAUSED");
   const changed = await ferry.updateEndpoint("shop-1", id, { status: "ACTIVE", description: "second", eventTypes: [] });
   assert.deepEqual(changed, { ...endpoint, description: "second", eventTypes: [], updatedAt: changed.updatedAt });
+  assert.equal(changed.template, null);
+
+  const template = { text: "Order {{ data.id }}", list: [1, null] };
+  assert.deepEqual((await ferry.updateEndpoint("shop-1", id, { template })).template, template);
+  assert.deepEqual((await ferry.updateEndpoint("shop-1", id, { description: "third" })).template, template);
+  assert.equal((await ferry.updateEndpoint("shop-1", id, { template: null })).template, null);
+  await refused(400, ferry.updateEndpoint("shop-1", id, { template: "{{ order.id }}" }));
+  const second = await ferry.createEndpoint("shop-1", { url, eventTypes: ["never"], template });
+  assert.deepEqual(second.endpoint.template, template);
+  await ferry.deleteEndpoint("shop-1", second.endpoint.id);
 
   const secret = await ferry.rotateSecret("shop-1", id, 0);
   assert.equal((await awaitDelivery(await ferry.sendTest("shop-1", id))).delivery.eventType, "signalferry.test");
