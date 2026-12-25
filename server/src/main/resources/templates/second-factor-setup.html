@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Set up the app', 'account', ~{::article})}">
 <body>
 <article class="narrow">
-    <p class="crumbs"><a th:href="@{/app/account}">Your account</a> <a th:href="@{/app/account/second-factor}">Second factor</a></p>
+    <p class="crumbs"><a th:unless="${owesSecondFactor}" th:href="@{/app/account}">Your account</a> <a th:href="@{/app/account/second-factor}">Second factor</a></p>
     <h1>Set up the app</h1>
     <th:block th:if="${setup != null}">
         <p>Scan this code with the authenticator app on your phone. It is shown only now.</p>

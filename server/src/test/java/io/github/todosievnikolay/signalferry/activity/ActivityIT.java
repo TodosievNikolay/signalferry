@@ -138,6 +138,8 @@ class ActivityIT {
             Map.entry("POST /app/team/invitations/{id}/withdraw", Set.of(Action.INVITATION_WITHDRAWN)),
             Map.entry("POST /app/team/{id}/role", Set.of(Action.ROLE_CHANGED)),
             Map.entry("POST /app/team/{id}/remove", Set.of(Action.MEMBER_REMOVED)),
+            Map.entry("POST /app/team/second-factor/require", Set.of(Action.SECOND_FACTOR_REQUIRED)),
+            Map.entry("POST /app/team/second-factor/stop-requiring", Set.of(Action.SECOND_FACTOR_OPTIONAL)),
             Map.entry("POST /app/account/password", Set.of(Action.PASSWORD_CHANGED)),
             Map.entry("POST /app/account/second-factor/start", "it is on only after the first code"),
             Map.entry("POST /app/account/second-factor/confirm", Set.of(Action.SECOND_FACTOR_ON)),

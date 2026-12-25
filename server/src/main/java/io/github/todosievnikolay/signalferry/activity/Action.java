@@ -34,6 +34,8 @@ public enum Action {
     MEMBER_JOINED("Joined the team"),
     ROLE_CHANGED("Changed a role"),
     MEMBER_REMOVED("Removed somebody from the team"),
+    SECOND_FACTOR_REQUIRED("Required a second factor from everybody"),
+    SECOND_FACTOR_OPTIONAL("Stopped requiring a second factor"),
 
     PASSWORD_CHANGED("Set a new password"),
     PASSWORD_LINK_CREATED("Created a link for a new password"),

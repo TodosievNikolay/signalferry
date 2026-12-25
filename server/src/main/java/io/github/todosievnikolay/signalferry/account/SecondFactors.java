@@ -175,6 +175,41 @@ public class SecondFactors {
                 }) : List.of());
     }
 
+    /**
+     * Demands one from everybody in the team. Whoever has none can go on only after setting it up. The owner needs one first:
+     * nobody should have to do what the owner has not tried, and the owner must not be the first who cannot go on.
+     */
+    @Transactional
+    public void require(Member owner) {
+        if (!isActive(owner.id())) {
+            throw new ConflictException("Turn on your own second factor first.");
+        }
+        if (setRequired(owner.tenantId(), true)) {
+            log.add(owner.tenantId(), Action.SECOND_FACTOR_REQUIRED, null, "", "");
+        }
+    }
+
+    /** Needs a code like everything that makes accounts less safe. Everybody keeps the second factor they have. */
+    public Check stopRequiring(Member owner, String input) {
+        Check check = check(owner.id(), input);
+        if (check == Check.RIGHT) {
+            transaction.executeWithoutResult(status -> {
+                if (setRequired(owner.tenantId(), false)) {
+                    log.add(owner.tenantId(), Action.SECOND_FACTOR_OPTIONAL, null, "", "");
+                }
+            });
+        }
+        return check;
+    }
+
+    /** @return whether that has changed anything */
+    private boolean setRequired(UUID tenantId, boolean required) {
+        return jdbc.sql("""
+                        update tenant set second_factor_required = :required
+                        where id = :id and second_factor_required <> :required""")
+                .param("required", required).param("id", tenantId).update() == 1;
+    }
+
     /** For an operator, when somebody has lost the phone and the recovery codes. */
     @Transactional
     void reset(String email) {
@@ -186,7 +221,7 @@ public class SecondFactors {
         log.add(member.tenantId(), Action.SECOND_FACTOR_OFF, member.id(), member.email(), "");
         accounts.tell(member.id(), "Second factor turned off", """
                 the operator of the server has turned off the second factor of your SignalFerry account. Signing in needs \
-                only the password until you turn it on again.
+                only the password until you turn it on again. If your team requires one, you are asked to do that first.
 
                 If you did not ask for this, set a new password at once.""");
     }

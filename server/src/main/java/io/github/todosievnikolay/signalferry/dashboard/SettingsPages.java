@@ -15,6 +15,7 @@ import io.github.todosievnikolay.signalferry.web.HtmlController;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -151,6 +152,27 @@ class SettingsPages {
         return "redirect:/app/team";
     }
 
+    @PostMapping("/app/team/second-factor/require")
+    @RequiresRole(Role.OWNER)
+    String requireSecondFactor(@AuthenticationPrincipal Member member, RedirectAttributes redirect) {
+        secondFactors.require(member);
+        redirect.addFlashAttribute("notice", "From now on, everybody in this team needs a second factor.");
+        return "redirect:/app/team";
+    }
+
+    @PostMapping("/app/team/second-factor/stop-requiring")
+    @RequiresRole(Role.OWNER)
+    String stopRequiringSecondFactor(@AuthenticationPrincipal Member member, @RequestParam String code, Model model,
+            HttpServletResponse response, RedirectAttributes redirect) {
+        SecondFactors.Check check = secondFactors.stopRequiring(member, code);
+        if (check != SecondFactors.Check.RIGHT) {
+            response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
+            return team(member, "", Role.EDITOR, Map.of("code", check.problem()), model);
+        }
+        redirect.addFlashAttribute("notice", "Nobody has to have a second factor any more. Those that are on stay on.");
+        return "redirect:/app/team";
+    }
+
     @GetMapping("/app/account")
     String account(@AuthenticationPrincipal Member member, Model model) {
         return account(member, Map.of(), model);
@@ -202,7 +224,10 @@ class SettingsPages {
     }
 
     private String team(Member member, String email, Role newRole, Map<String, String> errors, Model model) {
-        model.addAttribute("members", accounts.list(member.tenantId()));
+        List<AccountService.Listed> members = accounts.list(member.tenantId());
+        model.addAttribute("members", members);
+        model.addAttribute("withoutSecondFactor", members.stream().filter(it -> !it.secondFactor()).count());
+        model.addAttribute("ownSecondFactor", members.stream().anyMatch(it -> it.id().equals(member.id()) && it.secondFactor()));
         model.addAttribute("invitations", invitations.list(member.tenantId()));
         model.addAttribute("email", email);
         model.addAttribute("newRole", newRole);

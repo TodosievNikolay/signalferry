@@ -9,7 +9,7 @@
             <button class="button quiet" type="button" data-copy="codes">Copy</button></div>
         <p>Keep them away from the password, for example printed or in a password manager on another device.</p>
     </div>
-    <p><a class="button" th:href="@{/app/account}">I have saved them</a></p>
+    <p><a class="button" th:href="${owesSecondFactor} ? @{/app} : @{/app/account}">I have saved them</a></p>
 </article>
 </body>
 </html>

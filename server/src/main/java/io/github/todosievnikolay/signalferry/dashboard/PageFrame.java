@@ -6,9 +6,11 @@ import io.github.todosievnikolay.signalferry.account.Role;
 import io.github.todosievnikolay.signalferry.message.EventCatalogue;
 import io.github.todosievnikolay.signalferry.portal.PortalUser;
 import io.github.todosievnikolay.signalferry.web.ForbiddenException;
+import io.github.todosievnikolay.signalferry.web.SecondFactorMissingException;
 import io.github.todosievnikolay.signalferry.web.SignedOutException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.lang.annotation.Annotation;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpMethod;
@@ -53,6 +55,9 @@ class PageFrame {
             request.logout();
             throw new SignedOutException();
         }
+        if (access.owesSecondFactor() && annotation(request, OpenWithoutSecondFactor.class) == null) {
+            throw new SecondFactorMissingException();
+        }
         Role required = requiredRole(request);
         if (!access.role().includes(required)) {
             throw new ForbiddenException(required.canManage() ? "Only an owner of the team can do this."
@@ -61,6 +66,8 @@ class PageFrame {
         model.addAttribute("member", member);
         model.addAttribute("company", access.company());
         model.addAttribute("role", access.role());
+        model.addAttribute("secondFactorRequired", access.secondFactorRequired());
+        model.addAttribute("owesSecondFactor", access.owesSecondFactor());
         request.setAttribute("scope", new Scope(member.tenantId(), consumerInPath(request), null));
     }
 
@@ -70,12 +77,16 @@ class PageFrame {
     }
 
     private static Role requiredRole(HttpServletRequest request) {
-        RequiresRole rule = request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE) instanceof HandlerMethod handler
-                ? handler.getMethodAnnotation(RequiresRole.class) : null;
+        RequiresRole rule = annotation(request, RequiresRole.class);
         if (rule != null) {
             return rule.value();
         }
         return HttpMethod.GET.matches(request.getMethod()) || HttpMethod.HEAD.matches(request.getMethod())
                 ? Role.VIEWER : Role.EDITOR;
+    }
+
+    private static <A extends Annotation> @Nullable A annotation(HttpServletRequest request, Class<A> type) {
+        return request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE) instanceof HandlerMethod handler
+                ? handler.getMethodAnnotation(type) : null;
     }
 }

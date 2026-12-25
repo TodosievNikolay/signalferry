@@ -86,7 +86,8 @@ class RolesIT {
                 "/app/account/second-factor/start", "/app/account/second-factor/confirm",
                 "/app/account/second-factor/recovery-codes", "/app/account/second-factor/off");
         Set<String> forOwners = Set.of("/app/keys", "/app/keys/{id}/revoke", "/app/team/invitations",
-                "/app/team/invitations/{id}/withdraw", "/app/team/{id}/role", "/app/team/{id}/remove");
+                "/app/team/invitations/{id}/withdraw", "/app/team/{id}/role", "/app/team/{id}/remove",
+                "/app/team/second-factor/require", "/app/team/second-factor/stop-requiring");
         Browser editor = colleague(Role.EDITOR).browser();
         Browser viewer = colleague(Role.VIEWER).browser();
         Set<String> actions = actions();

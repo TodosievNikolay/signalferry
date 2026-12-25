@@ -28,7 +28,7 @@
         </tbody>
     </table></div>
     <dl class="facts soft"><div th:each="option : ${roles}"><dt th:text="${option.label()}">Owner</dt><dd th:text="${option.rights()}">everything</dd></div></dl>
-    <p class="soft" th:unless="${role.canManage()}">Only an owner can change the team.</p>
+    <p class="soft" th:unless="${role.canManage()}">Only an owner can change the team.<th:block th:if="${secondFactorRequired}"> Everybody in it needs a second factor.</th:block></p>
 
     <section th:if="${role.canManage()}">
         <h2>Invite somebody</h2>
@@ -45,6 +45,27 @@
                 <td class="wide when"><time th:replace="~{parts :: moment(${row.expiresAt()})}"></time></td>
                 <td><form th:action="@{/app/team/invitations/{id}/withdraw(id=${row.id()})}" method="post"><button class="button quiet small" type="submit">Withdraw</button></form></td></tr></tbody>
         </table></div>
+    </section>
+
+    <section class="settings" th:if="${role.canManage()}">
+        <h2>Second factor for everybody</h2>
+        <th:block th:unless="${secondFactorRequired}">
+            <p>Now everybody decides alone. Once everybody has one, a stolen password alone opens nothing in this team.</p>
+            <p th:if="${withoutSecondFactor > 0}" th:text="|${withoutSecondFactor} of ${members.size()} ${withoutSecondFactor == 1 ? 'has' : 'have'} none yet. Whoever has none must set it up before anything else opens.|">1 of 3 has none yet.</p>
+            <form th:if="${ownSecondFactor}" th:action="@{/app/team/second-factor/require}" method="post"><button class="button" type="submit">Require it from everybody</button></form>
+            <p th:unless="${ownSecondFactor}"><a th:href="@{/app/account/second-factor}">Turn on your own</a> first. Then you can require it here.</p>
+        </th:block>
+        <th:block th:if="${secondFactorRequired}">
+            <p>Everybody in this team needs one. Nothing opens for people without it until they have set it up. API keys and links into the portal work as before.</p>
+            <p th:if="${withoutSecondFactor > 0}" th:text="|${withoutSecondFactor} of ${members.size()} ${withoutSecondFactor == 1 ? 'has' : 'have'} none yet.|">1 of 3 has none yet.</p>
+            <details th:open="${errors.get('code') != null}"><summary>Stop requiring it</summary>
+                <form class="stack" th:action="@{/app/team/second-factor/stop-requiring}" method="post">
+                    <p>Then everybody can turn it off again.</p>
+                    <label>Code from your app or a recovery code <input name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="40" required th:aria-describedby="${errors.get('code') != null ? 'code-error' : null}"></label>
+                    <p th:replace="~{parts :: error('code-error', ${errors.get('code')})}"></p>
+                    <div class="actions"><button class="button danger" type="submit">Stop requiring it</button></div>
+                </form></details>
+        </th:block>
     </section>
 </article>
 </body>

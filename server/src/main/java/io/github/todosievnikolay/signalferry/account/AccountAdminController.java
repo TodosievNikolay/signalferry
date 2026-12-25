@@ -70,7 +70,8 @@ class AccountAdminController {
 
     /**
      * Remove a second factor. This is for somebody who has lost the phone and the recovery codes: signing in asks only for the
-     * password again. Make sure that it is really this person who asks.
+     * password again. If the team requires a second factor, this person has to set up a new one before anything else. Make sure
+     * that it is really this person who asks.
      *
      * @throws NotFoundException there is no account with this email address, or it has no second factor
      */

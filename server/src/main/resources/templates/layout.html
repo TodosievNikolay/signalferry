@@ -24,7 +24,8 @@
 <header class="bar" th:unless="${scope.portal()}">
     <div class="bar-inner">
         <a class="brand" th:href="@{/app}"><svg th:replace="~{parts :: logo}"></svg>SignalFerry</a>
-        <nav aria-label="Main">
+        <!-- nothing else opens before the second factor is set up -->
+        <nav aria-label="Main" th:unless="${owesSecondFactor}">
             <a th:href="@{/app}" th:aria-current="${section == 'overview' ? 'page' : null}">Overview</a>
             <a th:href="@{/app/consumers}" th:aria-current="${section == 'consumers' ? 'page' : null}">Consumers</a>
             <a th:href="@{/app/deliveries}" th:aria-current="${section == 'deliveries' ? 'page' : null}">Deliveries</a>
@@ -34,7 +35,7 @@
             <a th:href="@{/app/activity}" th:aria-current="${section == 'activity' ? 'page' : null}">Activity</a>
         </nav>
         <div class="who">
-            <a th:href="@{/app/account}" th:aria-current="${section == 'account' ? 'page' : null}"
+            <a th:unless="${owesSecondFactor}" th:href="@{/app/account}" th:aria-current="${section == 'account' ? 'page' : null}"
                th:text="${company}" th:title="|Signed in as ${member.email()}|">Acme</a>
             <form th:action="@{/logout}" method="post"><button type="submit">Sign out</button></form>
         </div>

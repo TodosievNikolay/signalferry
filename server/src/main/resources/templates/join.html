@@ -9,6 +9,7 @@
         <form th:action="@{/logout}" method="post"><button class="button" type="submit">Sign out</button></form>
     </th:block>
     <p th:if="${member == null}" th:text="|You join as ${invitation.role().person()}, who ${invitation.role().rights()}.|">You join as an editor.</p>
+    <p th:if="${member == null and invitation.secondFactorRequired()}">This team requires a second factor, so have your phone ready. Any authenticator app works, for example Aegis, 2FAS or Google Authenticator.</p>
     <form class="stack" th:if="${member == null}" th:action="@{/join/{token}(token=${token})}" method="post">
         <label>Email address <input type="email" name="shown" autocomplete="username" readonly th:value="${invitation.email()}"></label>
         <label>Choose a password <input type="password" name="password" autocomplete="new-password" minlength="12" required

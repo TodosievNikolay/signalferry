@@ -18,7 +18,7 @@ Done:
   [the measurement](docs/ARCHITECTURE.md#old-messages-are-deleted-row-by-row-without-partitions)
 - Limits per tenant: messages per second, endpoints, payload size, share of the queue
 - Email: warnings about endpoints, invitations, password reset, confirmation of addresses
-- Roles in a team, and a second factor for signing in
+- Roles in a team, and a second factor for signing in that an owner can require from everybody
 - [API keys with rights](README.md#keys-that-can-do-less), so an application gets only what it needs
 - [Log of changes](README.md#who-has-changed-what): who has changed what, in the dashboard and in the API
 - Replacing the master key while everything keeps running

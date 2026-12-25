@@ -51,7 +51,8 @@ public class InvitationService {
     public record Listed(UUID id, String email, Role role, Instant expiresAt) {
     }
 
-    public record Open(String company, String email, Role role) {
+    /** @param secondFactorRequired whether this person has to set one up right after joining */
+    public record Open(String company, String email, Role role, boolean secondFactorRequired) {
     }
 
     /** For somebody who passes the link on. */
@@ -124,11 +125,12 @@ public class InvitationService {
 
     Open open(String token) {
         return jdbc.sql("""
-                        select t.name, i.email, i.role from invitation i join tenant t on t.id = i.tenant_id
+                        select t.name, i.email, i.role, t.second_factor_required
+                        from invitation i join tenant t on t.id = i.tenant_id
                         where i.token_hash = :hash and i.expires_at > now()""")
                 .param("hash", Hashing.sha256(token))
                 .query((rs, row) -> new Open(rs.getString("name"), rs.getString("email"),
-                        Role.valueOf(rs.getString("role"))))
+                        Role.valueOf(rs.getString("role")), rs.getBoolean("second_factor_required")))
                 .optional().orElseThrow(() -> new NotFoundException("invitation"));
     }
 

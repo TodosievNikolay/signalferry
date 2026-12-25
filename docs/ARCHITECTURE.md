@@ -360,6 +360,23 @@ real session with a new id.
 - Recovery codes have 79 random bits and need no limit. So whoever uses up the 30 tries cannot lock the member out.
 - Turning the second factor on needs the password, everything else about it needs a code: a session alone is not enough.
 
+### A required second factor is checked with every page and not when signing in
+
+An owner can require a second factor from the whole team. A check when signing in would not be enough: a session goes on
+for as long as somebody uses it, and whoever is signed in already would not notice anything. So the check is where the role
+is checked too, before every page and every action, and it comes from the database with the same query.
+
+- Closed is the default here too. The page to set it up is marked as open and everything else is not, also pages that are
+  written later. A test opens all of them as somebody who has no second factor.
+- Whoever requires it needs one first. So the owner knows what it asks of the others and is never the first who cannot go on.
+- Moving to a new phone means turning it off and on again. That stays possible, because nothing opens in between.
+- Requiring it is one click, and ending that needs a code, like everything that makes accounts less safe.
+- API keys and links into the portal are not affected: there is nobody who could type a code.
+
+**Price:** whoever knows the password of a member without a second factor can still set one up in place of the member. The
+requirement protects an account only from that moment on. With a mail server the member gets an email
+about it, and the team page shows who has none yet.
+
 ### Every encrypted value knows its master key
 
 A value starts with the id of the key that has encrypted it. One key encrypts, and any number of others can still read.
@@ -489,7 +506,6 @@ stored nowhere as text.
 - Customers get no emails about their endpoints. Only the team does.
 - The rights of an API key count for all consumers. There are no keys for a single one, and none that expire by themselves.
 - Viewers see the payloads of messages too.
-- An owner sees who has a second factor, but cannot demand it from the team yet.
 - The codes of the second factor need a server clock that is right to within half a minute.
 - Sign-up and invitations reveal whether an address has an account.
 - Behind a reverse proxy, `SIGNALFERRY_FORWARD_HEADERS=native` is needed. Otherwise all visitors share the address of

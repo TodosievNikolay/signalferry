@@ -10,6 +10,7 @@
         <div><dt>Role</dt><dd th:text="|${role.label()}, who ${role.rights()}|">Owner</dd></div></dl>
     <h2>Second factor</h2>
     <p th:text="${secondFactor} ? 'On. Signing in asks for a code from your phone.' : 'Off. Turn it on, and a stolen password alone opens nothing.'">Off.</p>
+    <p class="soft" th:if="${secondFactorRequired}">Your team requires one from everybody.</p>
     <p><a class="button quiet" th:href="@{/app/account/second-factor}" th:text="${secondFactor} ? 'Manage' : 'Turn on'">Turn on</a></p>
     <th:block th:if="${mail}">
         <h2>Emails</h2>

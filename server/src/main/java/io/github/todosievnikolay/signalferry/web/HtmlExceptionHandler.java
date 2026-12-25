@@ -30,6 +30,11 @@ class HtmlExceptionHandler {
         return "redirect:/login?expired";
     }
 
+    @ExceptionHandler(SecondFactorMissingException.class)
+    String secondFactorMissing() {
+        return "redirect:/app/account/second-factor";
+    }
+
     @ExceptionHandler
     ModelAndView forbidden(ForbiddenException e, HttpServletRequest request) {
         return page(request, HttpStatus.FORBIDDEN, e.getMessage());

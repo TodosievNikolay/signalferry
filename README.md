@@ -229,7 +229,8 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 - API keys that can do only what an application needs, and when each of them was last used
 - Who has changed what: the team, API keys, customers in the portal, or SignalFerry itself
 - Invitations, and a team with three roles: owners, editors, and viewers who can only look
-- A second factor for signing in: codes from any authenticator app, and recovery codes for a lost phone
+- A second factor for signing in: codes from any authenticator app, and recovery codes for a lost phone. An owner can
+  require it from the whole team
 - Emails when an endpoint keeps failing and when it is switched off, never more than one per hour
 - How many messages you have sent this month, and how many you may send
 - Light and dark, works on a phone and without JavaScript

@@ -56,7 +56,12 @@ public class AccountService {
     public record Listed(UUID id, String email, Role role, boolean secondFactor, Instant createdAt) {
     }
 
-    public record Access(String company, Role role) {
+    /** @param secondFactorRequired whether an owner demands one from the whole team */
+    public record Access(String company, Role role, boolean secondFactorRequired, boolean secondFactor) {
+
+        public boolean owesSecondFactor() {
+            return secondFactorRequired && !secondFactor;
+        }
     }
 
     record Credentials(Member member, String passwordHash) {
@@ -107,9 +112,13 @@ public class AccountService {
      * this member since the session began.
      */
     public Optional<Access> accessOf(Member member) {
-        return jdbc.sql("select t.name, m.role from member m join tenant t on t.id = m.tenant_id where m.id = :id")
+        return jdbc.sql("""
+                        select t.name, m.role, t.second_factor_required, f.confirmed_at is not null as second_factor
+                        from member m join tenant t on t.id = m.tenant_id left join second_factor f on f.member_id = m.id
+                        where m.id = :id""")
                 .param("id", member.id())
-                .query((rs, row) -> new Access(rs.getString("name"), Role.valueOf(rs.getString("role")))).optional();
+                .query((rs, row) -> new Access(rs.getString("name"), Role.valueOf(rs.getString("role")),
+                        rs.getBoolean("second_factor_required"), rs.getBoolean("second_factor"))).optional();
     }
 
     public List<Listed> list(UUID tenantId) {

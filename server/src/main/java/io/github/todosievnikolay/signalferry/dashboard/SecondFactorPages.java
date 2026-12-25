@@ -34,11 +34,13 @@ class SecondFactorPages {
     }
 
     @GetMapping
+    @OpenWithoutSecondFactor
     String show(@AuthenticationPrincipal Member member, Model model) {
         return page(member, Map.of(), model);
     }
 
     @PostMapping("/start")
+    @OpenWithoutSecondFactor
     @RequiresRole(Role.VIEWER)
     String start(@AuthenticationPrincipal Member member, @RequestParam String password, Model model,
             HttpServletResponse response) {
@@ -52,6 +54,7 @@ class SecondFactorPages {
 
     /** After a wrong code the secret is not shown again: it is in the app already, and nobody else should see it. */
     @PostMapping("/confirm")
+    @OpenWithoutSecondFactor
     @RequiresRole(Role.VIEWER)
     String confirm(@AuthenticationPrincipal Member member, @RequestParam String code, HttpSession session, Model model,
             HttpServletResponse response) {
@@ -80,8 +83,11 @@ class SecondFactorPages {
         if (check != SecondFactors.Check.RIGHT) {
             return page(member, problem("off", check.problem(), response), model);
         }
-        redirect.addFlashAttribute("notice", "The second factor is off. Signing in needs only the password.");
-        return "redirect:/app/account";
+        // that is how people move to a new phone, so it is allowed even if the team requires one: nothing else opens before
+        boolean required = Boolean.TRUE.equals(model.getAttribute("secondFactorRequired"));
+        redirect.addFlashAttribute("notice", required ? "The old phone does not count any more. Now set up the new one."
+                : "The second factor is off. Signing in needs only the password.");
+        return required ? "redirect:/app/account/second-factor" : "redirect:/app/account";
     }
 
     private String page(Member member, Map<String, String> errors, Model model) {
