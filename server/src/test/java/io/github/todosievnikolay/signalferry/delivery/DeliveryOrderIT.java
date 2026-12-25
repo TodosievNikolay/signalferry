@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.todosievnikolay.signalferry.support.Api;
 import io.github.todosievnikolay.signalferry.support.Api.Response;
 import io.github.todosievnikolay.signalferry.support.ServerTest;
+import io.github.todosievnikolay.signalferry.support.TestDatabase;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -50,7 +51,7 @@ class DeliveryOrderIT {
 
     @BeforeEach
     void cleanStart() {
-        jdbc.sql("truncate tenant cascade").update();
+        TestDatabase.deleteTenants(jdbc);
         api = Api.newTenant(port);
         api.createConsumer("shop");
     }

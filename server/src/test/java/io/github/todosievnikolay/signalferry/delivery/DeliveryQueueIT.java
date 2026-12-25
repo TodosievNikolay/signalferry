@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import io.github.todosievnikolay.signalferry.support.Api;
 import io.github.todosievnikolay.signalferry.support.ServerTest;
+import io.github.todosievnikolay.signalferry.support.TestDatabase;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -42,7 +43,7 @@ class DeliveryQueueIT {
 
     @BeforeEach
     void cleanStart() {
-        jdbc.sql("truncate tenant cascade").update();
+        TestDatabase.deleteTenants(jdbc);
         api = Api.newTenant(port);
         api.createConsumer("shop");
     }

@@ -7,6 +7,7 @@ import io.github.todosievnikolay.signalferry.account.Member;
 import io.github.todosievnikolay.signalferry.support.Browser;
 import io.github.todosievnikolay.signalferry.support.MailServer;
 import io.github.todosievnikolay.signalferry.support.MailTest;
+import io.github.todosievnikolay.signalferry.support.TestDatabase;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -39,7 +40,8 @@ class UsageWarningsIT {
 
     @BeforeEach
     void createTeam() {
-        jdbc.sql("truncate tenant, throttle cascade").update();
+        TestDatabase.deleteTenants(jdbc);
+        jdbc.sql("delete from throttle").update();
         email = UUID.randomUUID() + "@example.com";
         member = accounts.signUp("Acme", email, Browser.PASSWORD);
         confirmed(true);

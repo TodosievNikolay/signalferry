@@ -8,6 +8,7 @@ import static org.awaitility.Awaitility.await;
 import io.github.todosievnikolay.signalferry.support.Api;
 import io.github.todosievnikolay.signalferry.support.Api.Response;
 import io.github.todosievnikolay.signalferry.support.ServerTest;
+import io.github.todosievnikolay.signalferry.support.TestDatabase;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -60,7 +61,7 @@ class PlansIT {
 
     @BeforeEach
     void createTenant() {
-        jdbc.sql("truncate tenant cascade").update();
+        TestDatabase.deleteTenants(jdbc);
         admin = new Api(port, Api.ADMIN_TOKEN);
         JsonNode created = expect(201, admin.post("/admin/tenants", "{\"name\":\"Acme\"}")).json();
         tenant = UUID.fromString(created.get("id").asString());

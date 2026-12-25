@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Gives every Spring context an empty database of its own on one real PostgreSQL server. Without that the dispatchers
@@ -49,5 +50,14 @@ public class TestDatabase implements ApplicationContextInitializer<ConfigurableA
                 "spring.datasource.url", Server.INSTANCE.getJdbcUrl("postgres", name),
                 "spring.datasource.username", "postgres",
                 "spring.datasource.password", "postgres")));
+    }
+
+    /**
+     * Deletes all tenants with everything that belongs to them. Not with <code>truncate</code>: that locks whole tables,
+     * also against reading, and the jobs in the background read them right after the start. Sometimes each side waited for
+     * a table of the other one, and PostgreSQL ended one of them with "deadlock detected".
+     */
+    public static void deleteTenants(JdbcClient jdbc) {
+        jdbc.sql("delete from tenant").update();
     }
 }

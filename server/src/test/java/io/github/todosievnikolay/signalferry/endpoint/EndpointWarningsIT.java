@@ -9,6 +9,7 @@ import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.support.Browser;
 import io.github.todosievnikolay.signalferry.support.MailServer;
 import io.github.todosievnikolay.signalferry.support.MailTest;
+import io.github.todosievnikolay.signalferry.support.TestDatabase;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +38,8 @@ class EndpointWarningsIT {
 
     @BeforeEach
     void createTeam() {
-        jdbc.sql("truncate tenant, throttle cascade").update();
+        TestDatabase.deleteTenants(jdbc);
+        jdbc.sql("delete from throttle").update();
         email = UUID.randomUUID() + "@example.com";
         member = team("Acme", email);
     }
