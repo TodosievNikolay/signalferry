@@ -309,6 +309,21 @@ five rights: `SEND`, `READ`, `ACTIVITY`, `PORTAL` and `MANAGE`. In the dashboard
 **Price:** the rights count for all consumers. A version of SignalFerry from before this change does not know them, so after
 going back to one, every key can do everything.
 
+### The documentation of the API is the Javadoc of the controllers
+
+What `/docs` shows used to be a list of paths. The explanations existed, but as Javadoc, where only somebody with the source
+code finds them. Writing them a second time in annotations would mean two texts, of which one gets old. So the build keeps
+the Javadoc in the jar, and one class makes the documentation out of it: the first sentence is the heading of a call,
+`@param` explains what one sends, and `@throws` becomes an answer with an error.
+
+- **The documented answers are the real ones.** Every integration test that calls the API compares the status that it gets with
+  the documentation. An error that nobody has described makes the test fail that provokes it.
+- **No call without an explanation.** A test goes through all calls, all parameters and all fields of the requests.
+- What is the same everywhere is added in one place: a missing key, a missing right, a request that is not valid.
+
+**Price:** the Javadoc of controllers and of the records they return is public now, so it has to be written for customers.
+Notes for developers belong into normal comments there.
+
 ### The log of changes is written with the change
 
 "Who has changed this address?" is asked weeks later, when it is too late to begin writing it down. So every change to

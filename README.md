@@ -121,8 +121,9 @@ curl -s localhost:8086/v1/api-keys -H "Authorization: Bearer $KEY" \
 | `PORTAL` | Create links into the [portal](#portal-for-your-customers), and end the access |
 | `MANAGE` | Add, change and delete endpoints, send again, delete consumers |
 
-Only a key without `rights` can create and revoke keys. Every call in the API documentation at `/docs` says what it needs,
-and a key without that right gets a 403.
+Only a key without `rights` can create and revoke keys. The [API documentation](https://signalferry.polandcentral.cloudapp.azure.com/docs)
+says for every call what it does, which right it needs and which errors it can answer with. Your own installation has it at
+`/docs`.
 
 ### Who has changed what
 

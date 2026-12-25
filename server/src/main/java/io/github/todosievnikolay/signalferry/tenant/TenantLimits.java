@@ -3,11 +3,11 @@ package io.github.todosievnikolay.signalferry.tenant;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What one tenant may use.
+ * What an account may use.
  *
  * @param messagesPerSecond on average; short bursts may be higher
- * @param endpoints         of all consumers together
- * @param payloadBytes      size of the payload of one message
+ * @param endpoints         how many all consumers may have together
+ * @param payloadBytes      how large the payload of one message may be
  * @param retentionDays     messages and their deliveries are deleted after this time
  * @param messagesPerMonth  in a calendar month (UTC); null means that there is no such limit
  * @param softLimit         whether more messages than that are accepted as well

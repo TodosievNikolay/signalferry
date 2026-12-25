@@ -55,6 +55,7 @@ management:
         enabled: true
 
 springdoc:
+  default-produces-media-type: application/json
   swagger-ui:
     path: /docs
 

@@ -3,7 +3,10 @@ package io.github.todosievnikolay.signalferry.message;
 import io.github.todosievnikolay.signalferry.tenant.KeyRight;
 import io.github.todosievnikolay.signalferry.tenant.NeedsRight;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
+import io.github.todosievnikolay.signalferry.web.ConflictException;
+import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
@@ -32,14 +35,21 @@ class EventTypeController {
         this.catalogue = catalogue;
     }
 
+    /**
+     * @param description what has happened when this event comes, in words for your customers
+     * @param example     an invented payload, every customer can see it
+     */
     record PutEventTypeRequest(
-            @Nullable @Size(max = EventCatalogue.MAX_DESCRIPTION) @Pattern(regexp = "[^\\x00]*") String description,
+            @Schema(example = "An order was paid") @Nullable @Size(max = EventCatalogue.MAX_DESCRIPTION) @Pattern(regexp = "[^\\x00]*") String description,
             @Nullable JsonNode example) {
     }
 
     /**
-     * Describes an event for your customers, who see the list in the portal and choose from it. The example is an invented
-     * payload: every customer can see it. Events that are not in the list are delivered as well.
+     * Describe an event. Your customers see the list in the portal and choose from it. Repeating the call changes nothing, so
+     * your application can describe its events whenever it starts. Events that are not in the list are delivered as well.
+     *
+     * @param name what you send as {@code eventType}, for example {@code order.paid}
+     * @throws ConflictException the list is full
      */
     @PutMapping("/{name}")
     @NeedsRight({KeyRight.SEND, KeyRight.MANAGE})
@@ -49,14 +59,19 @@ class EventTypeController {
                 request.example());
     }
 
-    /** All of them at once, sorted by name. */
+    /** List all event types. They come sorted by name and all at once: {@code nextCursor} is always null. */
     @GetMapping
     @NeedsRight(KeyRight.READ)
     Page<EventType> list(@AuthenticationPrincipal TenantPrincipal caller) {
         return new Page<>(catalogue.list(caller.tenantId()), null);
     }
 
-    /** Only the description goes: endpoints that have chosen this event still get it. */
+    /**
+     * Remove an event type from the list. Only the description goes: endpoints that have chosen this event still get it.
+     *
+     * @param name the name of the event type
+     * @throws NotFoundException it is not in the list
+     */
     @DeleteMapping("/{name}")
     @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.NO_CONTENT)

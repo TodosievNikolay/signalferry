@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@Tag(name = "Tenants and API keys")
+@Tag(name = "Account")
 class UsageController {
 
     private final UsageService usage;
@@ -18,7 +18,7 @@ class UsageController {
         this.usage = usage;
     }
 
-    /** How many messages you have sent in this month, and how many you may send. */
+    /** See how many messages you have sent in this month. The answer also says how many you may send. */
     @GetMapping("/v1/usage")
     @NeedsRight(KeyRight.READ)
     Usage usage(@AuthenticationPrincipal TenantPrincipal caller) {

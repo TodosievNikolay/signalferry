@@ -45,6 +45,7 @@ public class TenantService {
         this.log = log;
     }
 
+    /** @param apiKey it may do everything; this is the only time it is shown */
     public record NewTenant(UUID id, String name, String apiKey) {
     }
 

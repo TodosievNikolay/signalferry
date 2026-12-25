@@ -8,7 +8,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 /**
  * Who has done something.
  *
- * @param id   of the member, the API key or the consumer
+ * @param id   the id of the member, the API key or the consumer
  * @param name as it was at that moment: an email address, the name of the key or the key of the consumer
  */
 public record Actor(Kind kind, @Nullable UUID id, String name) implements Acting {

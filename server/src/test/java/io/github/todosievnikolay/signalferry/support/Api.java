@@ -73,6 +73,9 @@ public final class Api {
         headers.forEach(request::header);
         try {
             HttpResponse<String> response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (!path.equals(ApiContract.PATH)) {
+                ApiContract.check(port, method, path, response.statusCode());
+            }
             return new Response(response.statusCode(), response.body(), response);
         } catch (IOException e) {
             throw new IllegalStateException(e);

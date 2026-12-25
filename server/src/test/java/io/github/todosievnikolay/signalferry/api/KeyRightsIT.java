@@ -174,9 +174,12 @@ class KeyRightsIT {
         JsonNode paths = expect(200, api.get("/v3/api-docs")).json().get("paths");
 
         assertThat(paths.at("/~1v1~1consumers~1{consumer}~1messages/post/description").asString()).endsWith("the right SEND.");
-        assertThat(paths.at("/~1v1~1consumers~1{consumer}/put/description").asString()).isEqualTo("It needs a key with the right SEND or MANAGE.");
-        assertThat(paths.at("/~1v1~1api-keys/get/description").asString()).isEqualTo("It needs a key without limits.");
+        assertThat(paths.at("/~1v1~1consumers~1{consumer}/put/description").asString()).endsWith("the right SEND or MANAGE.");
+        assertThat(paths.at("/~1v1~1consumers~1{consumer}/get/description").asString()).isEqualTo("It needs a key with the right READ.");
+        assertThat(paths.at("/~1v1~1api-keys/get/description").asString()).endsWith("It needs a key without limits.");
+        assertThat(paths.at("/~1v1~1api-keys/get/responses").has("403")).isTrue();
+        assertThat(paths.at("/~1v1~1limits/get/responses").has("403")).isFalse();
         assertThat(paths.at("/~1v1~1limits/get/description").asString()).endsWith("Every key may do it.");
-        assertThat(paths.at("/~1admin~1tenants/get").has("description")).isFalse();
+        assertThat(paths.at("/~1admin~1tenants/get/description").asString()).isEqualTo("Newest first.");
     }
 }

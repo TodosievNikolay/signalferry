@@ -53,7 +53,7 @@ class MasterKeyRotation implements SmartInitializingSingleton {
     }
 
     /**
-     * @param id     of a master key, see {@link Encryption}
+     * @param id     the id of a master key; nobody can work out the key from it
      * @param known  false if this server does not have the key and so cannot read these values
      * @param values how many values in the database need it
      */

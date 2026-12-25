@@ -4,7 +4,6 @@ import io.github.todosievnikolay.signalferry.activity.ActivityLog;
 import io.github.todosievnikolay.signalferry.activity.Actor;
 import io.github.todosievnikolay.signalferry.activity.Entry;
 import io.github.todosievnikolay.signalferry.web.Page;
-import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -24,11 +23,15 @@ class ActivityController {
         this.log = log;
     }
 
+    /**
+     * See who has changed what. Newest first: people of your team, API keys, customers in the portal, and SignalFerry
+     * itself. Sending and reading are not in the log, and neither are links into the portal that an API key creates.
+     *
+     * @param consumer only what was about the consumer with this key
+     * @param by only what somebody of this kind has done
+     * @param subjectId only what was about this endpoint, key or member; this also works after it was deleted
+     */
     @GetMapping("/v1/activity")
-    @Operation(summary = "Who has changed what", description = """
-            Newest first: people of your team, API keys, customers in the portal, and SignalFerry itself. `subjectId` finds
-            everything about one endpoint, key or member, also after it was deleted. Sending and reading are not in the
-            log, and neither are links into the portal that an API key creates.""")
     @NeedsRight(KeyRight.ACTIVITY)
     Page<Entry> list(@AuthenticationPrincipal TenantPrincipal caller, @RequestParam(required = false) String consumer,
             @RequestParam(required = false) Actor.Kind by, @RequestParam(required = false) UUID subjectId,

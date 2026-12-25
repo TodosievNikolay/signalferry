@@ -1,6 +1,8 @@
 package io.github.todosievnikolay.signalferry.account;
 
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
+import io.github.todosievnikolay.signalferry.web.ConflictException;
+import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -17,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Links into the dashboard that the operator passes on by hand. */
 @RestController
-@Tag(name = "Tenants and API keys")
+@Tag(name = "Installation")
 class AccountAdminController {
 
     private final InvitationService invitations;
@@ -33,14 +35,19 @@ class AccountAdminController {
         this.tenants = tenants;
     }
 
+    /** @param email the address of this person */
     record EmailRequest(
             @NotBlank @Email @Size(max = Emails.MAX_LENGTH) @Pattern(regexp = "[^\\x00]*") String email) {
     }
 
     /**
-     * How the first person gets into the dashboard when sign-up is switched off, or a new owner when the only one is
-     * gone. The answer contains a link that is valid for seven days. Give it to this person only: whoever has it joins
-     * as an owner.
+     * Invite an owner. This is how the first person gets into the dashboard when sign-up is switched off, or a new owner when
+     * the only one is gone. The answer contains a link that is valid for seven days. Give it to this person only: whoever
+     * has it joins as an owner.
+     *
+     * @param id the id of the tenant
+     * @throws NotFoundException there is no such tenant
+     * @throws ConflictException there is already an account with this email address
      */
     @PostMapping("/admin/tenants/{id}/invitations")
     @ResponseStatus(HttpStatus.CREATED)
@@ -50,8 +57,10 @@ class AccountAdminController {
     }
 
     /**
-     * For somebody who has forgotten the password, if SignalFerry sends no email. The answer contains a link that is
+     * Create a link for a new password. This is for somebody who has forgotten it, if SignalFerry sends no email. The link is
      * valid for one day. Make sure that you give it to the right person: whoever has it can take over the account.
+     *
+     * @throws NotFoundException there is no account with this email address
      */
     @PostMapping("/admin/password-resets")
     @ResponseStatus(HttpStatus.CREATED)
@@ -60,8 +69,10 @@ class AccountAdminController {
     }
 
     /**
-     * For somebody who has lost the phone and the recovery codes: signing in asks only for the password again. Make
-     * sure that it is really this person who asks.
+     * Remove a second factor. This is for somebody who has lost the phone and the recovery codes: signing in asks only for the
+     * password again. Make sure that it is really this person who asks.
+     *
+     * @throws NotFoundException there is no account with this email address, or it has no second factor
      */
     @PostMapping("/admin/second-factor-resets")
     @ResponseStatus(HttpStatus.NO_CONTENT)

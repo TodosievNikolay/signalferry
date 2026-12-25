@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.tenant;
 
+import io.github.todosievnikolay.signalferry.web.ApiDocumentation;
 import io.github.todosievnikolay.signalferry.web.ForbiddenException;
 import io.swagger.v3.oas.models.Operation;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +10,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.method.HandlerMethod;
@@ -46,7 +48,11 @@ class KeyRightCheck implements WebMvcConfigurer, HandlerInterceptor, OperationCu
     public Operation customize(Operation operation, HandlerMethod method) {
         if (Arrays.stream(method.getMethodParameters()).anyMatch(it -> it.getParameterType() == TenantPrincipal.class)) {
             String text = operation.getDescription();
-            operation.setDescription((text == null ? "" : text + "\n\n") + rule(method));
+            operation.setDescription((text == null || text.isEmpty() ? "" : text + "\n\n") + rule(method));
+            NeedsRight needed = method.getMethodAnnotation(NeedsRight.class);
+            if (needed == null || needed.value().length > 0) {
+                ApiDocumentation.addError(operation, HttpStatus.FORBIDDEN, "The API key does not have the right to do this");
+            }
         }
         return operation;
     }

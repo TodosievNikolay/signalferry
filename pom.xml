@@ -28,6 +28,8 @@
     <properties>
         <java.version>25</java.version>
         <springdoc.version>3.3.0</springdoc.version>
+        <!-- the version that springdoc is built with -->
+        <therapi-runtime-javadoc.version>0.16.0</therapi-runtime-javadoc.version>
         <zxing.version>3.6.0</zxing.version>
         <embedded-postgres.version>2.2.3</embedded-postgres.version>
         <postgres-binaries.version>18.7.0</postgres-binaries.version>
@@ -54,6 +56,11 @@
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.therapi</groupId>
+                <artifactId>therapi-runtime-javadoc</artifactId>
+                <version>${therapi-runtime-javadoc.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.google.zxing</groupId>

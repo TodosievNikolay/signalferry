@@ -16,7 +16,7 @@ public record Entry(UUID id, Instant at, Actor by, Action action, @Nullable Stri
     /**
      * What was changed.
      *
-     * @param id   of the endpoint, the key, the member and so on; null for things that have only a name
+     * @param id   the id of the endpoint, the key, the member and so on; null for things that have only a name
      * @param name as it was at that moment
      */
     public record Subject(@Nullable UUID id, String name) {

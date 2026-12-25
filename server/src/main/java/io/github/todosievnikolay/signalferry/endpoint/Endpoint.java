@@ -1,20 +1,32 @@
 package io.github.todosievnikolay.signalferry.endpoint;
 
 import com.fasterxml.jackson.annotation.JsonRawValue;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * @param eventTypes empty means every event; {@code invoice.*} means every event that starts with {@code invoice.}
- * @param template   JSON that says what the body looks like, see BodyTemplate; null if events are sent as they are
+ * An address that webhooks go to.
+ *
+ * @param eventTypes   empty means every event; {@code invoice.*} means every event that starts with {@code invoice.}
+ * @param template     JSON that says what the body looks like; null if events are sent as they are
+ * @param status       PAUSED: switched off by you or your customer, new events wait; DISABLED: switched off by SignalFerry
+ *                     because the receiver is gone, new events are not sent to it, not even later
+ * @param statusReason why SignalFerry has switched it off
  */
 public record Endpoint(UUID id, String url, String description, List<String> eventTypes,
-        @JsonRawValue @Nullable String template, EndpointStatus status,
+        @Schema(types = "object") @JsonRawValue @Nullable String template, EndpointStatus status,
         @Nullable String statusReason, Health health, Instant createdAt, Instant updatedAt) {
 
-    /** @param circuitOpenUntil until then nothing is sent, to give the failing receiver a break */
+    /**
+     * How the receiver has answered lately.
+     *
+     * @param consecutiveFailures 0 after every success
+     * @param failingSince        null while it works
+     * @param circuitOpenUntil    until then nothing is sent, to give the failing receiver a break
+     */
     public record Health(int consecutiveFailures, @Nullable Instant failingSince, @Nullable Instant circuitOpenUntil) {
     }
 }

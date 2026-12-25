@@ -5,9 +5,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A customer of the tenant who receives webhooks.
+ * A customer of yours who receives webhooks.
  *
- * @param key the tenant's own id of this customer; the API uses it in URLs
+ * @param key your own id of this customer
  */
 public record Consumer(@JsonIgnore UUID id, String key, String name, Instant createdAt) {
 

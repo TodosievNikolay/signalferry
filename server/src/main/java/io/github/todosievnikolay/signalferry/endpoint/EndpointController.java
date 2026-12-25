@@ -4,8 +4,11 @@ import io.github.todosievnikolay.signalferry.message.EventTypes;
 import io.github.todosievnikolay.signalferry.tenant.KeyRight;
 import io.github.todosievnikolay.signalferry.tenant.NeedsRight;
 import io.github.todosievnikolay.signalferry.tenant.TenantPrincipal;
+import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
+import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -46,16 +49,30 @@ class EndpointController {
         this.json = json;
     }
 
-    /** @param template JSON with placeholders such as {@code {{ data.id }}}, for receivers with a format of their own */
+    /**
+     * @param url         where webhooks go to; it has to use https and a public address
+     * @param description a note for you and your customer
+     * @param eventTypes  what this endpoint gets, {@code invoice.*} for every event that starts with {@code invoice.}; it gets
+     *                    all events if this is missing or empty
+     * @param template    what the body looks like, for receivers with a format of their own: JSON with placeholders such as
+     *                    <code>{{ data.id }}</code>; without it, the receiver gets the event as it is
+     */
     record CreateEndpointRequest(
-            @NotBlank String url,
+            @Schema(example = "https://shop.example.com/webhooks") @NotBlank String url,
             @Nullable @Size(max = 500) @Pattern(regexp = "[^\\x00]*") String description,
             @Nullable @Size(max = 100) List<@NotNull @Size(max = EventTypes.MAX_LENGTH)
                     @Pattern(regexp = EventTypes.FILTER_PATTERN) String> eventTypes,
             @Nullable JsonNode template) {
     }
 
-    /** @param template missing: it stays as it is; null: events are sent as they are again */
+    /**
+     * @param url         where webhooks go to from now on; this also ends the break that SignalFerry makes after many failures
+     * @param description a note for you and your customer
+     * @param eventTypes  an empty list means all events
+     * @param template    null removes it: the receiver gets the events as they are again
+     * @param status      PAUSED: new events wait until it is ACTIVE again, but not longer than you keep messages; you cannot
+     *                    set DISABLED
+     */
     record UpdateEndpointRequest(
             @Nullable String url,
             @Nullable @Size(max = 500) @Pattern(regexp = "[^\\x00]*") String description,
@@ -64,12 +81,21 @@ class EndpointController {
             @Nullable JsonNode template, @Nullable EndpointStatus status) {
     }
 
+    /** @param overlapHours how long the old secret keeps working; 24 if it is missing, and 0 stops it at once */
     record RotateSecretRequest(@Nullable @Min(0) @Max(168) Integer overlapHours) {
     }
 
+    /** @param secret shown only once; the receiver needs it to verify signatures */
     record SecretResponse(String secret) {
     }
 
+    /**
+     * Add an endpoint. The answer contains the signing secret, and this is the only time that you see it: give it to your
+     * customer, whose server verifies with it that a webhook comes from you.
+     *
+     * @throws NotFoundException there is no such consumer
+     * @throws ConflictException you have as many endpoints as you may have
+     */
     @PostMapping
     @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.CREATED)
@@ -85,6 +111,11 @@ class EndpointController {
         return value == null || value.isNull();
     }
 
+    /**
+     * List the endpoints of a consumer. Newest first.
+     *
+     * @throws NotFoundException there is no such consumer
+     */
     @GetMapping
     @NeedsRight(KeyRight.READ)
     Page<Endpoint> list(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
@@ -93,12 +124,25 @@ class EndpointController {
         return endpoints.list(caller.tenantId(), consumer, cursor, limit);
     }
 
+    /**
+     * Get one endpoint. {@code health} shows whether its server has answered lately.
+     *
+     * @param id the id of the endpoint
+     * @throws NotFoundException there is no such endpoint
+     */
     @GetMapping("/{id}")
     @NeedsRight(KeyRight.READ)
     Endpoint get(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer, @PathVariable UUID id) {
         return endpoints.get(caller.tenantId(), consumer, id);
     }
 
+    /**
+     * Change an endpoint. What is missing in the request stays as it is. With {@code "status": "ACTIVE"} you also switch an
+     * endpoint on again that SignalFerry has switched off.
+     *
+     * @param id the id of the endpoint
+     * @throws NotFoundException there is no such endpoint
+     */
     @PatchMapping("/{id}")
     @NeedsRight(KeyRight.MANAGE)
     Endpoint update(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,
@@ -111,6 +155,12 @@ class EndpointController {
                         : isNull(request.template()) ? "" : json.writeValueAsString(request.template()), request.status()));
     }
 
+    /**
+     * Delete an endpoint. This also deletes its deliveries, the messages stay. If it should only stop for a while, pause it.
+     *
+     * @param id the id of the endpoint
+     * @throws NotFoundException there is no such endpoint
+     */
     @DeleteMapping("/{id}")
     @NeedsRight(KeyRight.MANAGE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -118,7 +168,13 @@ class EndpointController {
         endpoints.delete(caller.tenantId(), consumer, id);
     }
 
-    /** The old secret keeps working for {@code overlapHours}, 24 by default. */
+    /**
+     * Replace the signing secret. Until {@code overlapHours} are over, webhooks carry a signature for the old secret and one
+     * for the new, so your customer can change it at any time in between and loses nothing.
+     *
+     * @param id the id of the endpoint
+     * @throws NotFoundException there is no such endpoint
+     */
     @PostMapping("/{id}/rotate-secret")
     @NeedsRight(KeyRight.MANAGE)
     SecretResponse rotateSecret(@AuthenticationPrincipal TenantPrincipal caller, @PathVariable String consumer,

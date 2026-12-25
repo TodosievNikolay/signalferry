@@ -6,8 +6,9 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One page, newest first.
+ * One page of a list.
  *
+ * @param data       the entries
  * @param nextCursor pass it as {@code cursor} to get the next page; null on the last page
  */
 public record Page<T>(List<T> data, @Nullable UUID nextCursor) {
