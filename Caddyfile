@@ -7,6 +7,18 @@
 	reverse_proxy signalferry:8086 {
 		# requests wait during an update instead of failing
 		lb_try_duration 60s
+		# A server that stops closes its connections, also those on which a request has just arrived. What is listed here has
+		# the same result twice, so it is sent again. For that Caddy has to keep the body, and the server allows 256 KB.
+		# Not in the list: DELETE, because the second answer would be that there is nothing to delete.
+		request_buffers 300KB
+		lb_retry_match {
+			method GET HEAD PUT PATCH
+		}
+		lb_retry_match {
+			method POST
+			path /v1/consumers/*/messages
+			header Idempotency-Key *
+		}
 		transport http {
 			# shorter than on the other side, which would otherwise close a connection just when it is used again
 			keepalive 10s

@@ -85,6 +85,18 @@ jobs:
       - uses: actions/checkout@v7
       - run: e2e/small-server/run.sh
 
+  proxy:
+    name: Requests survive an update of the server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          docker run -d --name caddy --add-host signalferry:host-gateway -p 127.0.0.1:80:80 \
+              -e SIGNALFERRY_DOMAIN=http://localhost -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2
+          node e2e/proxy/check.mjs http://localhost
+      - if: failure()
+        run: docker logs caddy
+
   server:
     name: A new server with ${{ matrix.os }} is set up and answers with https
     strategy:
@@ -138,6 +150,17 @@ jobs:
           sleep 3
           curl -kfsS --max-time 90 -o /dev/null -w 'answered after %{time_total} s\n' https://localhost/login
           wait
+      - name: Caddy takes new settings without a break
+        run: |
+          cp Caddyfile before
+          # like "git pull", this puts another file in the place of the old one
+          sed -i 's|^{$SIGNALFERRY_DOMAIN} {|&\n\trespond /new-setting "it counts"|' Caddyfile
+          reload() { sudo --preserve-env=COMPOSE_FILE docker compose exec -T caddy caddy reload --config - --adapter caddyfile < Caddyfile; }
+          reload
+          curl -kfsS https://localhost/new-setting | grep 'it counts'
+          mv before Caddyfile
+          reload
+          test "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/new-setting)" != 200
       - name: Running the script again changes no secret, and the backup works
         run: |
           before=$(sudo sha256sum .env)

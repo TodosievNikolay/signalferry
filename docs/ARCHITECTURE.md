@@ -419,6 +419,21 @@ The client has no dependencies, so it cannot disagree with the application about
 the few answers of the API with a small reader of its own, and the payload is passed on as text. **Price:** the caller
 turns objects into JSON.
 
+### The proxy repeats by the same rule during an update
+
+There is no server for some seconds during an update, and Caddy lets requests wait until the new one answers. That was not
+enough: in one of nine runs of the CI, one call got a `502`. When Tomcat stops, it closes its connections, also one on which
+a request has just arrived, and Caddy on its own repeats only `GET`. With the real server and eight restarts under load, 22
+calls failed that could have been repeated. Since Caddy has the rule of the clients, none does.
+
+Caddy keeps the body of a request for that until the answer is there, up to 300 KB. It does not repeat `DELETE`: the second
+answer would be that there is nothing to delete, and only the client can know what that means. With the real server the
+critical moment lasts some milliseconds, so in the CI a [small program](../e2e/proxy/check.mjs) takes its place and closes
+the connection of every first attempt.
+
+**Price:** what could happen twice can still get a `502` in these milliseconds: a new endpoint, a form in the dashboard, or a
+message without an idempotency key.
+
 ### The TypeScript library uses only what every platform has
 
 It is written by hand and not generated from the API description: a generator knows the addresses and the fields, but not

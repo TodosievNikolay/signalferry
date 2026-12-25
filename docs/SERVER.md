@@ -133,7 +133,7 @@ restrict,command="/opt/signalferry/scripts/send-backups.sh" ssh-ed25519 AAAA... 
 
 | | |
 |---|---|
-| Update | `cd /opt/signalferry && scripts/backup.sh && git pull && docker compose up -d --build`. Requests wait for some seconds meanwhile |
+| Update | `cd /opt/signalferry && scripts/backup.sh && git pull && docker compose up -d --build`, then `docker compose exec -T caddy caddy reload --config - --adapter caddyfile < Caddyfile`, because Caddy does not notice by itself that its settings are new. Requests wait for some seconds meanwhile. Very rarely, one that could happen twice gets a `502` instead, for example a message without an `Idempotency-Key` |
 | Restore a backup | See [Backups](../README.md#backups) |
 | Logs | `docker compose logs --since 1h signalferry` |
 | No certificate | `docker compose logs caddy`. Usually the domain does not lead to the server yet, or a firewall closes port 80 or 443 |
