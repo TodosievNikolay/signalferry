@@ -125,10 +125,11 @@ class EndpointPages {
                 endpoint.health().circuitOpenUntil());
     }
 
+    /** @param eventTypes what is chosen at first, for links from pages that are about certain events */
     @GetMapping("/new")
     @RequiresRole(Role.EDITOR)
-    String create(@RequestAttribute Scope scope, Model model) {
-        return form(scope, null, new Form("", "", "", null), Map.of(), model);
+    String create(@RequestAttribute Scope scope, @RequestParam(defaultValue = "") String eventTypes, Model model) {
+        return form(scope, null, new Form("", "", eventTypes, null), Map.of(), model);
     }
 
     /** Answers with the page itself and no redirect: the secret is shown once and must not end up in the session. */

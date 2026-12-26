@@ -473,6 +473,11 @@ always belong to the program, and a change with a failed test cannot get to a se
 The build stage runs on the processor of the CI and the second stage runs nothing at all, so the image for ARM needs no
 emulation.
 
+The same script fetches the newest PostgreSQL and Caddy of the same main version, because Docker never does that by itself for an
+image that it already has. The order matters. SignalFerry goes first and comes back last, since Caddy lets requests wait while
+nobody is there, but passes on the errors of a server without a database. Caddy itself comes at the very end, when nobody
+waits any more: its connections do not survive.
+
 **Price:** a change is ready for the servers about 10 minutes later. And they trust two places instead of one: the source and
 what the CI has made out of it.
 

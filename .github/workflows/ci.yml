@@ -194,11 +194,17 @@ jobs:
         run: |
           update() { sudo --preserve-env=COMPOSE_FILE scripts/update.sh; }
           healthy() { curl --retry 30 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:8086/actuator/health; }
-          running() { sudo docker inspect --format "{{index .Config.Labels \"$1\"}}" "$(sudo --preserve-env=COMPOSE_FILE docker compose ps -q signalferry)"; }
-          # a file takes the place of GitHub, and a registry on this computer that of ghcr.io
+          running() { sudo docker inspect --format "{{index .Config.Labels \"$1\"}}" "$(sudo --preserve-env=COMPOSE_FILE docker compose ps -q "${2:-signalferry}")"; }
+          # a file takes the place of GitHub, and a registry on this computer that of ghcr.io and Docker Hub
           sudo docker run -d --name registry -p 127.0.0.1:5000:5000 registry:3
           image=localhost:5000/signalferry
-          printf '  signalferry:\n    image: %s\n' "$image" >> docker-compose.ci.yml
+          cat >> docker-compose.ci.yml <<'END'
+              image: localhost:5000/caddy:2
+            postgres:
+              image: localhost:5000/postgres:18
+            signalferry:
+              image: localhost:5000/signalferry
+          END
           git checkout -q -B main
           git clone -q . ../developer
           git -C ../developer -c user.name=CI -c user.email=ci@example.com commit -q --allow-empty -m "A new version"
@@ -213,16 +219,36 @@ jobs:
           test "$(git rev-parse HEAD)" = "$old"
           test "$(running version)" = ''
 
-          printf 'FROM ghcr.io/todosievnikolay/signalferry\nLABEL version=new\n' | sudo docker build -q -t "$image:$new" -
-          sudo docker push -q "$image:$new"
-          sudo docker rmi "$image:$new"
+          # only the registry has the new ones, this computer does not know them yet
+          publish() {
+            printf 'FROM %s\nLABEL version=new\n' "$1" | sudo docker build -q -t "$2" -
+            sudo docker push -q "$2"
+            sudo docker rmi "$2"
+          }
+          publish ghcr.io/todosievnikolay/signalferry "$image:$new"
+          publish postgres:18 localhost:5000/postgres:18
+          publish caddy:2 localhost:5000/caddy:2
+          before=$(sudo docker image inspect --format '{{.Id}}' postgres:18 caddy:2)
+          sudo docker rmi -f --no-prune postgres:18 caddy:2
+          # how long is nobody at the door?
+          touch asking
+          while [ -e asking ]; do
+            curl -ks --max-time 90 -o /dev/null -w "%{http_code} after %{time_total} s, $(date +%T.%N)\n" https://localhost/login || true
+            sleep 0.1
+          done > answers.txt &
           update
+          rm asking
+          wait $!
+          awk '$1 != 200 || $3 > 1' answers.txt
+          test "$(cut -d' ' -f1 answers.txt | sort -u | grep -v 000)" = 200
           test "$(git rev-parse HEAD)" = "$new"
-          test "$(running version)" = new
+          for service in signalferry postgres caddy; do test "$(running version $service)" = new; done
           curl -kfsS https://localhost/login | grep 'name="password"'
+          for id in $before; do if sudo docker image inspect "$id" > /dev/null 2>&1; then echo "$id is still there"; exit 1; fi; done
           # again, when there is nothing new
+          containers=$(sudo --preserve-env=COMPOSE_FILE docker compose ps -q)
           update
-          test "$(running version)" = new
+          test "$(sudo --preserve-env=COMPOSE_FILE docker compose ps -q)" = "$containers"
 
           sudo docker tag "$image:previous" "$image:latest"
           sudo --preserve-env=COMPOSE_FILE docker compose up -d --no-build

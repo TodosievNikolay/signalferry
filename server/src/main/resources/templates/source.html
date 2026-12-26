@@ -41,7 +41,7 @@
                 <button class="button quiet" type="button" data-copy="url">Copy</button></div>
             <th:block th:if="${other}"><span class="code-text" th:text="${source.url().replace('{secret}', '…')}"></span> <span class="soft">The end of it is secret and was shown only once.</span></th:block></dd></div>
         <div><dt>Events are called</dt><dd class="code-text" th:text="|${source.name()}.…|">github.…</dd></div>
-        <div th:if="${source.lastReceivedAt() != null}"><dt>Last event</dt><dd><time th:replace="~{parts :: moment(${source.lastReceivedAt()})}"></time></dd></div>
+        <div th:if="${lastEvent != null}"><dt>Last event</dt><dd><time th:replace="~{parts :: moment(${lastEvent})}"></time></dd></div>
         <div th:if="${source.lastRefusal() != null and !source.refusing()}"><dt>Last refusal</dt><dd><time th:replace="~{parts :: moment(${source.lastRefusal().at()})}"></time>: <span th:text="${source.lastRefusal().reason()}"></span></dd></div>
         <div><dt>Created</dt><dd><time th:replace="~{parts :: moment(${source.createdAt()})}"></time>, <a th:href="@{/app/activity(subject=${source.id()})}">show changes</a></dd></div>
     </dl>
@@ -49,6 +49,7 @@
     <section th:if="${source.hasSecret()}">
         <h2>Latest events</h2>
         <p class="soft" th:if="${events.isEmpty()}">Nothing yet.</p>
+        <p th:if="${ignored}">The last one went nowhere. <th:block th:if="${role.canEdit()}"><a th:href="@{${scope.newEndpoint(consumer.key())}(eventTypes=|${source.name()}.*|)}">Add an endpoint</a> that gets everything from this source, or choose <span class="code-text" th:text="|${source.name()}.*|">github.*</span> in one that exists.</th:block></p>
         <div class="table" th:unless="${events.isEmpty()}"><table>
             <thead><tr><th scope="col">Event</th><th scope="col">Goes to</th><th scope="col">Received</th></tr></thead>
             <tbody><tr th:each="event : ${events}">

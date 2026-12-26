@@ -149,8 +149,15 @@ The [script](../scripts/update.sh) fetches the newest version, makes a backup an
 `ghcr.io/todosievnikolay/signalferry`, for x86 and ARM. GitHub publishes it there after every change on `main` for which all
 tests have succeeded. If it is not there yet, the script says so and changes nothing.
 
+It also fetches repairs for PostgreSQL and Caddy, which nobody else does: Ubuntu's own updates do not reach into containers.
+So run it once a month as well, even if you do not need anything new from SignalFerry. The main versions stay the same.
+
 While the new version starts, requests wait: usually for some seconds, on a server with 1 GB of memory for up to a minute.
-Very rarely, one that could happen twice gets a `502` instead, for example a message without an `Idempotency-Key`.
+Very rarely, one that could happen twice gets a `502` instead, for example a message without an `Idempotency-Key`. If there is
+a new Caddy, which is the case about once a month, nobody gets in for about a second while it starts.
+
+Some updates of Ubuntu, for example of its kernel, only count after a restart of the computer. The script says so at the end.
+Then run `reboot` when it suits you: everything starts by itself again, but for about a minute nobody gets an answer.
 
 The version before stays on the server. The script shows how to go back to it if the new one does not start. What the new one
 has changed in the database stays as it is; the backup is from before.

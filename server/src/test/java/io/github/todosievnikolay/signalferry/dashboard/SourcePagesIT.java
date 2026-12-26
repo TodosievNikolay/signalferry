@@ -126,6 +126,31 @@ class SourcePagesIT {
         assertThat(browser.get(form).text()).contains("value=\"github.*\"", "Everything that comes in through this source", "value=\"order.paid\"");
     }
 
+    /** With and without a list of events, because the form is another one then. */
+    @Test
+    void whoeverSeesThatEventsGoNowhereIsOneClickFromAnEndpointForThem() {
+        Page created = add("OTHER", "backup");
+        String address = created.find("<code>http://localhost:8086(/in/[\\w-]+/[\\w-]+)</code>");
+        String page = created.find("(" + CONSUMER + "/sources/[\\w-]+)\">I have saved it");
+        assertThat(browser.get(page).text()).doesNotContain("went nowhere");
+        Api.expect(200, new Api(port, null).post(address, "{\"event\":\"done\"}"));
+
+        Page ignored = browser.get(page);
+        assertThat(ignored.text()).contains("The last one went nowhere.", "No endpoint has chosen it");
+        String form = ignored.find("href=\"(" + CONSUMER + "/endpoints/new\\?[^\"]+)\"");
+        assertThat(browser.get(form).text()).contains("value=\"backup.*\"");
+        Api.expect(200, api.put("/v1/event-types/order.paid", "{}"));
+        assertThat(browser.get(form).text()).containsPattern("value=\"some\" checked").containsPattern("value=\"backup.\\*\" checked")
+                .doesNotContainPattern("value=\"order.paid\" checked");
+
+        api.createEndpoint("shop", "https://example.com/hook", "backup.*");
+        Api.expect(200, new Api(port, null).post(address, "{\"event\":\"done\"}"));
+        Page received = browser.get(page);
+        assertThat(received.text()).contains(">1 endpoint<").doesNotContain("went nowhere");
+        // the second event came within a minute, and the time above the list must not be older
+        assertThat(received.find("Last event</dt><dd><time datetime=\"([^\"]+)")).isEqualTo(received.find("(?s)<tbody>.*?<time datetime=\"([^\"]+)"));
+    }
+
     @Test
     void customersDoNotSeeSources() {
         add("GITHUB", "");

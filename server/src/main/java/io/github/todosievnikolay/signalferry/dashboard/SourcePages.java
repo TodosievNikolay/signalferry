@@ -9,6 +9,8 @@ import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -80,9 +82,22 @@ class SourcePages {
         model.addAttribute("consumer", consumers.get(scope.tenantId(), scope.requiredConsumer()));
         model.addAttribute("source", source);
         model.addAttribute("state", SourceState.of(source));
-        model.addAttribute("events", queries.received(scope.tenantId(), scope.requiredConsumer(), source.name(), RECENT));
+        List<DashboardQueries.ReceivedEvent> events =
+                queries.received(scope.tenantId(), scope.requiredConsumer(), source.name(), RECENT);
+        model.addAttribute("events", events);
+        model.addAttribute("lastEvent", lastEvent(source, events));
+        model.addAttribute("ignored", !events.isEmpty() && events.getFirst().deliveries() == 0);
         model.addAttribute("error", error);
         return "source";
+    }
+
+    /** The time of the source itself is exact to about a minute, and next to the list this looks like a mistake. */
+    private static @Nullable Instant lastEvent(Source source, List<DashboardQueries.ReceivedEvent> events) {
+        Instant noted = source.lastReceivedAt();
+        if (noted == null || events.isEmpty() || noted.isAfter(events.getFirst().at())) {
+            return noted;
+        }
+        return events.getFirst().at();
     }
 
     /** @param secret what the sender shows; missing if the new one comes from us */

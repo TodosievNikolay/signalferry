@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs SignalFerry with scripts/setup-server.sh on a new virtual server with less than 1 GB of memory, sends messages
-# to it, also during an update with scripts/update.sh, and checks that nothing is lost and that the memory is enough.
+# to it, also during an update with scripts/update.sh, and checks that nothing is lost, that the memory is enough, and that
+# everything comes back after a restart.
 #
 # Needs Ubuntu with KVM, Docker and Node, the whole history of the repository, and installs QEMU. CI runs this.
 set -euo pipefail
@@ -62,15 +63,22 @@ node $here/load.mjs normal 9001 80 500 25
 node $here/load.mjs large 9002 5 250000 20
 memory
 
-step "Publishing a new version"
+step "Publishing a new version, and a new one of PostgreSQL"
 echo "// changed" >> "$work/developer/server/src/main/java/io/github/todosievnikolay/signalferry/SignalFerryApplication.java"
 git -C "$work/developer" -c user.name=CI -c user.email=ci@example.com commit -qam "A new version"
 version=$(git -C "$work/developer" rev-parse HEAD)
 docker run -d -p 127.0.0.1:5000:5000 registry:3
 docker build -q -t "localhost:5000/signalferry:$version" "$work/developer"
 docker push -q "localhost:5000/signalferry:$version"
+# this kind of builder leaves the layers as they are, so the server has almost all of them, as with a real one
+docker buildx create --name postgres --driver-opt network=host > /dev/null
+printf 'FROM postgres:18\nLABEL version=new\n' | docker buildx build -q --builder postgres --push -t localhost:5000/postgres:18 -
 publish
-server 'echo "    image: localhost:5000/signalferry" | sudo tee -a docker-compose.ci.yml'
+server 'sudo tee -a docker-compose.ci.yml' <<'END'
+    image: localhost:5000/signalferry
+  postgres:
+    image: localhost:5000/postgres:18
+END
 
 step "An update while messages keep coming"
 node $here/load.mjs update 9003 5 500 &
@@ -81,6 +89,7 @@ tunnel=(-R 127.0.0.1:5000:127.0.0.1:5000)
 server 'time sudo scripts/update.sh'
 tunnel=()
 test "$(server 'sudo git rev-parse HEAD')" = "$version"
+test "$(server 'sudo docker inspect --format "{{.Config.Labels.version}}" $(sudo docker compose ps -q postgres)')" = new
 memory
 kill -TERM $load
 wait $load
@@ -98,3 +107,15 @@ if server 'sudo journalctl -k | grep -iE "out of memory|oom-kill"'; then
 fi
 test "$(server 'sudo docker inspect --format "{{.RestartCount}}" $(sudo docker compose ps -q) | sort -u')" = 0
 server 'sudo scripts/backup.sh'
+
+step "A restart of the server"
+server 'sudo reboot' || true
+start=$SECONDS
+sleep 5
+until curl -kfs --max-time 5 -o /dev/null https://localhost:8443/login; do
+    test $((SECONDS - start)) -lt 240
+    sleep 1
+done
+echo "Somebody answers again after $((SECONDS - start)) s"
+node $here/load.mjs restart 9004 5 500 5
+server 'uptime -p; sudo docker compose ps --format "{{.Service}} {{.Status}}"'

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Updates an installation of scripts/setup-server.sh to the newest version. Run it as root. See docs/SERVER.md.
+# Updates an installation of scripts/setup-server.sh to the newest version, together with PostgreSQL and Caddy. Run it as
+# root. See docs/SERVER.md.
 #
 #   /opt/signalferry/scripts/update.sh
 #
@@ -36,6 +37,11 @@ echo "2/4 Backup"
 scripts/backup.sh
 # the settings of this version: until here everything can still go wrong without a consequence
 git merge -q --ff-only "$commit"
+# Repairs of the same main version, also for holes in their security. Nobody else fetches them.
+others=$(docker compose ps -aq postgres caddy | xargs -r docker container inspect --format '{{.Image}}')
+if ! docker compose pull -q postgres caddy; then
+    echo "The newest PostgreSQL and Caddy could not be fetched, so both stay as they are." >&2
+fi
 
 echo "3/4 Starting it, meanwhile requests wait"
 if [ -n "$running" ] && [ "$running" != "$new" ]; then
@@ -43,8 +49,21 @@ if [ -n "$running" ] && [ "$running" != "$new" ]; then
 fi
 docker tag "$image:$commit" "$image:latest"
 docker rmi "$image:$commit" > /dev/null
+# requests only wait while SignalFerry is away; without its database it would answer them with errors
+if docker compose --dry-run up -d --no-build postgres 2>&1 | grep -q Recreate; then
+    docker compose stop signalferry
+fi
+docker compose up -d --no-build --quiet-pull signalferry
+if ! curl --retry 60 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:8086/actuator/health 2> /dev/null; then
+    echo "SignalFerry does not answer. The reason should be in: docker compose logs signalferry" >&2
+    echo "Back to the version before: docker tag $image:previous $image:latest && docker compose up -d --no-build" >&2
+    exit 1
+fi
+
+echo "4/4 Caddy"
+# Only now, because a new Caddy ends the connections of those who wait. Until it has started, nobody gets in.
 docker compose up -d --no-build --quiet-pull
-# Caddy does not notice by itself that its settings are new. It needs a moment if it has just been started as well.
+# If it is still the same, it does not notice by itself that its settings are new. A new one needs a moment.
 tries=10
 until answer=$(docker compose exec -T caddy caddy reload --config - --adapter caddyfile < Caddyfile 2>&1); do
     tries=$((tries - 1))
@@ -56,12 +75,16 @@ until answer=$(docker compose exec -T caddy caddy reload --config - --adapter ca
     sleep 1
 done
 
-echo "4/4 Waiting for the first answer"
-if ! curl --retry 60 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:8086/actuator/health 2> /dev/null; then
-    echo "SignalFerry does not answer. The reason should be in: docker compose logs signalferry" >&2
-    echo "Back to the version before: docker tag $image:previous $image:latest && docker compose up -d --no-build" >&2
-    exit 1
-fi
 # versions that are neither this one nor the one before
 docker image prune -f --filter label=org.opencontainers.image.source=https://github.com/TodosievNikolay/signalferry > /dev/null
+for old in $others; do
+    # a newer one has taken its name
+    if [ "$(docker image inspect --format '{{len .RepoTags}}' "$old" 2> /dev/null)" = 0 ]; then
+        docker rmi "$old" > /dev/null || true
+    fi
+done
 echo "Version $version is running."
+if [ -e /var/run/reboot-required ]; then
+    echo "Ubuntu has installed updates of its own that only count after a restart of this computer. Everything starts by itself"
+    echo "again, but for about a minute nobody gets an answer: reboot"
+fi
