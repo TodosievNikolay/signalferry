@@ -2,7 +2,6 @@ package io.github.todosievnikolay.signalferry.e2e;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -21,6 +20,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,6 +35,7 @@ public final class Cluster implements AutoCloseable {
     private static final String ADMIN_TOKEN = "e2e-admin-token-0123456789";
     private static final String DATABASE = "signalferry";
     private static final Duration START_TIMEOUT = Duration.ofSeconds(60);
+    private static final Pattern STARTED = Pattern.compile("Tomcat started on port (\\d+)");
 
     private final EmbeddedPostgres postgres;
     private final List<Node> nodes = new CopyOnWriteArrayList<>();
@@ -107,14 +109,11 @@ public final class Cluster implements AutoCloseable {
     }
 
     public Node startNode(String... settings) throws IOException, InterruptedException {
-        int port;
-        try (ServerSocket socket = new ServerSocket(0)) {
-            port = socket.getLocalPort();
-        }
-        Path log = Files.createDirectories(Path.of("target")).resolve("node-" + port + ".log");
+        Path log = Files.createTempFile(Files.createDirectories(Path.of("target")), "node-", ".log");
         List<String> command = new ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx512m",
-                "-jar", serverJar().toString(), "--server.port=" + port));
+                // a port that is free now can be taken when the server is ready to use it, so it looks for one itself
+                "-jar", serverJar().toString(), "--server.port=0"));
         command.addAll(Arrays.asList(settings));
         ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile());
         builder.environment().putAll(Map.of(
@@ -122,21 +121,24 @@ public final class Cluster implements AutoCloseable {
                 "SIGNALFERRY_ADMIN_TOKEN", ADMIN_TOKEN,
                 "SIGNALFERRY_MASTER_KEY", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                 "SIGNALFERRY_ALLOW_HTTP", "true", "SIGNALFERRY_ALLOW_PRIVATE_NETWORKS", "true"));
-        Node node = new Node(port, builder.start());
-        nodes.add(node);
-        awaitHealthy(node, log);
-        return node;
+        Process process = builder.start();
+        try {
+            Node node = new Node(awaitPort(process, log), process);
+            nodes.add(node);
+            return node;
+        } catch (IOException | InterruptedException | RuntimeException e) {
+            process.destroyForcibly();
+            throw e;
+        }
     }
 
-    private static void awaitHealthy(Node node, Path log) throws IOException, InterruptedException {
+    /** The server writes this line when it is ready: the migrations are done and it accepts requests. */
+    private static int awaitPort(Process process, Path log) throws IOException, InterruptedException {
         long deadline = System.nanoTime() + START_TIMEOUT.toNanos();
-        while (System.nanoTime() < deadline && node.process().isAlive()) {
-            try {
-                if (node.call("GET", "/actuator/health", "", "").statusCode() == 200) {
-                    return;
-                }
-            } catch (IOException notYetListening) {
-                // try again
+        while (System.nanoTime() < deadline && process.isAlive()) {
+            Matcher started = STARTED.matcher(Files.readString(log));
+            if (started.find()) {
+                return Integer.parseInt(started.group(1));
             }
             Thread.sleep(100);
         }
