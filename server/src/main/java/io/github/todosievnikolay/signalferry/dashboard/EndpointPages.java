@@ -12,6 +12,8 @@ import io.github.todosievnikolay.signalferry.message.EventType;
 import io.github.todosievnikolay.signalferry.message.EventTypes;
 import io.github.todosievnikolay.signalferry.message.MessageService;
 import io.github.todosievnikolay.signalferry.portal.PortalLimits;
+import io.github.todosievnikolay.signalferry.source.Source;
+import io.github.todosievnikolay.signalferry.source.SourceService;
 import io.github.todosievnikolay.signalferry.template.Starter;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
@@ -55,9 +57,11 @@ class EndpointPages {
     private final DashboardQueries queries;
     private final PortalLimits portal;
     private final EventCatalogue catalogue;
+    private final SourceService sources;
 
     EndpointPages(EndpointService endpoints, ConsumerService consumers, DeliveryService deliveries,
-            MessageService messages, DashboardQueries queries, PortalLimits portal, EventCatalogue catalogue) {
+            MessageService messages, DashboardQueries queries, PortalLimits portal, EventCatalogue catalogue,
+            SourceService sources) {
         this.endpoints = endpoints;
         this.consumers = consumers;
         this.deliveries = deliveries;
@@ -65,6 +69,7 @@ class EndpointPages {
         this.queries = queries;
         this.portal = portal;
         this.catalogue = catalogue;
+        this.sources = sources;
     }
 
     /**
@@ -282,7 +287,9 @@ class EndpointPages {
         model.addAttribute("endpoint", endpoint);
         model.addAttribute("form", form);
         List<EventType> list = catalogue.list(scope.tenantId());
-        model.addAttribute("choices", list.isEmpty() ? List.of() : EventChoice.of(list, form.chosen()));
+        List<String> fromSources = sources.list(scope.tenantId(), scope.requiredConsumer()).stream().map(Source::name).toList();
+        model.addAttribute("choices", list.isEmpty() ? List.of() : EventChoice.of(list, fromSources, form.chosen()));
+        model.addAttribute("sources", fromSources);
         model.addAttribute("errors", errors);
         return "endpoint-form";
     }

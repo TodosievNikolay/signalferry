@@ -183,6 +183,37 @@ class DashboardQueries {
                 .list(), limit, ConsumerRow::id);
     }
 
+    /**
+     * An event that has come in through a source.
+     *
+     * @param deliveries how many endpoints get it
+     * @param deliveryId one of them, or null if there is none
+     */
+    public record ReceivedEvent(UUID id, String type, Instant at, long deliveries, @Nullable UUID deliveryId) {
+    }
+
+    /**
+     * The latest ones, if they are among the last messages of the consumer: a source that has been quiet for months must not
+     * make the page read all of them.
+     */
+    List<ReceivedEvent> received(UUID tenantId, String consumerKey, String source, int limit) {
+        return jdbc.sql("""
+                        select m.id, m.event_type, m.created_at, d.amount, d.id as delivery_id
+                        from (select l.id, l.event_type, l.created_at
+                              from (select id, event_type, created_at from message
+                                    where consumer_id = (select id from consumer where tenant_id = :tenantId and key = :consumer)
+                                    order by id desc limit 1000) l
+                              where starts_with(l.event_type, :prefix) order by l.id desc limit :limit) m
+                        cross join lateral (
+                            select count(*) as amount, max(id::text)::uuid as id from delivery where message_id = m.id) d
+                        order by m.id desc""")
+                .param("tenantId", tenantId).param("consumer", consumerKey).param("prefix", source + ".").param("limit", limit)
+                .query((rs, row) -> new ReceivedEvent(rs.getObject("id", UUID.class), rs.getString("event_type"),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(), rs.getLong("amount"),
+                        rs.getObject("delivery_id", UUID.class)))
+                .list();
+    }
+
     public record Counts(long delivered, long open, long failed) {
 
         static final Counts NONE = new Counts(0, 0, 0);

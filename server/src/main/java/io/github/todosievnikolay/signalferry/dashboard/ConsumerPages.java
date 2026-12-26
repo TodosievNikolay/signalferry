@@ -7,6 +7,8 @@ import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
 import io.github.todosievnikolay.signalferry.portal.PortalAccess;
+import io.github.todosievnikolay.signalferry.source.Source;
+import io.github.todosievnikolay.signalferry.source.SourceService;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
@@ -37,16 +39,22 @@ class ConsumerPages {
     private final DashboardQueries queries;
     private final ConsumerService consumers;
     private final EndpointService endpoints;
+    private final SourceService sources;
     private final PortalAccess portal;
 
-    ConsumerPages(DashboardQueries queries, ConsumerService consumers, EndpointService endpoints, PortalAccess portal) {
+    ConsumerPages(DashboardQueries queries, ConsumerService consumers, EndpointService endpoints, SourceService sources,
+            PortalAccess portal) {
         this.queries = queries;
         this.consumers = consumers;
         this.endpoints = endpoints;
+        this.sources = sources;
         this.portal = portal;
     }
 
     public record EndpointRow(Endpoint endpoint, EndpointState state, DashboardQueries.Counts counts) {
+    }
+
+    public record SourceRow(Source source, SourceState state) {
     }
 
     @GetMapping("/app/consumers")
@@ -98,7 +106,12 @@ class ConsumerPages {
         model.addAttribute("rows", rows);
         model.addAttribute("nextCursor", page.nextCursor());
         model.addAttribute("firstPage", cursor == null);
-        return scope.portal() ? "portal" : "consumer";
+        if (scope.portal()) {
+            return "portal";
+        }
+        model.addAttribute("sources", sources.list(scope.tenantId(), consumer).stream()
+                .map(source -> new SourceRow(source, SourceState.of(source))).toList());
+        return "consumer";
     }
 
     /** Answers with the page itself, because the link is shown once and must not end up in the session. */

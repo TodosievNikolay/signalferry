@@ -5,6 +5,7 @@
 ```mermaid
 flowchart LR
     app[Your application] -->|POST message| api[API]
+    others[GitHub, Stripe and others] -->|signed POST| api
     api -->|one transaction| db[(PostgreSQL)]
     people[Your team] --> dashboard[Dashboard]
     dashboard --> db
@@ -22,7 +23,7 @@ that others need.
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
 | `client` | Java library for sending. No dependencies, Java 17, because it runs inside other applications |
 | `client-ts` | TypeScript library for sending and for checking signatures. No dependencies, not part of the Maven build |
-| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `activity` (who has changed what), `account` (people and sign-in), `portal` (links and sign-in for customers), `mail`, `encryption`, `dashboard` (the pages of both) |
+| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `source` (webhooks of others), `activity` (who has changed what), `account` (people and sign-in), `portal` (links and sign-in for customers), `mail`, `encryption`, `dashboard` (the pages of both) |
 | `e2e` | Starts real server processes: crash test, replacement of the master key, backup, benchmark |
 
 **Data:** a *tenant* sends webhooks and has *consumers* (its customers), who have *endpoints*. A *message* creates one
@@ -242,6 +243,29 @@ The database marks these messages too, so the lists of deliveries can show which
 With a template the receiver sees only what the template contains, so `"test": true` can be missing. Adding it anyway is no
 way out, because the template is there for receivers that want exactly their own format. The page says so next to the button.
 
+### An event of somebody else is an ordinary message
+
+GitHub, Stripe and others send to a source, and what they send is stored as a message of the consumer. There is no second
+queue and no second log, so retries, order of tenants, limits and replays were there from the beginning.
+
+Every sender has other rules for the signature, for the name of an event and for its id. They are one enum with five
+constants, not something that a tenant can configure: a mistake there would let everybody in, and it would look as if it
+worked. Whoever is not in the list can use Standard Webhooks, or a secret at the end of the address.
+
+Anybody can call the address, so the order matters. The signature is checked first, over the bytes as they came. Only then the
+body is parsed, the limits are used up and something is stored. A wrong request costs one read, and at most every five
+seconds one write that notes the reason at the source. The sender is a program and nobody reads the answers it gets, so the
+reason has to be where somebody looks.
+
+The id of the sender becomes the idempotency key, together with the id of the source. For an application the same key with
+other contents is an error. Here the key alone decides, because Stripe changes a field of the event with every repetition.
+
+Events of sources are not reported as missing in the list of events: GitHub alone has more than two hundred, and the list is
+for those that the tenant invents itself. An endpoint can choose all events of a source at once.
+
+**Price:** a secret at the end of an address can turn up in the logs of the program that sends, and of a proxy in between.
+SignalFerry shows it once and stores it encrypted, but whoever has the address can send.
+
 ### A template is JSON with holes, not a program
 
 Other services run JavaScript of their customers to change a payload. That can do everything, and it needs a prison: code of
@@ -431,8 +455,10 @@ answer would be that there is nothing to delete, and only the client can know wh
 critical moment lasts some milliseconds, so in the CI a [small program](../e2e/proxy/check.mjs) takes its place and closes
 the connection of every first attempt.
 
+Webhooks of others are in the list as well. GitHub does not try again, so with a `502` its event would be gone.
+
 **Price:** what could happen twice can still get a `502` in these milliseconds: a new endpoint, a form in the dashboard, or a
-message without an idempotency key.
+message without an idempotency key. A webhook from a program that gives it no id can arrive twice.
 
 ### The TypeScript library uses only what every platform has
 
@@ -489,6 +515,7 @@ stored nowhere as text.
 - API keys are random and only their SHA-256 is stored. Give each application its own with the rights it needs.
 - Signing secrets are encrypted with AES-256-GCM. The endpoint id is part of the authenticated data, so a ciphertext
   copied to another endpoint cannot be read.
+- The secrets of senders are encrypted in the same way. Without the right signature a webhook of somebody else is not parsed.
 - Templates are written by strangers. They can read nothing but the event and its id, and their work is limited.
 - Every query of the API and the dashboard contains the tenant id. Objects of others answer `404`, not `403`.
 - The secret of the second factor is encrypted in the same way, and recovery codes are stored as SHA-256 only.
@@ -505,6 +532,8 @@ stored nowhere as text.
 - The order of messages is only guaranteed if they have the same ordering key.
 - An endpoint has one template for all its events, without conditions, loops and functions. What an older attempt has sent
   is not stored.
+- From the webhooks of others only the body is passed on, not the headers. They can have 256 KB, while GitHub sends up to 25 MB.
+- Two senders need two sources. The page of a source shows only what happened last, no matter which of them it was.
 - Nobody pays automatically: the operator changes plans by hand, and messages over a soft limit are only counted.
 - A new master key comes too late for somebody who has the old one and a copy of the database. Then the signing secrets
   have to be replaced as well, one endpoint after the other.

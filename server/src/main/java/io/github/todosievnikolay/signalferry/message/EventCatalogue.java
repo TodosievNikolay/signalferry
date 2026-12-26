@@ -124,7 +124,8 @@ public class EventCatalogue {
 
     /**
      * What was sent lately, but nobody has described. It looks at messages and not at deliveries: an event that nobody
-     * knows is probably one that no endpoint has asked for. A sample of them is enough for a hint.
+     * knows is probably one that no endpoint has asked for. A sample of them is enough for a hint. What comes in through a
+     * source is left out: other programs have hundreds of events, and nobody here has given them their names.
      */
     public List<String> missing(UUID tenantId) {
         return jdbc.sql("""
@@ -136,6 +137,8 @@ public class EventCatalogue {
                         -- tests before version 8 of the database have only their name
                         where not m.test and m.event_type <> :test and not exists (
                             select 1 from event_type t where t.tenant_id = :tenantId and t.name = m.event_type)
+                          and not exists (
+                            select 1 from source s where s.tenant_id = :tenantId and starts_with(m.event_type, s.name || '.'))
                         order by m.event_type limit :limit""")
                 .param("tenantId", tenantId).param("consumers", RECENT_CONSUMERS).param("messages", RECENT_MESSAGES)
                 .param("test", MessageService.TEST_EVENT).param("limit", MAX_MISSING).query(String.class).list();

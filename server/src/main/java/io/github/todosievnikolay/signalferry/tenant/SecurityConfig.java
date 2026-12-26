@@ -43,6 +43,8 @@ class SecurityConfig {
     SecurityFilterChain apiChain(HttpSecurity http, TenantService tenants) throws Exception {
         http.authorizeHttpRequests(requests -> requests
                 .requestMatchers("/docs/**", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
+                // GitHub, Stripe and others, who sign their requests instead
+                .requestMatchers("/in/**").permitAll()
                 .anyRequest().authenticated());
         return stateless(http, token -> tenants.authenticate(token).map(SecurityConfig::authenticated));
     }

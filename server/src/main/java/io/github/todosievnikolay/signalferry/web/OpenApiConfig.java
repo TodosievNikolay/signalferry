@@ -53,6 +53,7 @@ class OpenApiConfig {
                         tag("Messages", "The events that you send"),
                         tag("Consumers", "Your customers who receive webhooks"),
                         tag("Endpoints", "The addresses that webhooks go to"),
+                        tag("Sources", "Events that others send you, such as GitHub or Stripe, on their way to the same endpoints"),
                         tag("Deliveries", "What has become of every message at every endpoint"),
                         tag("Event types", "The events that your customers can choose from"),
                         tag("Portal", "Lets your customers manage their endpoints themselves"),

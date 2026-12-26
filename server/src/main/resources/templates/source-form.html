@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Add a source', 'consumers', ~{::article})}">
+<body>
+<article class="narrow">
+    <p class="crumbs" th:replace="~{parts :: crumbs(${consumer.key()})}"></p>
+    <h1>Add a source</h1>
+    <p>You get an address for somebody else's webhooks. What arrives there goes on to the endpoints of <span th:text="${consumer.key()}">shop-42</span>.</p>
+    <form class="stack" method="post" th:action="@{/app/consumers/{c}/sources/new(c=${consumer.key()})}">
+        <fieldset class="senders">
+            <legend>Who sends?</legend>
+            <label class="check" th:each="one : ${senders}"><input type="radio" name="sender" th:value="${one}" th:checked="${one == sender}">
+                <span><span th:text="${one.label()}">GitHub</span> <th:block th:switch="${one.name()}">
+                    <span class="soft" th:case="'STANDARD_WEBHOOKS'">For all services whose headers begin with <span class="code-text">webhook-</span> or <span class="code-text">svix-</span></span>
+                    <span class="soft" th:case="'OTHER'">For programs that cannot sign. The address itself is secret</span></th:block></span></label>
+        </fieldset>
+        <label>Name <span class="optional">optional</span> <input name="name" maxlength="50" autocomplete="off" spellcheck="false" th:value="${name}"
+               th:aria-describedby="${errors.get('name') != null ? 'name-error name-hint' : 'name-hint'}"></label>
+        <p th:replace="~{parts :: error('name-error', ${errors.get('name')})}"></p>
+        <p class="hint" id="name-hint">The names of the events begin with it: a push becomes <span class="code-text">github.push</span>. GitHub, Stripe and Shopify need no other name than their own.</p>
+        <div class="actions"><button class="button" type="submit">Add source</button>
+            <a class="button quiet" th:href="@{${scope.home(consumer.key())}}">Cancel</a></div>
+    </form>
+</article>
+</body>
+</html>

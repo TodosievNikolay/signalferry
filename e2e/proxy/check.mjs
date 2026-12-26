@@ -67,6 +67,8 @@ for (const first of ["unread", "no-answer"]) {
         ["POST", messages, { key: "order-17", body: small }],
         ["POST", messages, { key: "order-18", body: large }],
         ["POST", messages, { key: "order-19", body: inPieces(), sent: large }],
+        ["POST", "/in/0199", { body: small }],
+        ["POST", "/in/0199/secret", { body: large }],
     ]) {
         const { status, attempts } = await call(method, path, { ...options, first });
         assert.equal(status, 200, `${method} ${path}, first attempt ${first}`);

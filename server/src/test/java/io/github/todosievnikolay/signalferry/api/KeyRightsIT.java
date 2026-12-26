@@ -30,6 +30,7 @@ class KeyRightsIT {
             "PUT /v1/event-types/{name}");
     private static final Set<String> READ = Set.of("GET /v1/consumers", "GET /v1/consumers/{consumer}",
             "GET /v1/consumers/{consumer}/endpoints", "GET /v1/consumers/{consumer}/endpoints/{id}",
+            "GET /v1/consumers/{consumer}/sources", "GET /v1/consumers/{consumer}/sources/{id}",
             "GET /v1/consumers/{consumer}/messages", "GET /v1/messages/{id}", "GET /v1/deliveries", "GET /v1/deliveries/{id}",
             "GET /v1/event-types", "GET /v1/usage");
     private static final Set<String> ACTIVITY = Set.of("GET /v1/activity");
@@ -40,7 +41,8 @@ class KeyRightsIT {
             "PATCH /v1/consumers/{consumer}/endpoints/{id}", "DELETE /v1/consumers/{consumer}/endpoints/{id}",
             "POST /v1/consumers/{consumer}/endpoints/{id}/rotate-secret", "POST /v1/consumers/{consumer}/endpoints/{id}/test",
             "POST /v1/consumers/{consumer}/endpoints/{id}/replay-failed", "POST /v1/deliveries/{id}/retry",
-            "POST /v1/deliveries/{id}/skip");
+            "POST /v1/deliveries/{id}/skip", "POST /v1/consumers/{consumer}/sources",
+            "PUT /v1/consumers/{consumer}/sources/{id}/secret", "DELETE /v1/consumers/{consumer}/sources/{id}");
     private static final String FOR_EVERY_KEY = "GET /v1/limits";
     private static final Set<String> ONLY_WITHOUT_LIMITS = Set.of("GET /v1/api-keys", "POST /v1/api-keys",
             "DELETE /v1/api-keys/{id}");

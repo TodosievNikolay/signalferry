@@ -19,6 +19,10 @@ public enum Action {
     DELIVERIES_REPLAYED("Sent failed deliveries again"),
     DELIVERY_SKIPPED("Gave up a delivery"),
 
+    SOURCE_CREATED("Added a source"),
+    SOURCE_SECRET_SET("Set the secret of a source"),
+    SOURCE_DELETED("Deleted a source"),
+
     EVENT_TYPE_ADDED("Added an event to the list"),
     EVENT_TYPE_CHANGED("Changed an event in the list"),
     EVENT_TYPE_REMOVED("Removed an event from the list"),

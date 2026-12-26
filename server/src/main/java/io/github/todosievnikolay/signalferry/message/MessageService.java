@@ -80,17 +80,33 @@ public class MessageService {
      */
     public Accepted accept(UUID tenantId, TenantLimits allowed, String consumerKey, String eventType, JsonNode payload,
             @Nullable String orderingKey, @Nullable String idempotencyKey) {
+        return accept(tenantId, allowed, consumerKey, eventType, payload, orderingKey, idempotencyKey, false);
+    }
+
+    /**
+     * The same for an event that somebody else has sent, see {@code SourceReceiver}.
+     *
+     * @param eventKey the id that the sender gives to this event, or null. It decides alone whether the event is a repetition:
+     *                 a sender may well repeat an event in other words, and an error would only make it try again
+     */
+    public Accepted acceptReceived(UUID tenantId, TenantLimits allowed, String consumerKey, String eventType, JsonNode payload,
+            @Nullable String eventKey) {
+        return accept(tenantId, allowed, consumerKey, eventType, payload, null, eventKey, true);
+    }
+
+    private Accepted accept(UUID tenantId, TenantLimits allowed, String consumerKey, String eventType, JsonNode payload,
+            @Nullable String orderingKey, @Nullable String idempotencyKey, boolean keyDecides) {
         String data = json.writeValueAsString(payload);
         if (data.getBytes(StandardCharsets.UTF_8).length > allowed.payloadBytes()) {
             throw new ContentTooLargeException("the payload is larger than " + allowed.payloadBytes() + " bytes");
         }
         allowance.take(tenantId, allowed);
         return transactions.execute(status ->
-                store(tenantId, allowed, consumerKey, eventType, payload, data, orderingKey, idempotencyKey));
+                store(tenantId, allowed, consumerKey, eventType, payload, data, orderingKey, idempotencyKey, keyDecides));
     }
 
     private Accepted store(UUID tenantId, TenantLimits allowed, String consumerKey, String eventType, JsonNode payload,
-            String data, @Nullable String orderingKey, @Nullable String idempotencyKey) {
+            String data, @Nullable String orderingKey, @Nullable String idempotencyKey, boolean keyDecides) {
         Consumer consumer = consumers.get(tenantId, consumerKey);
         UUID id = Ids.next();
         byte[] requestHash = Hashing.sha256(eventType + "\n" + data + (orderingKey == null ? "" : "\n" + orderingKey));
@@ -98,7 +114,7 @@ public class MessageService {
             lines.lock(consumer.id(), orderingKey);
         }
         if (!insert(id, tenantId, consumer.id(), eventType, false, payload, orderingKey, idempotencyKey, requestHash)) {
-            return replay(consumer, idempotencyKey, requestHash);
+            return replay(consumer, idempotencyKey, keyDecides ? null : requestHash);
         }
         int deliveries = queue(tenantId, id, orderingKey, matchingEndpoints(consumer, eventType)).size();
         usage.count(tenantId, allowed);
@@ -168,7 +184,8 @@ public class MessageService {
                 .update() == 1;
     }
 
-    private Accepted replay(Consumer consumer, @Nullable String idempotencyKey, byte[] requestHash) {
+    /** @param requestHash null if it does not matter what the first request looked like */
+    private Accepted replay(Consumer consumer, @Nullable String idempotencyKey, byte @Nullable [] requestHash) {
         record Original(UUID id, byte[] requestHash, int deliveries) {
         }
         Original original = jdbc.sql("""
@@ -179,7 +196,7 @@ public class MessageService {
                 .query((rs, row) -> new Original(rs.getObject("id", UUID.class), rs.getBytes("request_hash"),
                         rs.getInt("deliveries")))
                 .single();
-        if (!Arrays.equals(original.requestHash(), requestHash)) {
+        if (requestHash != null && !Arrays.equals(original.requestHash(), requestHash)) {
             throw new ConflictException("this idempotency key was already used with a different message");
         }
         return new Accepted(original.id(), original.deliveries(), true);

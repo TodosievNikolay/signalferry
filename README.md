@@ -34,6 +34,7 @@ Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka
 | A customer wants the events in Slack, or in the format of some other program | A [template](#a-body-of-your-own) per endpoint, no server in between |
 | The receiver cannot tell your requests from fake ones | [Standard Webhooks](https://www.standardwebhooks.com) signatures (HMAC-SHA256), secret rotation with an overlap |
 | Your own call to the API times out and you send it again | `Idempotency-Key` |
+| GitHub or Stripe sends you a webhook while your server restarts | A [source](#webhooks-from-github-stripe-and-others) takes it, checks its signature, and delivers it like your own events |
 
 ## Try it
 
@@ -116,10 +117,10 @@ curl -s localhost:8086/v1/api-keys -H "Authorization: Bearer $KEY" \
 | Right | |
 |---|---|
 | `SEND` | Send events, create consumers, describe events for the list |
-| `READ` | Read consumers, endpoints, messages with their payloads, deliveries and the usage |
+| `READ` | Read consumers, endpoints, sources, messages with their payloads, deliveries and the usage |
 | `ACTIVITY` | Read the [log of changes](#who-has-changed-what), which contains the email addresses of your team |
 | `PORTAL` | Create links into the [portal](#portal-for-your-customers), and end the access |
-| `MANAGE` | Add, change and delete endpoints, send again, delete consumers |
+| `MANAGE` | Add, change and delete endpoints and sources, send again, delete consumers |
 
 Only a key without `rights` can create and revoke keys. The [API documentation](https://signalferry.polandcentral.cloudapp.azure.com/docs)
 says for every call what it does, which right it needs and which errors it can answer with. Your own installation has it at
@@ -225,6 +226,7 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 - Test event for a new endpoint, also with the example of a real event; the page follows the attempts live
 - Pause endpoints, replace signing secrets, replay everything that failed during an outage
 - Templates for the body, with a preview that shows a real event while you type
+- Addresses for the webhooks of GitHub, Stripe and others, and why the last one was refused
 - A list of your events with descriptions and examples, from which customers choose
 - API keys that can do only what an application needs, and when each of them was last used
 - Who has changed what: the team, API keys, customers in the portal, or SignalFerry itself
@@ -395,6 +397,43 @@ curl -s -X PATCH localhost:8086/v1/consumers/shop-42/endpoints/$ENDPOINT -H "Aut
 - The templates for Slack and Discord follow their documentation, but nobody has tried them with a real channel yet. Both have
   limits for the length of a message, and SignalFerry does not shorten anything.
 - Several nodes? Update all of them before you save the first template. Older versions send the usual body.
+
+## Webhooks from GitHub, Stripe and others
+
+Other services send webhooks to you, and not all of them are patient: GitHub sends every event only once. Give them the
+address of a *source*. It checks their signature and stores the event, and from there it is an event like your own, with
+retries, the log of deliveries, templates and everything else. Your server has to know only one signature, that of
+SignalFerry.
+
+```bash
+curl -s localhost:8086/v1/consumers/shop-42/sources -H "Authorization: Bearer $KEY" \
+     -H 'Content-Type: application/json' -d '{"name": "github", "sender": "GITHUB"}'
+```
+
+The answer contains the address and the secret for the settings of GitHub. On the page of the consumer the button is *Add a
+source*, and there the page also says where to enter them.
+
+| `sender` | Its secret | Name of an event |
+|---|---|---|
+| `GITHUB` | SignalFerry creates it, you enter it at GitHub | `github.push`, `github.pull_request.opened` |
+| `STRIPE` | Stripe shows it when it knows the address, you enter it here | `stripe.invoice.paid` |
+| `SHOPIFY` | The same | `shopify.orders.create` |
+| `STANDARD_WEBHOOKS` | The same. For all services with headers like `webhook-signature` or `svix-signature` | From the field `type` |
+| `OTHER` | It is the end of the address, for programs that cannot sign | From the field `type` or `event` |
+
+The names begin with the name of the source, here `github` and so on. An endpoint gets everything from a source with
+`github.*`, and one without a choice gets it anyway.
+
+- **A repeated event is delivered once.** It is recognised by the id that the sender gives it. A program of the kind `OTHER`
+  can send an `Idempotency-Key`; without it every request is a new event.
+- **What is refused is not lost silently.** The page of the source shows the reason: a wrong signature, a form instead of JSON,
+  or no messages left in this month. Without the right signature nothing is stored and nothing counts towards your limits.
+- Only the body is passed on, not the headers of the sender. It becomes `data` in the usual body, and with the template
+  `"{{ data }}"` the endpoint gets the same JSON that the sender has sent.
+- A request can have 256 KB. That is enough for nearly everything, but a push to GitHub with very many commits can be larger.
+- The signatures follow the documentation of the services, and that of GitHub is tested with its official example. Nobody has
+  connected a real account of Stripe or Shopify yet.
+- Several nodes? Update all of them before you create the first source.
 
 ## Receiving webhooks
 

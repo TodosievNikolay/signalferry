@@ -58,7 +58,8 @@ a:hover { text-decoration-color: currentColor; text-decoration-thickness: 2px; }
 main { max-width: 1160px; margin: 0 auto; padding: 32px 20px 72px; }
 article > * + *, section > * + * { margin-top: 14px; }
 #progress > * + * { margin-top: 14px; }
-article > section, article > h2, #progress > h2 { margin-top: 40px; }
+article > section, article > h2, #progress > section, #progress > h2 { margin-top: 40px; }
+#progress > section + .facts { margin-top: 32px; }
 article > .heading + .summary, article > .soft + .summary { margin-top: 16px; }
 .narrow { max-width: 560px; }
 .crumbs { display: flex; gap: 6px; color: var(--soft); }
@@ -169,6 +170,8 @@ legend { padding: 0; font-weight: 500; }
 .choices li input { margin-top: 2px; }
 .choices .example { margin-left: 28px; }
 .choices .hint { margin-top: 8px; }
+.senders .check { align-items: start; margin-top: 8px; }
+.senders .check input { margin-top: 2px; }
 /* white in the dark mode too: many scanners cannot read an inverted code */
 .qr { display: block; border: 1px solid var(--line); border-radius: 6px; }
 

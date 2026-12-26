@@ -90,8 +90,12 @@ class MasterKeyRotationIT {
         UUID mail = mail(encryption, "hello");
         UUID older = Ids.next();
         mail(EncryptionTest.withoutId(encryption.encrypt("older".getBytes(StandardCharsets.UTF_8), older)), older);
+        JsonNode source = Api.expect(201, api.post("/v1/consumers/shop/sources", "{\"name\":\"github\",\"sender\":\"GITHUB\"}")).json();
+        UUID sourceId = UUID.fromString(source.at("/source/id").asString());
+        // this one has no secret yet
+        Api.expect(201, api.post("/v1/consumers/shop/sources", "{\"name\":\"stripe\",\"sender\":\"STRIPE\"}"));
         MasterKeyRotation node = node(NEW, OLD);
-        assertThat(node.status().waiting()).isGreaterThanOrEqualTo(5);
+        assertThat(node.status().waiting()).isGreaterThanOrEqualTo(6);
 
         node.replaceOtherKeys();
 
@@ -105,6 +109,8 @@ class MasterKeyRotationIT {
         byte[] secret = jdbc.sql("select secret from second_factor where member_id = :id").param("id", member.id())
                 .query(byte[].class).single();
         assertThat(newKey.decrypt(secret, member.id())).hasSize(key.length() * 5 / 8);
+        byte[] ofSender = jdbc.sql("select secret from source where id = :id").param("id", sourceId).query(byte[].class).single();
+        assertThat(newKey.decrypt(ofSender, sourceId)).asString().isEqualTo(source.get("secret").asString());
         assertThat(newKey.decrypt(body(mail), mail)).asString().isEqualTo("hello");
         assertThat(newKey.decrypt(body(older), older)).asString().isEqualTo("older");
         // nothing needs the old key any more

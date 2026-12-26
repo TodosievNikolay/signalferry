@@ -5,7 +5,9 @@ enum EncryptedColumn {
 
     SIGNING_SECRETS("endpoint_secret", "id", "endpoint_id", "ciphertext"),
     EMAILS("mail", "id", "id", "body"),
-    SECOND_FACTORS("second_factor", "member_id", "member_id", "secret");
+    SECOND_FACTORS("second_factor", "member_id", "member_id", "secret"),
+    /** Null as long as nobody has typed it in. */
+    SECRETS_OF_SENDERS("source", "id", "id", "secret");
 
     private final String table;
     private final String id;

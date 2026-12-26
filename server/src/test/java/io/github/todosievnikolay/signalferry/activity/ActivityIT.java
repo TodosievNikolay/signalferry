@@ -93,6 +93,11 @@ class ActivityIT {
             Map.entry("POST /v1/consumers/{consumer}/endpoints/{id}/rotate-secret", Set.of(Action.SECRET_REPLACED)),
             Map.entry("POST /v1/consumers/{consumer}/endpoints/{id}/replay-failed", Set.of(Action.DELIVERIES_REPLAYED)),
             Map.entry("POST /v1/consumers/{consumer}/endpoints/{id}/test", ONLY_LOOKS),
+            Map.entry("POST /v1/consumers/{consumer}/sources", Set.of(Action.SOURCE_CREATED)),
+            Map.entry("PUT /v1/consumers/{consumer}/sources/{id}/secret", Set.of(Action.SOURCE_SECRET_SET)),
+            Map.entry("DELETE /v1/consumers/{consumer}/sources/{id}", Set.of(Action.SOURCE_DELETED)),
+            Map.entry("POST /in/{id}", EVERY_CALL_OF_AN_APPLICATION),
+            Map.entry("POST /in/{id}/{secret}", EVERY_CALL_OF_AN_APPLICATION),
             Map.entry("POST /v1/consumers/{consumer}/messages", EVERY_CALL_OF_AN_APPLICATION),
             Map.entry("POST /v1/consumers/{consumer}/portal-links", EVERY_CALL_OF_AN_APPLICATION),
             Map.entry("DELETE /v1/consumers/{consumer}/portal-links", Set.of(Action.PORTAL_ACCESS_ENDED)),
@@ -115,6 +120,9 @@ class ActivityIT {
             Map.entry("POST /app/consumers/{consumer}/delete", Set.of(Action.CONSUMER_DELETED)),
             Map.entry("POST /app/consumers/{consumer}/portal-link", Set.of(Action.PORTAL_LINK_CREATED)),
             Map.entry("POST /app/consumers/{consumer}/portal-end", Set.of(Action.PORTAL_ACCESS_ENDED)),
+            Map.entry("POST /app/consumers/{consumer}/sources/new", Set.of(Action.SOURCE_CREATED)),
+            Map.entry("POST /app/consumers/{consumer}/sources/{id}/secret", Set.of(Action.SOURCE_SECRET_SET)),
+            Map.entry("POST /app/consumers/{consumer}/sources/{id}/delete", Set.of(Action.SOURCE_DELETED)),
             Map.entry("POST {scope}/endpoints/new", Set.of(Action.ENDPOINT_CREATED)),
             Map.entry("POST {scope}/endpoints/{id}/edit", Set.of(Action.ENDPOINT_CHANGED)),
             Map.entry("POST {scope}/endpoints/{id}/template", Set.of(Action.ENDPOINT_CHANGED)),
@@ -228,6 +236,25 @@ class ActivityIT {
         // all of it can still be found, although nothing of it exists any more
         assertThat(browser.get("/app/activity?subject=" + id).text()).contains("Added an endpoint", "Deleted an endpoint", "Gave up a delivery")
                 .doesNotContain("Deleted a consumer");
+    }
+
+    @Test
+    void whatTheTeamDoesWithSources() {
+        browser.submit("/app/new-consumer", "/app/new-consumer", "key", "shop", "name", "");
+        String sources = "/app/consumers/shop/sources/";
+        List<String> stripe = logged(() -> {
+            String page = browser.submit(sources + "new", sources + "new", "sender", "STRIPE", "name", "").location();
+            browser.submit(page, page + "/secret", "secret", "sk_test_not_this_one");
+            browser.submit(page, page + "/secret", "secret", "whsec_stripe-has-shown-this");
+            browser.submit(page, page + "/delete");
+        });
+        assertThat(stripe).containsExactly("SOURCE_CREATED stripe | sender: Stripe", "SOURCE_SECRET_SET stripe | ",
+                "SOURCE_DELETED stripe | sender: Stripe");
+        assertThat(entries().getFirst().consumer()).isEqualTo("shop");
+
+        String secret = browser.submit(sources + "new", sources + "new", "sender", "OTHER", "name", "backup").find("/in/[\\w-]+/([\\w-]+)");
+        assertThat(jdbc.sql("select string_agg(activity::text, ' ') from activity where tenant_id = :id").param("id", owner.tenantId())
+                .query(String.class).single()).contains("SOURCE_SECRET_SET").doesNotContain(secret, "whsec_");
     }
 
     @Test

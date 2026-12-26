@@ -42,6 +42,8 @@ Done:
   [try it out](docs/SERVER.md#a-start-page-to-show-it-to-people)
 - [Events in order](README.md#events-in-order): the ones with the same key are sent one after the other
 - [Templates](README.md#a-body-of-your-own) that turn an event into what the receiver expects, for example a message in Slack
+- [Sources](README.md#webhooks-from-github-stripe-and-others) that receive the webhooks of GitHub, Stripe and others and pass
+  them on
 
 Next:
 
@@ -49,4 +51,4 @@ Next:
 
 ## Ideas without a date
 
-Other targets than HTTP (SQS, Pub/Sub) · receiving webhooks
+Other targets than HTTP (SQS, Pub/Sub)

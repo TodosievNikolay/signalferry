@@ -19,6 +19,12 @@
 			path /v1/consumers/*/messages
 			header Idempotency-Key *
 		}
+		# Webhooks of others. GitHub never tries again by itself, so an event would be lost. Almost all of them have an id,
+		# with which a repetition is recognised.
+		lb_retry_match {
+			method POST
+			path /in/*
+		}
 		transport http {
 			# shorter than on the other side, which would otherwise close a connection just when it is used again
 			keepalive 10s
@@ -32,8 +38,10 @@
 
 # Names that this server had before. Without any, it is a name that cannot exist.
 {$SIGNALFERRY_OLD_DOMAINS:http://old.invalid} {
-	# programs do not take their API key along to another name, so the API answers here as well
-	handle /v1/* {
+	# programs do not take their API key along to another name, and senders of webhooks do not follow a redirect, so both
+	# get their answer here as well
+	@programs path /v1/* /in/*
+	handle @programs {
 		import signalferry
 	}
 	handle {

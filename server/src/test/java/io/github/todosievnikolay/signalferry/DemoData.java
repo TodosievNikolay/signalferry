@@ -11,6 +11,8 @@ import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
 import io.github.todosievnikolay.signalferry.message.EventCatalogue;
 import io.github.todosievnikolay.signalferry.message.MessageService;
+import io.github.todosievnikolay.signalferry.source.Sender;
+import io.github.todosievnikolay.signalferry.source.SourceService;
 import io.github.todosievnikolay.signalferry.tenant.KeyRight;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
 import io.github.todosievnikolay.signalferry.tenant.TenantService;
@@ -118,6 +120,7 @@ final class DemoData {
             String consumer = endpoint == books ? "shop-17" : endpoint == kettle ? "shop-23" : "shop-42";
             messages.sendTest(tenant, consumer, endpoint.id(), endpoint == kettle ? "order.paid" : null);
         }
+        data.sources(tenant, context);
         // the till is still broken, so the later events of this order wait for the first one
         for (String event : List.of("order.created", "order.paid", "order.shipped")) {
             messages.accept(tenant, context.getBean(LimitService.class).of(tenant), "shop-42", event,
@@ -125,6 +128,26 @@ final class DemoData {
         }
         data.history(member, kettle, bikes, coffee);
         return member;
+    }
+
+    /** One source works, one has a wrong secret, and one waits for its secret. */
+    private void sources(UUID tenant, ApplicationContext context) {
+        SourceService sources = context.getBean(SourceService.class);
+        MessageService messages = context.getBean(MessageService.class);
+        JsonMapper json = context.getBean(JsonMapper.class);
+        for (String event : List.of("ping", "push", "pull_request.opened")) {
+            messages.acceptReceived(tenant, context.getBean(LimitService.class).of(tenant), "shop-17", "github." + event,
+                    json.readTree("{\"repository\":{\"full_name\":\"example/bookshop\"},\"sender\":{\"login\":\"octocat\"}}"), null);
+        }
+        UUID gitHub = sources.create(tenant, "shop-17", "github", Sender.GITHUB).source().id();
+        UUID stripe = sources.create(tenant, "shop-17", "stripe", Sender.STRIPE).source().id();
+        sources.setSecret(tenant, "shop-17", stripe, "whsec_invented_for_the_demo");
+        sources.create(tenant, "shop-17", "shopify", Sender.SHOPIFY);
+        jdbc.sql("update source set last_received_at = now() where id = :id").param("id", gitHub).update();
+        jdbc.sql("""
+                        update source set last_refused_at = now() - interval '7 minutes',
+                               last_refusal = 'the signature is wrong, so the secret here is probably not the one that the sender uses'
+                        where id = :id""").param("id", stripe).update();
     }
 
     /** The calls above belong to nobody, so the log gets people of its own. */

@@ -10,7 +10,7 @@
         <p th:replace="~{parts :: error('url-error', ${errors.get('url')})}"></p>
         <th:block th:if="${choices.isEmpty()}">
             <label>Events <span class="optional">optional</span> <input name="eventTypes" autocomplete="off" spellcheck="false" aria-describedby="types-hint" th:value="${form.eventTypes()}"></label>
-            <p class="hint" id="types-hint" th:if="${errors.get('eventTypes') == null}">For example: order.*, invoice.paid. Empty means every event.</p>
+            <p class="hint" id="types-hint" th:if="${errors.get('eventTypes') == null}">For example: order.*, invoice.paid. <th:block th:unless="${sources.isEmpty()}" th:text="|${sources.get(0)}.* is everything that comes in through the source ${sources.get(0)}. |"></th:block>Empty means every event.</p>
         </th:block>
         <!-- app.css hides the list as long as every event is selected -->
         <fieldset class="choices" th:unless="${choices.isEmpty()}" th:aria-describedby="${errors.get('eventTypes') != null ? 'types-hint' : null}">
@@ -22,7 +22,8 @@
                     <label class="check"><input type="checkbox" name="eventTypes" th:value="${choice.value()}" th:checked="${choice.checked()}">
                         <span><span class="code-text" th:text="${choice.value()}">order.created</span>
                             <span class="soft" th:if="${choice.type() != null}" th:text="${choice.type().description()}"></span>
-                            <span class="soft" th:if="${choice.group()}">Every event of this group, also new ones</span>
+                            <span class="soft" th:if="${choice.source()}">Everything that comes in through this source</span>
+                            <span class="soft" th:if="${choice.group() and !choice.source()}">Every event of this group, also new ones</span>
                             <span class="soft" th:if="${choice.type() == null and !choice.group()}">Not in the list of events</span></span></label>
                     <th:block th:if="${choice.type() != null}"><details th:replace="~{parts :: example(${choice.type()})}"></details></th:block>
                 </li>

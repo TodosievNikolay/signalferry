@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${source.name()}, 'consumers', ~{::article})}">
+<body>
+<article th:with="path=@{${scope.source(consumer.key(), source.id())}},sender=${source.sender().name()},other=${source.sender().name() == 'OTHER'}">
+    <p class="crumbs" th:replace="~{parts :: crumbs(${consumer.key()})}"></p>
+    <h1><span th:text="${source.name()}">github</span> <small th:text="${source.sender().label()}">GitHub</small></h1>
+
+    <!-- whoever has just set up the sender waits here for the first event -->
+    <div id="progress" th:attr="data-live=${state.name() == 'SILENT' ? 2000 : null}">
+    <div class="sheet status">
+        <p><span th:replace="~{parts :: state(${state.flag()}, ${state.label()})}"></span></p>
+        <p th:switch="${state.name()}">
+            <th:block th:case="'NEEDS_SECRET'">Until you enter the secret of the sender, everything that arrives is refused.</th:block>
+            <th:block th:case="'SILENT'">The first event will appear here as soon as it arrives.</th:block>
+            <th:block th:case="'RECEIVING'">The last event was accepted.</th:block>
+            <th:block th:case="'REFUSING'"><time th:replace="~{parts :: moment(${source.lastRefusal().at()})}"></time>: <span th:text="${source.lastRefusal().reason()}">the signature is wrong</span>.</th:block>
+        </p>
+    </div>
+
+    <th:block th:if="${!source.hasSecret() and role.canEdit()}">
+    <section class="narrow">
+        <h2>1. Enter this address at the sender</h2>
+        <p th:switch="${sender}">
+            <th:block th:case="'STRIPE'">In Stripe, open <em>Developers</em>, <em>Webhooks</em>, and add a destination of the type <em>Webhook endpoint</em>. There you also choose the events.</th:block>
+            <th:block th:case="'SHOPIFY'">In the settings of the shop, open <em>Notifications</em>, <em>Webhooks</em>, and create one with the format JSON. For an app, use this address in its subscriptions.</th:block>
+            <th:block th:case="*">Look for <em>Webhooks</em> in the settings of the service.</th:block>
+        </p>
+        <div class="code"><pre id="url"><code th:text="${source.url()}">https://</code></pre>
+            <button class="button quiet" type="button" data-copy="url">Copy</button></div>
+    </section>
+    <section class="narrow">
+        <h2>2. Enter its secret here</h2>
+        <form class="stack" th:action="|${path}/secret|" method="post"><th:block th:replace="~{:: secretField}"></th:block>
+            <div class="actions"><button class="button" type="submit">Save secret</button></div></form>
+    </section>
+    </th:block>
+
+    <dl class="facts">
+        <div th:if="${source.hasSecret()}"><dt>Address</dt><dd>
+            <div class="code" th:unless="${other}"><pre id="url"><code th:text="${source.url()}">https://</code></pre>
+                <button class="button quiet" type="button" data-copy="url">Copy</button></div>
+            <th:block th:if="${other}"><span class="code-text" th:text="${source.url().replace('{secret}', '…')}"></span> <span class="soft">The end of it is secret and was shown only once.</span></th:block></dd></div>
+        <div><dt>Events are called</dt><dd class="code-text" th:text="|${source.name()}.…|">github.…</dd></div>
+        <div th:if="${source.lastReceivedAt() != null}"><dt>Last event</dt><dd><time th:replace="~{parts :: moment(${source.lastReceivedAt()})}"></time></dd></div>
+        <div th:if="${source.lastRefusal() != null and !source.refusing()}"><dt>Last refusal</dt><dd><time th:replace="~{parts :: moment(${source.lastRefusal().at()})}"></time>: <span th:text="${source.lastRefusal().reason()}"></span></dd></div>
+        <div><dt>Created</dt><dd><time th:replace="~{parts :: moment(${source.createdAt()})}"></time>, <a th:href="@{/app/activity(subject=${source.id()})}">show changes</a></dd></div>
+    </dl>
+
+    <section th:if="${source.hasSecret()}">
+        <h2>Latest events</h2>
+        <p class="soft" th:if="${events.isEmpty()}">Nothing yet.</p>
+        <div class="table" th:unless="${events.isEmpty()}"><table>
+            <thead><tr><th scope="col">Event</th><th scope="col">Goes to</th><th scope="col">Received</th></tr></thead>
+            <tbody><tr th:each="event : ${events}">
+                <td th:text="${event.type()}">github.push</td>
+                <td th:if="${event.deliveries() == 0}" class="soft">No endpoint has chosen it</td>
+                <td th:if="${event.deliveries() == 1}"><a th:href="@{${scope.delivery(event.deliveryId())}}">1 endpoint</a></td>
+                <td th:if="${event.deliveries() > 1}"><a th:href="@{/app/deliveries(consumer=${consumer.key()})}" th:text="|${event.deliveries()} endpoints|">2 endpoints</a></td>
+                <td class="when"><time th:replace="~{parts :: moment(${event.at()})}"></time></td>
+            </tr></tbody>
+        </table></div>
+    </section>
+    </div>
+
+    <section class="settings" th:if="${role.canEdit()}">
+        <h2>Settings</h2>
+        <details th:if="${source.hasSecret()}" th:open="${error != null}"><summary th:text="${other} ? 'Replace the address' : 'Replace the secret'">Replace the secret</summary>
+            <form class="stack" th:action="|${path}/secret|" method="post">
+                <th:block th:if="${source.sender().secretFromUs()}">
+                    <p th:text="${other} ? 'The old address stops working at once.' : 'The old secret stops working at once. Until you have entered the new one at GitHub, its events are refused.'"></p>
+                    <div class="actions"><button class="button" type="submit" th:text="${other} ? 'Create a new address' : 'Create a new secret'">Create a new secret</button></div></th:block>
+                <th:block th:unless="${source.sender().secretFromUs()}">
+                    <p>The old secret stops working at once.</p>
+                    <th:block th:replace="~{:: secretField}"></th:block>
+                    <div class="actions"><button class="button" type="submit">Save secret</button></div></th:block>
+            </form></details>
+        <details><summary>Delete this source</summary>
+            <form class="stack" th:action="|${path}/delete|" method="post">
+                <p>Its address stops working at once, so remove the webhook at the sender as well. Events that have already arrived stay and are still delivered.</p>
+                <div class="actions"><button class="button danger" type="submit">Delete source</button></div>
+            </form></details>
+    </section>
+</article>
+<th:block th:fragment="secretField">
+    <!-- not a password field, because browsers put the password of the dashboard into those -->
+    <label>Secret <input name="secret" required maxlength="200" autocomplete="off" spellcheck="false"
+           th:aria-describedby="${error != null ? 'secret-error secret-hint' : 'secret-hint'}"></label>
+    <p th:replace="~{parts :: error('secret-error', ${error})}"></p>
+    <p class="hint" id="secret-hint" th:switch="${source.sender().name()}">
+        <th:block th:case="'STRIPE'">Stripe shows it as <em>Signing secret</em> on the page of the endpoint. It begins with <span class="code-text">whsec_</span>.</th:block>
+        <th:block th:case="'SHOPIFY'">Shopify shows it below the list of webhooks. For an app it is the client secret.</th:block>
+        <th:block th:case="*">The service shows it next to the webhook. It begins with <span class="code-text">whsec_</span>.</th:block>
+    </p>
+</th:block>
+</body>
+</html>
