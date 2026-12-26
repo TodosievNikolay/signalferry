@@ -460,6 +460,22 @@ Webhooks of others are in the list as well. GitHub does not try again, so with a
 **Price:** what could happen twice can still get a `502` in these milliseconds: a new endpoint, a form in the dashboard, or a
 message without an idempotency key. A webhook from a program that gives it no id can arrive twice.
 
+### A server fetches the program and does not build it
+
+An update used to be built on the server. In the CI that worked with 1 GB of memory, also while messages kept coming. On a
+real server of this size it did not: its disk is slower, the build took the memory, both cores waited for the disk 97% of the
+time, and the website gave no answer until the build was stopped.
+
+So the CI builds the image once, after all tests, and a server fetches it. The tag is the commit, and
+[update.sh](../scripts/update.sh) asks for the one that it is about to take from Git. So the settings (`Caddyfile`, Compose)
+always belong to the program, and a change with a failed test cannot get to a server, because there is no image of it.
+
+The build stage runs on the processor of the CI and the second stage runs nothing at all, so the image for ARM needs no
+emulation.
+
+**Price:** a change is ready for the servers about 10 minutes later. And they trust two places instead of one: the source and
+what the CI has made out of it.
+
 ### The TypeScript library uses only what every platform has
 
 It is written by hand and not generated from the API description: a generator knows the addresses and the fields, but not

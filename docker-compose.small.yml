@@ -1,5 +1,5 @@
-# In addition to the other two files on a server with 1 or 2 GB of memory, where SignalFerry shares it with PostgreSQL and
-# with the building of updates. scripts/setup-server.sh adds this file by itself. e2e/small-server tests it with 1 GB.
+# In addition to the other two files on a server with 1 or 2 GB of memory, where SignalFerry shares it with PostgreSQL.
+# scripts/setup-server.sh adds this file by itself. e2e/small-server tests it with 1 GB.
 services:
   postgres:
     command: postgres -c shared_buffers=64MB -c max_connections=30

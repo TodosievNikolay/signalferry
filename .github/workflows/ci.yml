@@ -83,6 +83,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          # a server gets the whole history
+          fetch-depth: 0
       - run: e2e/small-server/run.sh
 
   proxy:
@@ -108,6 +111,8 @@ jobs:
       COMPOSE_FILE: docker-compose.yml:docker-compose.server.yml:docker-compose.ci.yml
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Remove Docker, because a new server has none
         run: |
           sudo systemctl stop docker.socket docker containerd
@@ -185,6 +190,44 @@ jobs:
           # whatever the key asks for, it gets only the backups
           ssh server 'touch broken-in; id' < /dev/null | tar -tf - | tail -n 1 | grep -x SHA256SUMS
           test ! -e ~/broken-in
+      - name: An update fetches the finished program, and changes nothing if there is none
+        run: |
+          update() { sudo --preserve-env=COMPOSE_FILE scripts/update.sh; }
+          healthy() { curl --retry 30 --retry-delay 2 --retry-all-errors -fsS -o /dev/null http://localhost:8086/actuator/health; }
+          running() { sudo docker inspect --format "{{index .Config.Labels \"$1\"}}" "$(sudo --preserve-env=COMPOSE_FILE docker compose ps -q signalferry)"; }
+          # a file takes the place of GitHub, and a registry on this computer that of ghcr.io
+          sudo docker run -d --name registry -p 127.0.0.1:5000:5000 registry:3
+          image=localhost:5000/signalferry
+          printf '  signalferry:\n    image: %s\n' "$image" >> docker-compose.ci.yml
+          git checkout -q -B main
+          git clone -q . ../developer
+          git -C ../developer -c user.name=CI -c user.email=ci@example.com commit -q --allow-empty -m "A new version"
+          git -C ../developer bundle create -q ../origin.bundle main
+          git remote set-url origin "$PWD/../origin.bundle"
+          git fetch -q
+          git branch -q -u origin/main
+          old=$(git rev-parse HEAD)
+          new=$(git -C ../developer rev-parse HEAD)
+
+          if update; then exit 1; fi
+          test "$(git rev-parse HEAD)" = "$old"
+          test "$(running version)" = ''
+
+          printf 'FROM ghcr.io/todosievnikolay/signalferry\nLABEL version=new\n' | sudo docker build -q -t "$image:$new" -
+          sudo docker push -q "$image:$new"
+          sudo docker rmi "$image:$new"
+          update
+          test "$(git rev-parse HEAD)" = "$new"
+          test "$(running version)" = new
+          curl -kfsS https://localhost/login | grep 'name="password"'
+          # again, when there is nothing new
+          update
+          test "$(running version)" = new
+
+          sudo docker tag "$image:previous" "$image:latest"
+          sudo --preserve-env=COMPOSE_FILE docker compose up -d --no-build
+          healthy
+          test "$(running version)" = ''
       - name: After a move to another domain the old one still works
         run: |
           sudo sed -i 's/^SIGNALFERRY_DOMAIN=.*/SIGNALFERRY_DOMAIN=new.localhost/' .env
@@ -199,3 +242,39 @@ jobs:
           test "$(answer -X POST https://localhost/v1/messages)" = '401 '
       - if: failure()
         run: sudo --preserve-env=COMPOSE_FILE docker compose logs
+
+  image:
+    name: Publish the image that servers fetch
+    if: github.repository == 'TodosievNikolay/signalferry' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [test, typescript, docker, small-server, proxy, server]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/todosievnikolay/signalferry
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build for x86 and ARM
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build --push --platform linux/amd64,linux/arm64 \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:candidate" .
+      - name: Start it
+        run: |
+          {
+            echo "DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "SIGNALFERRY_ADMIN_TOKEN=$(openssl rand -hex 32)"
+            echo "SIGNALFERRY_MASTER_KEY=$(openssl rand -base64 32)"
+          } > .env
+          docker pull -q "$IMAGE:candidate"
+          docker tag "$IMAGE:candidate" "$IMAGE:latest"
+          docker compose up -d --no-build
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8086/actuator/health
+      # from now on scripts/update.sh finds it
+      - run: docker buildx imagetools create -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" "$IMAGE:candidate"
+      - if: failure()
+        run: docker compose logs

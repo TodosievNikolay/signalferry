@@ -1,5 +1,5 @@
 # In addition to docker-compose.yml on a server that is open to the internet, see docs/SERVER.md.
-# scripts/setup-server.sh writes COMPOSE_FILE into .env, so "docker compose up -d --build" uses both files.
+# scripts/setup-server.sh writes COMPOSE_FILE into .env, so "docker compose up -d" uses both files.
 x-always: &always
   # also after a restart of the computer
   restart: unless-stopped
@@ -17,7 +17,7 @@ services:
       SIGNALFERRY_PUBLIC_URL: https://${SIGNALFERRY_DOMAIN:?see docs/SERVER.md}
       # only Caddy can reach the server from outside, and it does not believe what visitors write into X-Forwarded-For
       SIGNALFERRY_FORWARD_HEADERS: native
-    # Java uses up to 75% of it for objects. The rest of a server with 4 GB is for PostgreSQL and for building updates
+    # Java uses up to 75% of it for objects. The rest of a server with 4 GB is for PostgreSQL and the system
     mem_limit: ${SIGNALFERRY_MEMORY:-1500m}
 
   caddy:

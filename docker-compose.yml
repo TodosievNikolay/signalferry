@@ -1,4 +1,4 @@
-# cp .env.example .env, fill it in, then: docker compose up --build
+# cp .env.example .env, fill it in, then: docker compose up
 services:
   postgres:
     image: postgres:18
@@ -16,6 +16,8 @@ services:
       retries: 30
 
   signalferry:
+    # The newest version that has passed all tests. With "docker compose up --build" it is made out of the source here.
+    image: ghcr.io/todosievnikolay/signalferry
     build: .
     # deliveries that are on their way get 20 s to finish; after the 10 s of Docker they would be sent again
     stop_grace_period: 40s

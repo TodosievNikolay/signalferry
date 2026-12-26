@@ -1,8 +1,8 @@
 #!/bin/bash
 # Installs SignalFerry with scripts/setup-server.sh on a new virtual server with less than 1 GB of memory, sends messages
-# to it, also during an update, and checks that nothing is lost and that the memory is enough.
+# to it, also during an update with scripts/update.sh, and checks that nothing is lost and that the memory is enough.
 #
-# Needs Ubuntu with KVM and Node, and installs QEMU. CI runs this.
+# Needs Ubuntu with KVM, Docker and Node, the whole history of the repository, and installs QEMU. CI runs this.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 here=e2e/small-server
@@ -25,15 +25,21 @@ sudo qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 960 -display none -daemo
     -serial "file:$work/console.log" -drive "file=$work/disk.img,if=virtio" -drive "file=$work/seed.img,if=virtio,format=raw" \
     -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:8443-:443
 trap 'sudo kill "$(sudo cat "$work/pid")"' EXIT
+tunnel=()
 server() {
-    ssh -q -i "$work/key" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 \
+    ssh -q "${tunnel[@]}" -i "$work/key" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 \
         -o ServerAliveInterval=15 ubuntu@127.0.0.1 "cd /opt/signalferry 2> /dev/null; $*"
 }
 for _ in $(seq 60); do server true && break; sleep 2; done
 server 'cloud-init status --wait > /dev/null || true; free -m'
 
 step "Installing"
-git archive HEAD | server 'sudo mkdir -p /opt/signalferry && sudo tar x -C /opt/signalferry'
+# a file takes the place of GitHub
+git clone -q . "$work/developer"
+git -C "$work/developer" checkout -q -B main
+publish() { git -C "$work/developer" bundle create -q - HEAD main | server 'cat > /tmp/github.bundle'; }
+publish
+server 'sudo git clone -q /tmp/github.bundle /opt/signalferry'
 server 'time sudo /opt/signalferry/scripts/setup-server.sh localhost'
 server 'sudo grep COMPOSE_FILE .env; swapon; sudo docker compose logs signalferry | grep "Dispatcher started"'
 
@@ -56,11 +62,25 @@ node $here/load.mjs normal 9001 80 500 25
 node $here/load.mjs large 9002 5 250000 20
 memory
 
+step "Publishing a new version"
+echo "// changed" >> "$work/developer/server/src/main/java/io/github/todosievnikolay/signalferry/SignalFerryApplication.java"
+git -C "$work/developer" -c user.name=CI -c user.email=ci@example.com commit -qam "A new version"
+version=$(git -C "$work/developer" rev-parse HEAD)
+docker run -d -p 127.0.0.1:5000:5000 registry:3
+docker build -q -t "localhost:5000/signalferry:$version" "$work/developer"
+docker push -q "localhost:5000/signalferry:$version"
+publish
+server 'echo "    image: localhost:5000/signalferry" | sudo tee -a docker-compose.ci.yml'
+
 step "An update while messages keep coming"
 node $here/load.mjs update 9003 5 500 &
 load=$!
-server 'echo "// changed" | sudo tee -a server/src/main/java/io/github/todosievnikolay/signalferry/SignalFerryApplication.java > /dev/null
-    time sudo docker compose up -d --build --quiet-pull 2> /dev/null'
+sleep 5
+# the server finds the registry of this computer at its own port 5000
+tunnel=(-R 127.0.0.1:5000:127.0.0.1:5000)
+server 'time sudo scripts/update.sh'
+tunnel=()
+test "$(server 'sudo git rev-parse HEAD')" = "$version"
 memory
 kill -TERM $load
 wait $load

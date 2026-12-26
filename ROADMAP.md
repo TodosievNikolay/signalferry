@@ -38,7 +38,7 @@ Done:
 - [List of events](README.md#a-list-of-your-events) with descriptions and examples, from which customers choose, and which they can send as a test
 - [Plans](README.md#plans-for-paying-customers) with a number of messages per month, a page that shows the usage, and emails before
   nothing is left
-- [Setup of a server](docs/SERVER.md) with one command, and a start page where everybody can
+- [Setup of a server](docs/SERVER.md) with one command, updates with another one, and a start page where everybody can
   [try it out](docs/SERVER.md#a-start-page-to-show-it-to-people)
 - [Events in order](README.md#events-in-order): the ones with the same key are sent one after the other
 - [Templates](README.md#a-body-of-your-own) that turn an event into what the receiver expects, for example a message in Slack

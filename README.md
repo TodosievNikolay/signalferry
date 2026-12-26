@@ -73,8 +73,9 @@ curl -s localhost:8086/v1/consumers/shop-42/messages -H "Authorization: Bearer $
 curl -s localhost:8086/v1/deliveries -H "Authorization: Bearer $KEY"
 ```
 
-With Docker: `cp .env.example .env`, fill in the three secrets, `docker compose up --build`. For a server on the internet with
-https there is a script, see [docs/SERVER.md](docs/SERVER.md). Sign-up is off by default,
+With Docker: `cp .env.example .env`, fill in the three secrets, `docker compose up`. That takes the finished program; with
+`--build` it is made out of the source here. For a server on the internet with https there is a script, see
+[docs/SERVER.md](docs/SERVER.md). Sign-up is off by default,
 so the operator creates a tenant as above and then a link for its first owner, who invites the others in the dashboard:
 
 ```bash

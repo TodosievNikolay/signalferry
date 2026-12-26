@@ -17,8 +17,8 @@ git clone https://github.com/TodosievNikolay/signalferry.git /opt/signalferry
 /opt/signalferry/scripts/setup-server.sh hooks.example.com
 ```
 
-[The script](../scripts/setup-server.sh) installs Docker, creates the secrets, starts everything, and adds a backup every
-night and security updates every day. [Caddy](https://caddyserver.com) gets a certificate as soon as the domain leads to the
+[The script](../scripts/setup-server.sh) installs Docker, creates the secrets, fetches the program, starts everything, and adds
+a backup every night and security updates every day. [Caddy](https://caddyserver.com) gets a certificate as soon as the domain leads to the
 server.
 
 **Copy `/opt/signalferry/.env` to a safe place outside of the server.** It contains the master key. Without it, no backup is
@@ -133,10 +133,29 @@ restrict,command="/opt/signalferry/scripts/send-backups.sh" ssh-ed25519 AAAA... 
 
 | | |
 |---|---|
-| Update | `cd /opt/signalferry && scripts/backup.sh && git pull && docker compose up -d --build`, then `docker compose exec -T caddy caddy reload --config - --adapter caddyfile < Caddyfile`, because Caddy does not notice by itself that its settings are new. Requests wait for some seconds meanwhile. Very rarely, one that could happen twice gets a `502` instead, for example a message without an `Idempotency-Key` |
+| Update | `/opt/signalferry/scripts/update.sh`, see [below](#updates) |
 | Restore a backup | See [Backups](../README.md#backups) |
 | Logs | `docker compose logs --since 1h signalferry` |
 | No certificate | `docker compose logs caddy`. Usually the domain does not lead to the server yet, or a firewall closes port 80 or 443 |
 | Use `/admin` from your own computer | `ssh -L 8086:localhost:8086 root@hooks.example.com`, then it is at `localhost:8086` there as well |
+
+## Updates
+
+```bash
+/opt/signalferry/scripts/update.sh
+```
+
+The [script](../scripts/update.sh) fetches the newest version, makes a backup and starts it. The program comes finished from
+`ghcr.io/todosievnikolay/signalferry`, for x86 and ARM. GitHub publishes it there after every change on `main` for which all
+tests have succeeded. If it is not there yet, the script says so and changes nothing.
+
+While the new version starts, requests wait: usually for some seconds, on a server with 1 GB of memory for up to a minute.
+Very rarely, one that could happen twice gets a `502` instead, for example a message without an `Idempotency-Key`.
+
+The version before stays on the server. The script shows how to go back to it if the new one does not start. What the new one
+has changed in the database stays as it is; the backup is from before.
+
+If you have changed the source yourself, build it with `docker compose up -d --build`. Do not do that on a small server that
+people use: it can take all of the memory, and then nobody gets an answer until it has ended.
 
 Open to the internet are the ports 80 and 443 and whatever the server had open before, usually 22 for SSH.

@@ -24,7 +24,7 @@ cd "$root"
 compose_files=docker-compose.yml:docker-compose.server.yml
 if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)" -lt 3000 ]; then
     compose_files=$compose_files:docker-compose.small.yml
-    # building an update needs more memory than such a server has left
+    # for what is rarely needed, and for the case that the program has to be built here
     if [ -z "$(swapon --noheadings)" ] && [ ! -e /swapfile ]; then
         echo "Little memory: adding 2 GB of swap space in /swapfile"
         (umask 077 && fallocate -l 2G /swapfile)
@@ -75,8 +75,18 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 0 3 * * * root "$root/scripts/backup.sh" > /dev/null
 END
 
-echo "3/4 Building and starting, this takes some minutes"
-if ! docker compose up -d --build --quiet-pull; then
+echo "3/4 Fetching the program and starting"
+image=$(docker compose config --images | grep '/signalferry$')
+commit=$(git rev-parse HEAD 2> /dev/null || true)
+if [ -n "$commit" ] && docker pull -q "$image:$commit" > /dev/null 2>&1; then
+    docker tag "$image:$commit" "$image:latest"
+    docker rmi "$image:$commit" > /dev/null
+    build=--no-build
+else
+    echo "There is no finished program of this version, so it is built here. This takes some minutes."
+    build=--build
+fi
+if ! docker compose up -d "$build" --quiet-pull; then
     echo "This did not work, see the message above. If it is about a port: these programs use 80 and 443 now." >&2
     ss -ltnp 'sport = :80 or sport = :443' >&2
     exit 1
