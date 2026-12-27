@@ -27,6 +27,9 @@ public enum Action {
     EVENT_TYPE_CHANGED("Changed an event in the list"),
     EVENT_TYPE_REMOVED("Removed an event from the list"),
 
+    NOTICES_ON("Turned notices on"),
+    NOTICES_OFF("Turned notices off"),
+
     PORTAL_LINK_CREATED("Created a link into the portal"),
     PORTAL_ACCESS_ENDED("Ended all access to the portal"),
 

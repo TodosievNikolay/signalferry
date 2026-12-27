@@ -137,6 +137,10 @@ class ActivityIT {
             Map.entry("POST /app/deliveries/{id}/skip", Set.of(Action.DELIVERY_SKIPPED)),
             Map.entry("POST /portal/deliveries/{id}/retry", ONLY_LOOKS),
             Map.entry("POST /portal/deliveries/{id}/skip", Set.of(Action.DELIVERY_SKIPPED)),
+            Map.entry("PUT /v1/notices", Set.of(Action.NOTICES_ON)),
+            Map.entry("DELETE /v1/notices", Set.of(Action.NOTICES_OFF)),
+            Map.entry("POST /app/notices/on", Set.of(Action.NOTICES_ON)),
+            Map.entry("POST /app/notices/off", Set.of(Action.NOTICES_OFF)),
             Map.entry("POST /app/events/new", Set.of(Action.EVENT_TYPE_ADDED)),
             Map.entry("POST /app/events/{name}/edit", Set.of(Action.EVENT_TYPE_CHANGED)),
             Map.entry("POST /app/events/{name}/delete", Set.of(Action.EVENT_TYPE_REMOVED)),
@@ -255,6 +259,19 @@ class ActivityIT {
         String secret = browser.submit(sources + "new", sources + "new", "sender", "OTHER", "name", "backup").find("/in/[\\w-]+/([\\w-]+)");
         assertThat(jdbc.sql("select string_agg(activity::text, ' ') from activity where tenant_id = :id").param("id", owner.tenantId())
                 .query(String.class).single()).contains("SOURCE_SECRET_SET").doesNotContain(secret, "whsec_");
+    }
+
+    @Test
+    void whatTheTeamDoesWithNotices() {
+        List<String> notices = logged(() -> {
+            browser.submit("/app/notices", "/app/notices/on");
+            browser.submit("/app/notices", "/app/notices/on");
+            browser.submit("/app/notices", "/app/notices/off");
+            browser.submit("/app/notices", "/app/notices/off");
+        });
+        assertThat(notices).hasSize(2);
+        assertThat(notices.getFirst()).matches("NOTICES_ON signalferry-notices-\\w+ \\| ");
+        assertThat(notices.getLast()).isEqualTo(notices.getFirst().replace("_ON", "_OFF"));
     }
 
     @Test

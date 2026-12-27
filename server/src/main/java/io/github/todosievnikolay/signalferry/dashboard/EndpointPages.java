@@ -1,6 +1,7 @@
 package io.github.todosievnikolay.signalferry.dashboard;
 
 import io.github.todosievnikolay.signalferry.account.Role;
+import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.delivery.DeliveryService;
 import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import tools.jackson.databind.json.JsonMapper;
 
 @HtmlController
 @RequestMapping({"/app/consumers/{consumer}/endpoints", "/portal/endpoints"})
@@ -58,10 +60,11 @@ class EndpointPages {
     private final PortalLimits portal;
     private final EventCatalogue catalogue;
     private final SourceService sources;
+    private final JsonMapper json;
 
     EndpointPages(EndpointService endpoints, ConsumerService consumers, DeliveryService deliveries,
             MessageService messages, DashboardQueries queries, PortalLimits portal, EventCatalogue catalogue,
-            SourceService sources) {
+            SourceService sources, JsonMapper json) {
         this.endpoints = endpoints;
         this.consumers = consumers;
         this.deliveries = deliveries;
@@ -70,6 +73,7 @@ class EndpointPages {
         this.portal = portal;
         this.catalogue = catalogue;
         this.sources = sources;
+        this.json = json;
     }
 
     /**
@@ -136,13 +140,22 @@ class EndpointPages {
     @PostMapping("/new")
     String create(@RequestAttribute Scope scope, @RequestParam String url, @RequestParam String description,
             @RequestParam(defaultValue = "") String eventTypes, @RequestParam(required = false) @Nullable String events,
-            Model model, HttpServletResponse response) {
+            Model model, HttpServletResponse response, RedirectAttributes redirect) {
         Form form = new Form(url, description, eventTypes, events);
         Map<String, String> errors = form.errors();
         if (errors.isEmpty()) {
+            // what is in a notice is known, so nobody has to write a template
+            Starter starter = consumers.get(scope.tenantId(), scope.requiredConsumer()).forNotices()
+                    ? Starter.of(url.strip()).orElse(null) : null;
             try {
                 EndpointService.NewEndpoint created = endpoints.create(scope.tenantId(), scope.requiredConsumer(), url.strip(),
-                        description.strip(), form.types(), null, scope.portal() ? portal.endpoints() : Integer.MAX_VALUE);
+                        description.strip(), form.types(), starter == null ? null : starter.forNotices(json),
+                        scope.portal() ? portal.endpoints() : Integer.MAX_VALUE);
+                if (starter != null) {
+                    // a chat does not check signatures, so nobody needs the secret
+                    redirect.addFlashAttribute("notice", "Endpoint added. Send a test event, and it appears in " + starter.label() + ".");
+                    return "redirect:" + endpoint(scope, created.endpoint().id());
+                }
                 return secret(scope, created.endpoint(), created.secret(), "Endpoint created", model);
             } catch (InvalidRequestException e) {
                 errors.put("url", sentence(e.getMessage()));
@@ -160,14 +173,16 @@ class EndpointPages {
     @GetMapping("/{id}")
     String show(@RequestAttribute Scope scope, @PathVariable UUID id, Model model) {
         Endpoint endpoint = endpoints.get(scope.tenantId(), scope.requiredConsumer(), id);
-        model.addAttribute("consumer", consumers.get(scope.tenantId(), scope.requiredConsumer()));
+        Consumer consumer = consumers.get(scope.tenantId(), scope.requiredConsumer());
+        model.addAttribute("consumer", consumer);
         model.addAttribute("endpoint", endpoint);
         model.addAttribute("state", state(endpoint));
         model.addAttribute("counts", queries.counts(List.of(id)).getOrDefault(id, DashboardQueries.Counts.NONE));
         model.addAttribute("deliveries", queries.deliveries(scope.tenantId(),
                 new DashboardQueries.DeliveryFilter(null, id, null), null, RECENT));
         // an example of something that this endpoint never gets would only confuse
-        model.addAttribute("examples", catalogue.withExample(scope.tenantId()).stream()
+        model.addAttribute("examples", catalogue.listFor(scope.tenantId(), consumer).stream()
+                .filter(type -> type.example() != null).map(EventType::name)
                 .filter(type -> EventTypes.matches(endpoint.eventTypes(), type)).toList());
         model.addAttribute("needsTemplate", endpoint.template() != null ? null : Starter.of(endpoint.url()).orElse(null));
         return "endpoint";
@@ -284,10 +299,11 @@ class EndpointPages {
     }
 
     private String form(Scope scope, Endpoint endpoint, Form form, Map<String, String> errors, Model model) {
-        model.addAttribute("consumer", consumers.get(scope.tenantId(), scope.requiredConsumer()));
+        Consumer consumer = consumers.get(scope.tenantId(), scope.requiredConsumer());
+        model.addAttribute("consumer", consumer);
         model.addAttribute("endpoint", endpoint);
         model.addAttribute("form", form);
-        List<EventType> list = catalogue.list(scope.tenantId());
+        List<EventType> list = catalogue.listFor(scope.tenantId(), consumer);
         List<String> fromSources = sources.list(scope.tenantId(), scope.requiredConsumer()).stream().map(Source::name).toList();
         model.addAttribute("choices", list.isEmpty() ? List.of() : EventChoice.of(list, fromSources, form.chosen()));
         model.addAttribute("sources", fromSources);

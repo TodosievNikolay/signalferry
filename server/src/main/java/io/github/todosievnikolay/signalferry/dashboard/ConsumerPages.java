@@ -11,7 +11,6 @@ import io.github.todosievnikolay.signalferry.source.Source;
 import io.github.todosievnikolay.signalferry.source.SourceService;
 import io.github.todosievnikolay.signalferry.web.HtmlController;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
-import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
@@ -51,9 +50,6 @@ class ConsumerPages {
         this.portal = portal;
     }
 
-    public record EndpointRow(Endpoint endpoint, EndpointState state, DashboardQueries.Counts counts) {
-    }
-
     public record SourceRow(Source source, SourceState state) {
     }
 
@@ -81,7 +77,7 @@ class ConsumerPages {
         String error = null;
         if (!id.matches(Consumer.KEY_PATTERN)) {
             error = "Use 1 to 100 letters, digits, dots, dashes or underscores, and start with a letter or a digit.";
-        } else if (exists(member.tenantId(), id)) {
+        } else if (consumers.find(member.tenantId(), id).isPresent()) {
             // the API would rename it; in a form that is more likely a mistake
             error = "There is already a consumer with this id.";
         }
@@ -100,10 +96,7 @@ class ConsumerPages {
         String consumer = scope.requiredConsumer();
         model.addAttribute("consumer", consumers.get(scope.tenantId(), consumer));
         Page<Endpoint> page = endpoints.list(scope.tenantId(), consumer, cursor, LIMIT);
-        Map<UUID, DashboardQueries.Counts> counts = queries.counts(page.data().stream().map(Endpoint::id).toList());
-        List<EndpointRow> rows = page.data().stream().map(endpoint -> new EndpointRow(endpoint, EndpointPages.state(endpoint),
-                counts.getOrDefault(endpoint.id(), DashboardQueries.Counts.NONE))).toList();
-        model.addAttribute("rows", rows);
+        model.addAttribute("rows", EndpointRow.of(page.data(), queries));
         model.addAttribute("nextCursor", page.nextCursor());
         model.addAttribute("firstPage", cursor == null);
         if (scope.portal()) {
@@ -147,15 +140,6 @@ class ConsumerPages {
         consumers.delete(member.tenantId(), consumer);
         redirect.addFlashAttribute("notice", "Consumer " + consumer + " deleted.");
         return "redirect:/app/consumers";
-    }
-
-    private boolean exists(UUID tenantId, String key) {
-        try {
-            consumers.get(tenantId, key);
-            return true;
-        } catch (NotFoundException e) {
-            return false;
-        }
     }
 
     private static String name(String name) {

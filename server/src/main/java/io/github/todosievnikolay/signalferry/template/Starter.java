@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.template;
 
+import io.github.todosievnikolay.signalferry.message.NoticeType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +42,8 @@ public enum Starter {
             }""");
 
     private static final int MAX_FIELDS = 6;
+    /** Every notice has a sentence for people. A short test has only a message. */
+    private static final String NOTICE = "{{ data.text ?? data.message }}\n{{ data.link }}";
 
     private final String label;
     private final List<String> urls;
@@ -68,10 +71,23 @@ public enum Starter {
 
     /** @param event the usual body, see Envelope */
     public String template(JsonMapper json, String event) {
+        JsonNode body = json.readTree(event);
+        if (NoticeType.isNotice(body.path("type").asString(""))) {
+            return forNotices(json);
+        }
         List<String> lines = new ArrayList<>();
-        addFields(json.readTree(event).path("data"), "", true, lines);
+        addFields(body.path("data"), "", true, lines);
         String fields = lines.isEmpty() ? "{{ data }}" : String.join("\n", lines);
-        return template.replace("%s", json.writeValueAsString("{{ type }}\n" + fields));
+        return fill(json, "{{ type }}\n" + fields);
+    }
+
+    /** One template for all of them, see {@link NoticeType}. */
+    public String forNotices(JsonMapper json) {
+        return fill(json, NOTICE);
+    }
+
+    private String fill(JsonMapper json, String text) {
+        return template.replace("%s", json.writeValueAsString(text));
     }
 
     /** One line for every simple value, also for those of the objects in it. */

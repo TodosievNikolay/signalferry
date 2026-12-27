@@ -68,7 +68,8 @@
     </section>
 
     <section>
-        <h2>Endpoints with problems</h2>
+        <div class="heading"><h2>Endpoints with problems</h2>
+            <a th:href="@{/app/notices}">Get notices</a></div>
         <p class="soft" th:if="${troubles.isEmpty()}">None. Every active endpoint answered its last webhook.</p>
         <div class="table" th:unless="${troubles.isEmpty()}"><table>
             <thead><tr><th scope="col">State</th><th scope="col">Endpoint</th><th scope="col">What happens</th></tr></thead>

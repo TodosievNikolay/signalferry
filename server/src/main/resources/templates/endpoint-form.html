@@ -7,6 +7,7 @@
     <form class="stack" method="post" th:action="@{${endpoint == null ? scope.newEndpoint(consumer.key()) : back + '/edit'}}">
         <label>URL <input name="url" inputmode="url" required maxlength="2000" autocomplete="off" spellcheck="false" placeholder="https://" autofocus
                th:value="${form.url()}" th:aria-describedby="${errors.get('url') != null ? 'url-error' : null}"></label>
+        <p class="hint" th:if="${consumer.forNotices() and errors.get('url') == null}">The webhook address of a channel in Slack or Discord, or a server of yours.</p>
         <p th:replace="~{parts :: error('url-error', ${errors.get('url')})}"></p>
         <th:block th:if="${choices.isEmpty()}">
             <label>Events <span class="optional">optional</span> <input name="eventTypes" autocomplete="off" spellcheck="false" aria-describedby="types-hint" th:value="${form.eventTypes()}"></label>

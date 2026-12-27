@@ -2,6 +2,7 @@ package io.github.todosievnikolay.signalferry.message;
 
 import io.github.todosievnikolay.signalferry.activity.Action;
 import io.github.todosievnikolay.signalferry.activity.ActivityLog;
+import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.web.ConflictException;
 import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
@@ -61,10 +62,14 @@ public class EventCatalogue {
                 .param("tenantId", tenantId).param("name", name).query(MAPPER).optional();
     }
 
-    /** Names of the events that have an example. */
-    public List<String> withExample(UUID tenantId) {
-        return jdbc.sql("select name from event_type where tenant_id = :tenantId and example is not null order by name")
-                .param("tenantId", tenantId).query(String.class).list();
+    /** What this consumer can get. The team of the tenant gets what SignalFerry itself has to say. */
+    public List<EventType> listFor(UUID tenantId, Consumer consumer) {
+        return consumer.forNotices() ? NoticeType.list() : list(tenantId);
+    }
+
+    Optional<EventType> findFor(UUID tenantId, Consumer consumer, String name) {
+        return consumer.forNotices()
+                ? NoticeType.list().stream().filter(type -> type.name().equals(name)).findFirst() : find(tenantId, name);
     }
 
     /** Adds or replaces. Safe to repeat, so an application can describe its events every time it is deployed. */
@@ -125,12 +130,14 @@ public class EventCatalogue {
     /**
      * What was sent lately, but nobody has described. It looks at messages and not at deliveries: an event that nobody
      * knows is probably one that no endpoint has asked for. A sample of them is enough for a hint. What comes in through a
-     * source is left out: other programs have hundreds of events, and nobody here has given them their names.
+     * source is left out: other programs have hundreds of events, and nobody here has given them their names. The same is
+     * true for notices.
      */
     public List<String> missing(UUID tenantId) {
         return jdbc.sql("""
                         select distinct m.event_type
-                        from (select id from consumer where tenant_id = :tenantId order by id desc limit :consumers) c
+                        from (select id from consumer where tenant_id = :tenantId and not notices
+                              order by id desc limit :consumers) c
                         cross join lateral (
                             select event_type, test from message
                             where consumer_id = c.id order by id desc limit :messages) m

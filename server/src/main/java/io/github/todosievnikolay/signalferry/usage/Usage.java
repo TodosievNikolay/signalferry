@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 public record Usage(LocalDate from, LocalDate until, long messages, @Nullable Long messagesPerMonth,
         boolean softLimit, @Nullable String plan) {
 
-    static final int WARN_AT_PERCENT = 80;
+    public static final int WARN_AT_PERCENT = 80;
 
     public boolean usedUp() {
         return messagesPerMonth != null && messages >= messagesPerMonth;

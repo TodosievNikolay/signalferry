@@ -119,7 +119,7 @@ class TemplatePages {
         List<Sample> samples = new ArrayList<>();
         queries.latestEvent(endpoint.id()).ifPresent(event ->
                 samples.add(new Sample(LATEST, "Latest event: " + event.eventType(), event.messageId(), event.body())));
-        catalogue.list(scope.tenantId()).stream()
+        catalogue.listFor(scope.tenantId(), consumers.get(scope.tenantId(), scope.requiredConsumer())).stream()
                 .filter(type -> type.example() != null && EventTypes.matches(endpoint.eventTypes(), type.name()))
                 .forEach(type -> samples.add(new Sample(EXAMPLE + type.name(), "Example of " + type.name(), Ui.EXAMPLE_ID,
                         ui.exampleBody(type))));

@@ -49,6 +49,14 @@ class StarterTest {
     }
 
     @Test
+    void aNoticeIsASentenceAndALink() {
+        String notice = "{\"type\":\"signalferry.endpoint.disabled\",\"data\":{\"consumer\":\"shop\",\"text\":\"It broke.\",\"link\":\"https://a.b/c\"}}";
+        assertThat(apply(Starter.DISCORD, notice).get("content").asString()).isEqualTo("It broke.\nhttps://a.b/c");
+        assertThat(apply(Starter.SLACK, notice).at("/blocks/0/text/text").asString()).isEqualTo("It broke.\nhttps://a.b/c");
+        assertThat(apply(Starter.DISCORD, notice.replace("signalferry", "ferry")).get("content").asString()).startsWith("ferry.endpoint.disabled\nconsumer: shop");
+    }
+
+    @Test
     void knowsWhoNeedsATemplate() {
         assertThat(Starter.of("https://hooks.slack.com/services/T0/B0/x")).contains(Starter.SLACK);
         assertThat(Starter.of("https://discord.com/api/webhooks/1/x")).contains(Starter.DISCORD);

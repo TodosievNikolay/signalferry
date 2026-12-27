@@ -28,7 +28,7 @@ Java 25 · Spring Boot 4 · PostgreSQL 18, and nothing else to operate: no Kafka
 | "Order paid" arrives before "order created" | Events with the same `orderingKey` are sent one after the other, also when attempts fail or a server dies |
 | One slow receiver blocks all others | Fair queue: a limit per endpoint and a circuit breaker |
 | One customer sends far too much | Limits per tenant, and in the queue tenants take turns |
-| Nobody notices that a customer gets nothing any more | An email to your team after a day of failures, and when an endpoint is switched off |
+| Nobody notices that a customer gets nothing any more | An email to your team after a day of failures, and when an endpoint is switched off. The same as a [notice](#notices-for-your-team) in Slack, Discord or a program of yours |
 | The history fills the disk | Old messages are deleted, by default after 30 days |
 | A customer registers `http://169.254.169.254/` to read your cloud credentials | Addresses are checked when the connection is made, so DNS rebinding does not help either |
 | A customer wants the events in Slack, or in the format of some other program | A [template](#a-body-of-your-own) per endpoint, no server in between |
@@ -121,7 +121,7 @@ curl -s localhost:8086/v1/api-keys -H "Authorization: Bearer $KEY" \
 | `READ` | Read consumers, endpoints, sources, messages with their payloads, deliveries and the usage |
 | `ACTIVITY` | Read the [log of changes](#who-has-changed-what), which contains the email addresses of your team |
 | `PORTAL` | Create links into the [portal](#portal-for-your-customers), and end the access |
-| `MANAGE` | Add, change and delete endpoints and sources, send again, delete consumers |
+| `MANAGE` | Add, change and delete endpoints and sources, send again, delete consumers, turn notices on and off |
 
 Only a key without `rights` can create and revoke keys. The [API documentation](https://signalferry.polandcentral.cloudapp.azure.com/docs)
 says for every call what it does, which right it needs and which errors it can answer with. Your own installation has it at
@@ -140,6 +140,31 @@ curl -s "localhost:8086/v1/activity?consumer=shop-42" -H "Authorization: Bearer 
 
 Entries stay for a year (`SIGNALFERRY_ACTIVITY_DAYS`), also those about things that were deleted. Sending events, reading
 and signing in are not in the log.
+
+### Notices for your team
+
+SignalFerry can tell you with a webhook when an endpoint of a customer breaks. Turning this on creates one more consumer, and
+this consumer is you:
+
+```bash
+curl -s -X PUT localhost:8086/v1/notices -H "Authorization: Bearer $KEY"
+CONSUMER=signalferry-notices-...   # "consumer" from the answer
+curl -s localhost:8086/v1/consumers/$CONSUMER/endpoints -H "Authorization: Bearer $KEY" \
+     -H 'Content-Type: application/json' -d '{"url": "https://ops.example.com/signalferry"}'
+```
+
+The page *Notices* in the dashboard does the same with two forms. There the address of a channel in Slack or Discord is
+enough, and the notices arrive as readable text.
+
+| Event | |
+|---|---|
+| `signalferry.endpoint.failing` | An endpoint has been failing for a day |
+| `signalferry.endpoint.disabled` | SignalFerry has switched it off |
+| `signalferry.endpoint.recovered` | It works again |
+| `signalferry.usage.high`, `signalferry.usage.used_up` | 80% or all messages of the month are used up |
+
+In `data` every notice has a sentence in `text` and a page of the dashboard in `link`, next to fields for programs such as
+`consumer`, `endpointId` and `url`. Notices are signed and repeated like your own events and do not count as messages.
 
 ### Plans for paying customers
 
@@ -235,6 +260,7 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 - A second factor for signing in: codes from any authenticator app, and recovery codes for a lost phone. An owner can
   require it from the whole team
 - Emails when an endpoint keeps failing and when it is switched off, never more than one per hour
+- The same news at once in a channel of Slack or Discord, or at a server of yours
 - How many messages you have sent this month, and how many you may send
 - Light and dark, works on a phone and without JavaScript
 

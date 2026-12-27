@@ -56,6 +56,7 @@ class OpenApiConfig {
                         tag("Sources", "Events that others send you, such as GitHub or Stripe, on their way to the same endpoints"),
                         tag("Deliveries", "What has become of every message at every endpoint"),
                         tag("Event types", "The events that your customers can choose from"),
+                        tag("Notices", "What SignalFerry tells your own team, for example about a broken endpoint"),
                         tag("Portal", "Lets your customers manage their endpoints themselves"),
                         tag("Account", "API keys and what your account may use"),
                         tag("Activity", "Who has changed what"),

@@ -24,6 +24,8 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -116,9 +118,22 @@ public class MessageService {
         if (!insert(id, tenantId, consumer.id(), eventType, false, payload, orderingKey, idempotencyKey, requestHash)) {
             return replay(consumer, idempotencyKey, keyDecides ? null : requestHash);
         }
-        int deliveries = queue(tenantId, id, orderingKey, matchingEndpoints(consumer, eventType)).size();
+        int deliveries = queue(tenantId, id, orderingKey, matchingEndpoints(consumer.id(), eventType)).size();
         usage.count(tenantId, allowed);
         return new Accepted(id, deliveries, false);
+    }
+
+    /**
+     * Something that SignalFerry itself has to say. It belongs to the transaction of its reason. It is not counted and never
+     * refused: the tenant has not sent it, and one of these messages says that no more are accepted.
+     *
+     * @param consumerId of the consumer for notices
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void sendNotice(UUID tenantId, UUID consumerId, NoticeType type, JsonNode data) {
+        UUID id = Ids.next();
+        insert(id, tenantId, consumerId, type.event(), false, data, null, null, Hashing.sha256(type.event()));
+        queue(tenantId, id, null, matchingEndpoints(consumerId, type.event()));
     }
 
     public record TestEvent(UUID messageId, UUID deliveryId) {
@@ -130,14 +145,15 @@ public class MessageService {
      * @param example the event whose example is sent; null for a short message of the type {@link #TEST_EVENT}
      */
     public TestEvent sendTest(UUID tenantId, String consumerKey, UUID endpointId, @Nullable String example) {
+        Consumer consumer = consumers.get(tenantId, consumerKey);
         String eventType = example == null ? TEST_EVENT : example;
         JsonNode payload = example == null ? testPayload(json)
-                : json.readTree(catalogue.find(tenantId, example).map(EventType::example).orElseThrow(
+                : json.readTree(catalogue.findFor(tenantId, consumer, example).map(EventType::example).orElseThrow(
                         () -> new InvalidRequestException("the list of events has no example of " + example)));
         TenantLimits allowed = limits.of(tenantId);
         allowance.take(tenantId, allowed);
         return transactions.execute(status -> {
-            TestEvent test = storeTest(tenantId, consumerKey, endpointId, eventType, payload);
+            TestEvent test = storeTest(tenantId, consumer, endpointId, eventType, payload);
             usage.count(tenantId, allowed);
             return test;
         });
@@ -152,8 +168,7 @@ public class MessageService {
         return json.writeValueAsString(Envelope.of(json, TEST_EVENT, time, true, testPayload(json)));
     }
 
-    private TestEvent storeTest(UUID tenantId, String consumerKey, UUID endpointId, String eventType, JsonNode payload) {
-        Consumer consumer = consumers.get(tenantId, consumerKey);
+    private TestEvent storeTest(UUID tenantId, Consumer consumer, UUID endpointId, String eventType, JsonNode payload) {
         String status = jdbc.sql("""
                         select status from endpoint where id = :id and consumer_id = :consumerId for key share""")
                 .param("id", endpointId).param("consumerId", consumer.id())
@@ -203,7 +218,7 @@ public class MessageService {
     }
 
     /** The share lock keeps an endpoint from being deleted between this query and the insert. */
-    private List<UUID> matchingEndpoints(Consumer consumer, String eventType) {
+    private List<UUID> matchingEndpoints(UUID consumerId, String eventType) {
         return jdbc.sql("""
                         select e.id from endpoint e
                         where e.consumer_id = :consumerId and e.status <> 'DISABLED'
@@ -212,7 +227,7 @@ public class MessageService {
                               where filter = :eventType
                                  or (right(filter, 2) = '.*' and starts_with(:eventType, left(filter, -1)))))
                         for key share""")
-                .param("consumerId", consumer.id()).param("eventType", eventType)
+                .param("consumerId", consumerId).param("eventType", eventType)
                 .query(UUID.class).list();
     }
 

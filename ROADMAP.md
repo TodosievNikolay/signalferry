@@ -44,6 +44,7 @@ Done:
 - [Templates](README.md#a-body-of-your-own) that turn an event into what the receiver expects, for example a message in Slack
 - [Sources](README.md#webhooks-from-github-stripe-and-others) that receive the webhooks of GitHub, Stripe and others and pass
   them on
+- [Notices](README.md#notices-for-your-team) about broken endpoints and the usage, as webhooks or in Slack and Discord
 
 Next:
 

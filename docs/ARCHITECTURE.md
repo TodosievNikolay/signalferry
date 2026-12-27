@@ -23,7 +23,7 @@ that others need.
 | `signature` | Signing and verifying. No dependencies, Java 17, because receivers use it too |
 | `client` | Java library for sending. No dependencies, Java 17, because it runs inside other applications |
 | `client-ts` | TypeScript library for sending and for checking signatures. No dependencies, not part of the Maven build |
-| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `source` (webhooks of others), `activity` (who has changed what), `account` (people and sign-in), `portal` (links and sign-in for customers), `mail`, `encryption`, `dashboard` (the pages of both) |
+| `server` | Packages by feature: `tenant`, `consumer`, `endpoint`, `message`, `delivery`, `source` (webhooks of others), `notice` (what SignalFerry tells the team itself), `activity` (who has changed what), `account` (people and sign-in), `portal` (links and sign-in for customers), `mail`, `encryption`, `dashboard` (the pages of both) |
 | `e2e` | Starts real server processes: crash test, replacement of the master key, backup, benchmark |
 
 **Data:** a *tenant* sends webhooks and has *consumers* (its customers), who have *endpoints*. A *message* creates one
@@ -513,6 +513,33 @@ The health check does not look at the mail server: webhooks must go on without i
 When an endpoint has failed for a day, and when it is switched off, the team gets an email. The endpoint row remembers
 what has been reported, and success clears it. All news of a tenant go into one email, at most one per hour: a thousand
 customers can share one broken provider.
+
+### A notice is a message to a consumer that is the team itself
+
+Teams want the same news in a channel or in a program of theirs. That needs addresses, signatures, retries, a history, tests
+and a format for Slack, and all of this existed already for consumers. So turning notices on creates a consumer that is marked
+as the team, and turning them off deletes it. Everything else is the same as for a customer.
+
+The first idea was a fixed key: whoever creates the consumer `signalferry-notices` gets notices. But many applications take
+the name that a customer has chosen as the key. A customer with this name would have got the addresses of all others, and
+the address of a channel in Slack is a secret. So there is a call of its own, which needs the right `MANAGE`, and the key ends
+with a random part that nobody can choose.
+
+A notice is stored in the transaction of its reason, so an endpoint that was switched off and the news about it exist together
+or not at all. Only "it has been failing for a day" has no such moment, and a job looks for it every five minutes. The endpoint
+row remembers what was said last. Activating an endpoint by hand does not clear that, because it proves nothing. The next
+success does, and only then the team hears that the endpoint works again. News that the jobs find wait until the team has an
+active endpoint for them, so nothing is lost between turning notices on and adding the address.
+
+Notices are not counted and never refused, because one of them says that all messages of the month are used up. They can
+also be about the endpoint that should bring them. This is no endless loop: every state is told once, and nothing is ever
+said about a single failed delivery.
+
+The sentence for people names the customer and the host of the endpoint, but not the rest of its address, which can be a
+secret and would be read by everybody in the channel. Programs find the whole address in `url`.
+
+**Price:** there is one notice for every endpoint. If a thousand customers share a broken provider, the team gets one email
+but a thousand notices. For programs this is right, but a channel will be full.
 
 ### Strangers cannot use our emails against somebody
 

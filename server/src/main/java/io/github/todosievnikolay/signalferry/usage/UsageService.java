@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class UsageService {
 
-    static final String THIS_MONTH = "date_trunc('month', now() at time zone 'UTC')::date";
+    public static final String THIS_MONTH = "date_trunc('month', now() at time zone 'UTC')::date";
     private static final int SLOTS = 16;
     private static final Duration KNOWN_FOR = Duration.ofSeconds(1);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);

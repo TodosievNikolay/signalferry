@@ -19,6 +19,8 @@
             <div class="actions"><button class="button quiet" type="submit">Save</button></div>
         </form>
     </th:block>
+    <h2>Notices for the team</h2>
+    <p>The same news, and more, can go to a channel of Slack or Discord, or to a server of yours. <a th:href="@{/app/notices}">Notices</a></p>
     <h2>Change the password</h2>
     <form class="stack" th:action="@{/app/account/password}" method="post">
         <!-- tells password managers whose password this is -->

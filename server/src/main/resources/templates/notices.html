@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Notices', 'account', ~{::article})}">
+<body>
+<article>
+    <h1>Notices</h1>
+    <p>SignalFerry can tell your team or your programs when an endpoint breaks or your messages run out: in a channel of Slack or Discord, or with a webhook to a server of yours. Notices are signed and repeated like every other event, and they do not count as messages.</p>
+
+    <th:block th:if="${consumer == null}">
+        <p th:unless="${role.canEdit()}" class="soft">They are off. Editors and owners can turn them on.</p>
+        <form th:if="${role.canEdit()}" th:action="@{/app/notices/on}" method="post"><button class="button" type="submit">Turn on</button></form>
+    </th:block>
+    <section th:unless="${consumer == null}">
+        <div class="heading"><h2>Where they go</h2>
+            <a class="button quiet small" th:if="${role.canEdit()}" th:href="@{/app/consumers/{c}/endpoints/new(c=${consumer.key()})}">Add an endpoint</a></div>
+        <p class="soft" th:if="${rows.isEmpty()}">Nowhere yet. Add an endpoint, for example the webhook address of a channel.</p>
+        <th:block th:unless="${rows.isEmpty()}"><th:block th:replace="~{parts :: endpoints(${rows}, ${consumer.key()})}"></th:block></th:block>
+        <p class="soft" th:unless="${rows.isEmpty()}">The numbers are from the last 24 hours. <a th:href="@{/app/deliveries(consumer=${consumer.key()})}">All notices that were sent</a></p>
+    </section>
+
+    <section>
+        <h2>What you hear about</h2>
+        <ul class="events">
+            <li th:each="type : ${types}">
+                <h3 class="code-text" th:text="${type.name()}">signalferry.endpoint.failing</h3>
+                <p th:text="${type.description()}">An endpoint has been failing for a day.</p>
+                <details th:replace="~{parts :: example(${type})}"></details>
+            </li>
+        </ul>
+    </section>
+
+    <section class="settings" th:if="${consumer != null and role.canEdit()}">
+        <h2>Settings</h2>
+        <details><summary>Turn notices off</summary>
+            <form class="stack" th:action="@{/app/notices/off}" method="post">
+                <p>This deletes the consumer <span class="code-text" th:text="${consumer.key()}">signalferry-notices</span> with its endpoints and everything that was sent to them.</p>
+                <div class="actions"><button class="button danger" type="submit">Turn off</button></div>
+            </form></details>
+    </section>
+</article>
+</body>
+</html>
