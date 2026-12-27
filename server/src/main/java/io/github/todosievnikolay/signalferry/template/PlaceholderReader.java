@@ -51,23 +51,32 @@ final class PlaceholderReader {
         return new Placeholder(List.copyOf(choices));
     }
 
-    private Placeholder.Path path() {
+    /** For a text that is nothing but a path. */
+    EventPath wholePath() {
+        EventPath path = path();
+        if (position < text.length()) {
+            throw wrong("write names with a dot between them, and quotation marks around a name such as 'first name'");
+        }
+        return path;
+    }
+
+    private EventPath path() {
         int from = position;
-        List<Placeholder.Step> steps = new ArrayList<>();
+        List<EventPath.Step> steps = new ArrayList<>();
         do {
             if (at("'")) {
-                steps.add(Placeholder.Step.to(quoted()));
+                steps.add(EventPath.Step.to(quoted()));
             } else if (take("*")) {
-                steps.add(Placeholder.Step.EVERY);
+                steps.add(EventPath.Step.EVERY);
             } else {
-                steps.add(Placeholder.Step.to(name()));
+                steps.add(EventPath.Step.to(name()));
             }
         } while (take("."));
         if (!ROOTS.contains(steps.getFirst().name())) {
             throw wrong("a path starts with " + String.join(", ", ROOTS.subList(0, ROOTS.size() - 1)) + " or "
                     + ROOTS.getLast());
         }
-        return new Placeholder.Path(text.substring(from, position), List.copyOf(steps));
+        return new EventPath(text.substring(from, position), List.copyOf(steps));
     }
 
     private String name() {

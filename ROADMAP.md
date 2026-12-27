@@ -41,6 +41,7 @@ Done:
 - [Setup of a server](docs/SERVER.md) with one command, updates with another one, and a start page where everybody can
   [try it out](docs/SERVER.md#a-start-page-to-show-it-to-people)
 - [Events in order](README.md#events-in-order): the ones with the same key are sent one after the other
+- [Conditions](README.md#only-events-with-the-right-content) for the content of events, for example only orders from one country
 - [Templates](README.md#a-body-of-your-own) that turn an event into what the receiver expects, for example a message in Slack
 - [Headers](README.md#headers-of-your-own) with the key that a receiver wants to see
 - [Sources](README.md#webhooks-from-github-stripe-and-others) that receive the webhooks of GitHub, Stripe and others and pass

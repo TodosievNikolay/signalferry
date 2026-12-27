@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.web;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import tools.jackson.databind.exc.InvalidFormatException;
 
 /** Every error leaves the API as RFC 9457 problem details. */
 @RestControllerAdvice
@@ -78,8 +80,20 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE, cause.getMessage());
                 return handleExceptionInternal(e, body, headers, HttpStatus.CONTENT_TOO_LARGE, request);
             }
+            if (cause instanceof InvalidFormatException wrong && wrong.getTargetType() != null && wrong.getTargetType().isEnum()) {
+                String choice = Arrays.stream(wrong.getTargetType().getEnumConstants()).map(value -> ((Enum<?>) value).name())
+                        .collect(Collectors.joining(", ", "has to be one of ", ""));
+                return handleExceptionInternal(e, invalid(status, Stream.of(Map.entry(path(wrong), choice))), headers, status, request);
+            }
         }
         return super.handleHttpMessageNotReadable(e, headers, status, request);
+    }
+
+    /** Written like the names of the fields that a rule refuses, for example {@code conditions[0].operator}. */
+    private static String path(InvalidFormatException wrong) {
+        return wrong.getPath().stream()
+                .map(step -> step.getPropertyName() == null ? "[" + step.getIndex() + "]" : "." + step.getPropertyName())
+                .collect(Collectors.joining()).replaceFirst("^\\.", "");
     }
 
     @Override

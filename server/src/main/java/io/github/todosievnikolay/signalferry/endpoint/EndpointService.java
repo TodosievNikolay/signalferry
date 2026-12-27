@@ -3,6 +3,8 @@ package io.github.todosievnikolay.signalferry.endpoint;
 import io.github.todosievnikolay.signalferry.activity.Action;
 import io.github.todosievnikolay.signalferry.activity.ActivityLog;
 import io.github.todosievnikolay.signalferry.activity.Difference;
+import io.github.todosievnikolay.signalferry.condition.Condition;
+import io.github.todosievnikolay.signalferry.condition.Conditions;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.consumer.Consumer;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
@@ -38,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class EndpointService {
 
     private static final String COLUMNS = """
-            e.id, e.url, e.description, e.event_types, e.template, e.header_names, e.status, e.status_reason,
+            e.id, e.url, e.description, e.event_types, e.conditions, e.template, e.header_names, e.status, e.status_reason,
             e.consecutive_failures, e.failing_since, e.circuit_open_until, e.created_at, e.updated_at""";
 
     private final JdbcClient jdbc;
@@ -69,29 +71,34 @@ public class EndpointService {
     /**
      * Null fields stay as they are.
      *
-     * @param template an empty one means that events are sent as they are again
-     * @param headers  only the ones that change, see {@link EndpointHeaders#merge}
+     * @param conditions an empty list means that the content of an event does not matter any more
+     * @param template   an empty one means that events are sent as they are again
+     * @param headers    only the ones that change, see {@link EndpointHeaders#merge}
      */
     public record Changes(@Nullable String url, @Nullable String description, @Nullable List<String> eventTypes,
-            @Nullable String template, Map<String, @Nullable String> headers, @Nullable EndpointStatus status) {
+            @Nullable List<Condition> conditions, @Nullable String template, Map<String, @Nullable String> headers, @Nullable EndpointStatus status) {
 
         public static Changes to(EndpointStatus status) {
-            return new Changes(null, null, null, null, Map.of(), status);
+            return new Changes(null, null, null, null, null, Map.of(), status);
         }
 
         public static Changes toTemplate(String template) {
-            return new Changes(null, null, null, template, Map.of(), null);
+            return new Changes(null, null, null, null, template, Map.of(), null);
+        }
+
+        public static Changes toConditions(List<Condition> conditions) {
+            return new Changes(null, null, null, conditions, null, Map.of(), null);
         }
 
         /** @param value null removes the header */
         public static Changes toHeader(String name, @Nullable String value) {
-            return new Changes(null, null, null, null, Collections.singletonMap(name, value), null);
+            return new Changes(null, null, null, null, null, Collections.singletonMap(name, value), null);
         }
     }
 
     @Transactional
     public NewEndpoint create(UUID tenantId, String consumerKey, String url, String description, List<String> eventTypes) {
-        return create(tenantId, consumerKey, url, description, eventTypes, null, Map.of(), Integer.MAX_VALUE);
+        return create(tenantId, consumerKey, url, description, eventTypes, List.of(), null, Map.of(), Integer.MAX_VALUE);
     }
 
     /**
@@ -100,23 +107,24 @@ public class EndpointService {
      */
     @Transactional
     public NewEndpoint create(UUID tenantId, String consumerKey, String url, String description, List<String> eventTypes,
-            @Nullable String template, Map<String, @Nullable String> chosenHeaders, int limitOfConsumer) {
+            List<Condition> conditions, @Nullable String template, Map<String, @Nullable String> chosenHeaders, int limitOfConsumer) {
         urlPolicy.check(url);
         if (template != null) {
             BodyTemplate.parse(json, template);
         }
+        String storedConditions = Conditions.of(conditions).toJson(json);
         Map<String, String> firstHeaders = EndpointHeaders.merge(Map.of(), chosenHeaders);
         Consumer consumer = consumers.get(tenantId, consumerKey);
         checkLimits(tenantId, consumer.id(), limitOfConsumer);
         UUID id = Ids.next();
         jdbc.sql("""
-                        insert into endpoint (id, tenant_id, consumer_id, url, description, event_types, template,
+                        insert into endpoint (id, tenant_id, consumer_id, url, description, event_types, conditions, template,
                                               template_changed_at, status)
-                        values (:id, :tenantId, :consumerId, :url, :description, :eventTypes, :template,
+                        values (:id, :tenantId, :consumerId, :url, :description, :eventTypes, :conditions, :template,
                                 case when :template::text is not null then now() end, 'ACTIVE')""")
                 .param("id", id).param("tenantId", tenantId).param("consumerId", consumer.id())
                 .param("url", url).param("description", description).param("eventTypes", textArray(eventTypes))
-                .param("template", template)
+                .param("conditions", storedConditions).param("template", template)
                 .update();
         save(firstHeaders, id);
         String secret = addSecret(id);
@@ -158,7 +166,7 @@ public class EndpointService {
                          from endpoint e join consumer c on c.id = e.consumer_id
                         where e.id = :id and e.tenant_id = :tenantId and c.key = :consumer""" + lock)
                 .param("id", id).param("tenantId", tenantId).param("consumer", consumerKey)
-                .query(EndpointService::map).optional().orElseThrow(() -> new NotFoundException("endpoint"));
+                .query(this::map).optional().orElseThrow(() -> new NotFoundException("endpoint"));
     }
 
     public Page<Endpoint> list(UUID tenantId, String consumerKey, @Nullable UUID cursor, int limit) {
@@ -168,7 +176,7 @@ public class EndpointService {
                         order by e.id desc limit :limit""")
                 .param("consumerId", consumer.id()).param("cursor", cursor == null ? Page.START : cursor)
                 .param("limit", limit + 1)
-                .query(EndpointService::map).list(), limit, Endpoint::id);
+                .query(this::map).list(), limit, Endpoint::id);
     }
 
     @Transactional
@@ -179,6 +187,7 @@ public class EndpointService {
         if (changes.template() != null && !changes.template().isEmpty()) {
             BodyTemplate.parse(json, changes.template());
         }
+        String storedConditions = changes.conditions() == null ? null : Conditions.of(changes.conditions()).toJson(json);
         Endpoint before = lock(tenantId, consumerKey, id);
         List<String> newValues = changeHeaders(before, changes);
         jdbc.sql("""
@@ -186,6 +195,7 @@ public class EndpointService {
                             url = coalesce(:url::text, url),
                             description = coalesce(:description::text, description),
                             event_types = coalesce(:eventTypes::text[], event_types),
+                            conditions = case when :changeConditions then :conditions::text else conditions end,
                             template = nullif(coalesce(:template::text, template), ''),
                             template_changed_at = case
                                 when nullif(coalesce(:template::text, template), '') is distinct from template then now()
@@ -196,6 +206,7 @@ public class EndpointService {
                         where id = :id""")
                 .param("url", changes.url()).param("description", changes.description())
                 .param("eventTypes", changes.eventTypes() == null ? null : textArray(changes.eventTypes()))
+                .param("changeConditions", changes.conditions() != null).param("conditions", storedConditions)
                 .param("template", changes.template())
                 .param("status", changes.status() == null ? null : changes.status().name())
                 .param("id", id).update();
@@ -252,6 +263,8 @@ public class EndpointService {
         }
         Difference difference = new Difference().compare("URL", before.url(), after.url())
                 .compare("events", events(before), events(after))
+                .mention(after.conditions().isEmpty() ? "conditions removed" : before.conditions().isEmpty() ? "conditions added"
+                        : "conditions changed", before.conditions(), after.conditions())
                 .compare("description", quoted(before.description()), quoted(after.description()))
                 .mention(after.template() == null ? "template removed" : before.template() == null ? "template added"
                         : "template changed", before.template(), after.template())
@@ -319,9 +332,10 @@ public class EndpointService {
         return new SqlArrayValue("text", values.toArray());
     }
 
-    private static Endpoint map(ResultSet rs, int row) throws SQLException {
+    private Endpoint map(ResultSet rs, int row) throws SQLException {
         return new Endpoint(rs.getObject("id", UUID.class), rs.getString("url"), rs.getString("description"),
-                List.of((String[]) rs.getArray("event_types").getArray()), rs.getString("template"),
+                List.of((String[]) rs.getArray("event_types").getArray()),
+                Conditions.fromJson(json, rs.getString("conditions")), rs.getString("template"),
                 List.of((String[]) rs.getArray("header_names").getArray()),
                 EndpointStatus.valueOf(rs.getString("status")), rs.getString("status_reason"),
                 new Endpoint.Health(rs.getInt("consecutive_failures"), instant(rs, "failing_since"),

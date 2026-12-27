@@ -1,7 +1,7 @@
 import {
-  type Accepted, type Consumer, type CreatedEndpoint, type Delivery, type DeliveryDetails, type DeliveryStatus,
-  type Endpoint, type EventType, Fields, type PortalLink, readConsumer, readCreatedEndpoint, readDelivery,
-  readDeliveryDetails, readEndpoint, readEventType, readPortalLink,
+  type Accepted, type ConditionOperator, type Consumer, type CreatedEndpoint, type Delivery, type DeliveryDetails,
+  type DeliveryStatus, type Endpoint, type EventType, Fields, type PortalLink, readConsumer, readCreatedEndpoint,
+  readDelivery, readDeliveryDetails, readEndpoint, readEventType, readPortalLink,
 } from "./answers.ts";
 import { UnavailableError } from "./errors.ts";
 import { type Answer, type Call, Transport } from "./transport.ts";
@@ -65,11 +65,24 @@ export interface EventDescription {
   example?: object;
 }
 
+/** See {@link Condition}. */
+export interface NewCondition {
+  field: string;
+  operator: ConditionOperator;
+  /** Numbers, true and false are written as texts too. Left out for `EXISTS` and `MISSING`. */
+  values?: readonly string[];
+}
+
 export interface NewEndpoint {
   url: string;
   description?: string;
   /** Which events to send to this URL, for example `order.created` or `invoice.*`; all of them if it is left out. */
   eventTypes?: readonly string[];
+  /**
+   * Chooses events by their content too: only those are sent for which every condition is true, for example
+   * `[{ field: "data.country", operator: "EQUALS", values: ["PL", "DE"] }]`.
+   */
+  conditions?: readonly NewCondition[];
   /**
    * For a receiver that expects something else than the usual event: the JSON that it gets, with placeholders in its
    * texts, for example `{ text: "Order {{ data.id }} is paid" }`.
@@ -89,6 +102,8 @@ export interface EndpointChanges {
   description?: string;
   /** Replaces the whole list; an empty one means every event. */
   eventTypes?: readonly string[];
+  /** Replaces the whole list, see {@link NewEndpoint}; an empty one means that the content does not matter. */
+  conditions?: readonly NewCondition[];
   /** See {@link NewEndpoint}. With null, events are sent as they are again. */
   template?: object | string | null;
   /** The ones that change: a value adds or replaces a header, null removes it. */
@@ -242,9 +257,9 @@ export class SignalFerryClient {
   }
 
   async createEndpoint(consumer: string, endpoint: NewEndpoint): Promise<CreatedEndpoint> {
-    const { url, description, eventTypes, template, headers } = endpoint;
+    const { url, description, eventTypes, conditions, template, headers } = endpoint;
     return this.#call({ method: "POST", path: `${consumerPath(consumer)}/endpoints`, repeatable: false },
-      readCreatedEndpoint, { url, description, eventTypes, template, headers });
+      readCreatedEndpoint, { url, description, eventTypes, conditions, template, headers });
   }
 
   async endpoint(consumer: string, id: string): Promise<Endpoint> {
@@ -256,9 +271,9 @@ export class SignalFerryClient {
   }
 
   async updateEndpoint(consumer: string, id: string, changes: EndpointChanges): Promise<Endpoint> {
-    const { url, description, eventTypes, template, headers, status } = changes;
+    const { url, description, eventTypes, conditions, template, headers, status } = changes;
     return this.#call({ method: "PATCH", path: endpointPath(consumer, id), repeatable: true }, readEndpoint,
-      { url, description, eventTypes, template, headers, status });
+      { url, description, eventTypes, conditions, template, headers, status });
   }
 
   async deleteEndpoint(consumer: string, id: string): Promise<void> {

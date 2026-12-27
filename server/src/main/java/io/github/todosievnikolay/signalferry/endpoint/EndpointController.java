@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.endpoint;
 
+import io.github.todosievnikolay.signalferry.condition.Condition;
 import io.github.todosievnikolay.signalferry.message.EventTypes;
 import io.github.todosievnikolay.signalferry.tenant.KeyRight;
 import io.github.todosievnikolay.signalferry.tenant.NeedsRight;
@@ -55,6 +56,8 @@ class EndpointController {
      * @param description a note for you and your customer
      * @param eventTypes  what this endpoint gets, {@code invoice.*} for every event that starts with {@code invoice.}; it gets
      *                    all events if this is missing or empty
+     * @param conditions  what the content of an event has to look like, for example only orders from Poland; all of them have to
+     *                    be true. Test events are always sent
      * @param template    what the body looks like, for receivers with a format of their own: JSON with placeholders such as
      *                    <code>{{ data.id }}</code>; without it, the receiver gets the event as it is
      * @param headers     what every request carries in addition, for example the key that the receiver wants to see; the values
@@ -65,6 +68,7 @@ class EndpointController {
             @Nullable @Size(max = 500) @Pattern(regexp = "[^\\x00]*") String description,
             @Nullable @Size(max = 100) List<@NotNull @Size(max = EventTypes.MAX_LENGTH)
                     @Pattern(regexp = EventTypes.FILTER_PATTERN) String> eventTypes,
+            @Nullable List<@NotNull @Valid Condition> conditions,
             @Nullable JsonNode template,
             @Schema(example = "{\"Authorization\": \"Bearer 7d5f1c\"}") @Nullable Map<String, @Nullable String> headers) {
     }
@@ -74,6 +78,7 @@ class EndpointController {
      *                    Headers do not move to a new URL by themselves: give their values again, or null
      * @param description a note for you and your customer
      * @param eventTypes  an empty list means all events
+     * @param conditions  they replace the old ones; an empty list means that the content of an event does not matter any more
      * @param template    null removes it: the receiver gets the events as they are again
      * @param headers     the ones that change: a value adds or replaces a header, null removes it
      * @param status      PAUSED: new events wait until it is ACTIVE again, but not longer than you keep messages; you cannot
@@ -84,6 +89,7 @@ class EndpointController {
             @Nullable @Size(max = 500) @Pattern(regexp = "[^\\x00]*") String description,
             @Nullable @Size(max = 100) List<@NotNull @Size(max = EventTypes.MAX_LENGTH)
                     @Pattern(regexp = EventTypes.FILTER_PATTERN) String> eventTypes,
+            @Nullable List<@NotNull @Valid Condition> conditions,
             @Nullable JsonNode template,
             @Schema(example = "{\"Authorization\": \"Bearer 7d5f1c\"}") @Nullable Map<String, @Nullable String> headers,
             @Nullable EndpointStatus status) {
@@ -112,6 +118,7 @@ class EndpointController {
         return endpoints.create(caller.tenantId(), consumer, request.url(),
                 request.description() == null ? "" : request.description(),
                 request.eventTypes() == null ? List.of() : request.eventTypes(),
+                request.conditions() == null ? List.of() : request.conditions(),
                 isNull(request.template()) ? null : json.writeValueAsString(request.template()), orNone(request.headers()),
                 Integer.MAX_VALUE);
     }
@@ -164,7 +171,7 @@ class EndpointController {
             throw new InvalidRequestException("only SignalFerry disables endpoints; use PAUSED or delete the endpoint");
         }
         return endpoints.update(caller.tenantId(), consumer, id, new EndpointService.Changes(
-                request.url(), request.description(), request.eventTypes(), request.template() == null ? null
+                request.url(), request.description(), request.eventTypes(), request.conditions(), request.template() == null ? null
                         : isNull(request.template()) ? "" : json.writeValueAsString(request.template()),
                 orNone(request.headers()), request.status()));
     }

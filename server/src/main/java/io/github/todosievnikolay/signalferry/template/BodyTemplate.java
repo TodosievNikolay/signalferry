@@ -8,12 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -183,8 +181,8 @@ public final class BodyTemplate {
                     case Placeholder.Constant(String text) -> {
                         return json.getNodeFactory().stringNode(text);
                     }
-                    case Placeholder.Path path -> {
-                        JsonNode found = find(event, path.steps());
+                    case EventPath path -> {
+                        JsonNode found = path.find(event, this::countSteps);
                         if (found == null) {
                             absent.add(path.source());
                         } else if (!found.isNull()) {
@@ -195,41 +193,6 @@ public final class BodyTemplate {
             }
             missing.addAll(absent);
             return json.getNodeFactory().nullNode();
-        }
-
-        private @Nullable JsonNode find(JsonNode from, List<Placeholder.Step> path) {
-            JsonNode at = from;
-            for (int i = 0; i < path.size(); i++) {
-                countSteps(1);
-                Placeholder.Step step = path.get(i);
-                if (step.every()) {
-                    return at.isArray() ? findInEvery((ArrayNode) at, path.subList(i + 1, path.size())) : null;
-                }
-                at = at.isArray() ? step.index() < 0 ? null : at.get(step.index()) : at.get(step.name());
-                if (at == null) {
-                    return null;
-                }
-            }
-            return at;
-        }
-
-        /** One list, also if there are lists in the list. */
-        private @Nullable JsonNode findInEvery(ArrayNode list, List<Placeholder.Step> rest) {
-            boolean lists = rest.stream().anyMatch(Placeholder.Step::every);
-            ArrayNode all = json.createArrayNode();
-            boolean any = list.isEmpty();
-            for (JsonNode element : list) {
-                countSteps(1);
-                JsonNode found = find(element, rest);
-                if (found != null && lists) {
-                    countSteps(found.size());
-                    all.addAll((ArrayNode) found);
-                } else if (found != null) {
-                    all.add(found);
-                }
-                any |= found != null;
-            }
-            return any ? all : null;
         }
 
         private void countSteps(int amount) {

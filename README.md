@@ -269,6 +269,7 @@ restoring it 22 s, on the desktop computer of the [numbers below](#numbers).
 - Every delivery with every attempt and the answer of the receiver; one click sends it again
 - Test event for a new endpoint, also with the example of a real event; the page follows the attempts live
 - Pause endpoints, replace signing secrets, replay everything that failed during an outage
+- Conditions for the content of events, with a preview that shows which of the last ones would be sent
 - Templates for the body, with a preview that shows a real event while you type
 - Addresses for the webhooks of GitHub, Stripe and others, and why the last one was refused
 - A list of your events with descriptions and examples, from which customers choose
@@ -395,6 +396,41 @@ accepted the one before. Everything else is not affected: other orders, other en
 
 Tests check this with eight workers on a few lines, and with [two servers of which one is killed](e2e/src/test/java/io/github/todosievnikolay/signalferry/e2e/OrderRecoveryIT.java)
 while every tenth attempt fails.
+
+## Only events with the right content
+
+An endpoint chooses events by their type, for example `order.*`. With conditions it chooses them by their content too: only
+orders from Poland, only amounts over 100, or from GitHub only the builds of `main` that have failed.
+
+```bash
+# both have to be true; an empty list removes them
+curl -s -X PATCH localhost:8086/v1/consumers/shop-42/endpoints/$ENDPOINT -H "Authorization: Bearer $KEY" \
+     -H 'Content-Type: application/json' -d '{"conditions": [
+       {"field": "data.customer.country", "operator": "EQUALS", "values": ["PL", "DE"]},
+       {"field": "data.total", "operator": "GREATER_THAN", "values": ["100"]}]}'
+```
+
+| Operator | True if the event has |
+|---|---|
+| `EQUALS` | one of the values |
+| `NOT_EQUALS` | none of the values; also if the field is missing |
+| `CONTAINS`, `STARTS_WITH` | a text with one of the values in it, or at its beginning |
+| `GREATER_THAN`, `AT_LEAST`, `LESS_THAN`, `AT_MOST` | a number like that; a text such as `"49.90"` counts as a number |
+| `EXISTS`, `MISSING` | the field, or not; `null` counts as missing |
+
+Fields are written as in a [template](#a-body-of-your-own). `data.items.*.sku` stands for every element of a list, and it is
+enough if one of them fits. Large and small letters are not the same.
+
+The page of the endpoint has a form for this, also in the portal. While you type, it shows which of the last ten events would
+be sent, and what is in the way of the others.
+
+- **Every condition has to be true.** For "or" inside of one field, give it several values. For anything else, add another
+  endpoint with the same URL. An event that fits both arrives twice, with the same `webhook-id`.
+- **What is not sent now is not sent later,** even if you change the conditions. The answer to a message says how many
+  endpoints get it.
+- A message counts for your plan, even if no endpoint wants it.
+- Tests are always sent, whatever the conditions are.
+- Several nodes? Update all of them before you save the first condition. Older versions send every event.
 
 ## A body of your own
 

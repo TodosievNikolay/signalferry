@@ -1,7 +1,7 @@
 'use strict';
 
 // The pages work without this file. It adds local times, copy buttons, live progress, the tooltip of the chart and
-// a preview of templates while somebody is typing.
+// a preview of templates and conditions while somebody is typing.
 
 const clock = new Intl.DateTimeFormat('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 const day = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
@@ -11,10 +11,15 @@ const exact = new Intl.DateTimeFormat('en-GB', {dateStyle: 'full', timeStyle: 'l
 
 function showLocalTimes(root) {
     const today = new Date().toDateString();
+    const short = time => time.toDateString() === today ? clock.format(time) : day.format(time);
     for (const element of root.querySelectorAll('time[datetime]')) {
         const time = new Date(element.dateTime);
-        element.textContent = time.toDateString() === today ? clock.format(time) : day.format(time);
+        element.textContent = short(time);
         element.title = exact.format(time);
+    }
+    // an option cannot contain anything but text
+    for (const option of root.querySelectorAll('option[data-created]')) {
+        option.textContent = `${option.dataset.event}, ${short(new Date(option.dataset.created))}`;
     }
 }
 
@@ -118,7 +123,39 @@ async function sendInPlace(event) {
     }
 }
 
-/** Tries a template again after every change of the form. */
+/** Adds and removes lines of a form without loading the page again. */
+function rows(list) {
+    const form = list.closest('form');
+
+    function empty(row) {
+        row.querySelectorAll('input').forEach(input => { input.value = ''; });
+        row.querySelector('select').selectedIndex = 0;
+        return row;
+    }
+
+    form.addEventListener('click', event => {
+        const button = event.target.closest('[name=add], [name=remove]');
+        if (!button) {
+            return;
+        }
+        event.preventDefault();
+        let row = button.closest('.condition');
+        if (!row) {
+            row = empty(list.lastElementChild.cloneNode(true));
+            list.append(row);
+        } else if (list.childElementCount === 1) {
+            empty(row);
+        } else {
+            const next = row.nextElementSibling ?? row.previousElementSibling;
+            row.remove();
+            row = next;
+        }
+        row.querySelector('input').focus();
+        form.dispatchEvent(new Event('input'));
+    });
+}
+
+/** Tries a template or conditions again after every change of the form. */
 function preview(form) {
     const text = form.elements.template;
     let timer;
@@ -138,6 +175,7 @@ function preview(form) {
             }
             for (const part of form.querySelectorAll('[data-fresh]')) {
                 const fresh = document.importNode(page.getElementById(part.id), true);
+                showLocalTimes(fresh);
                 // what has not changed keeps its scroll position
                 if (fresh.innerHTML !== part.innerHTML) {
                     part.replaceChildren(...fresh.childNodes);
@@ -241,4 +279,5 @@ document.addEventListener('submit', sendInPlace);
 document.querySelectorAll('[data-left]').forEach(countDown);
 document.querySelectorAll('[data-live]').forEach(element => follow(element, Number(element.dataset.live) || 1000));
 document.querySelectorAll('.plot').forEach(chart);
+document.querySelectorAll('[data-rows]').forEach(rows);
 document.querySelectorAll('[data-preview]').forEach(preview);

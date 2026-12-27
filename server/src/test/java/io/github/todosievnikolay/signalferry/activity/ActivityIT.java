@@ -127,6 +127,8 @@ class ActivityIT {
             Map.entry("POST {scope}/endpoints/{id}/edit", Set.of(Action.ENDPOINT_CHANGED)),
             Map.entry("POST {scope}/endpoints/{id}/template", Set.of(Action.ENDPOINT_CHANGED)),
             Map.entry("POST {scope}/endpoints/{id}/template/preview", ONLY_LOOKS),
+            Map.entry("POST {scope}/endpoints/{id}/conditions", Set.of(Action.ENDPOINT_CHANGED)),
+            Map.entry("POST {scope}/endpoints/{id}/conditions/preview", ONLY_LOOKS),
             Map.entry("POST {scope}/endpoints/{id}/headers", Set.of(Action.ENDPOINT_CHANGED)),
             Map.entry("POST {scope}/endpoints/{id}/headers/remove", Set.of(Action.ENDPOINT_CHANGED)),
             Map.entry("POST {scope}/endpoints/{id}/test", ONLY_LOOKS),

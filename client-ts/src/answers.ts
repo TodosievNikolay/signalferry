@@ -32,6 +32,27 @@ export interface EventType {
  */
 export type EndpointStatus = "ACTIVE" | "PAUSED" | "DISABLED" | "UNKNOWN";
 
+/**
+ * - `EQUALS`: one of the values is there. `NOT_EQUALS`: none of them is, which is also true if the field is missing.
+ * - `GREATER_THAN`, `AT_LEAST`, `LESS_THAN` and `AT_MOST` compare numbers.
+ * - `EXISTS` and `MISSING` have no values.
+ */
+export type ConditionOperator = "EQUALS" | "NOT_EQUALS" | "CONTAINS" | "STARTS_WITH" | "GREATER_THAN" | "AT_LEAST"
+  | "LESS_THAN" | "AT_MOST" | "EXISTS" | "MISSING";
+
+/** Something that has to be true for the content of an event, so that an endpoint gets it. */
+export interface Condition {
+  /**
+   * Where the value is, for example `data.customer.country`. `data.items.*.sku` stands for every element of a list, and it
+   * is enough if one of them fits.
+   */
+  readonly field: string;
+  /** `UNKNOWN`: the server is newer than this library and knows more. */
+  readonly operator: ConditionOperator | "UNKNOWN";
+  /** One of them has to fit. */
+  readonly values: readonly string[];
+}
+
 /** A URL to which a consumer gets webhooks. */
 export interface Endpoint {
   readonly id: string;
@@ -39,6 +60,8 @@ export interface Endpoint {
   readonly description: string;
   /** Empty means every event; `invoice.*` means every event that starts with `invoice.` */
   readonly eventTypes: readonly string[];
+  /** What the content of an event has to look like; empty if it does not matter. */
+  readonly conditions: readonly Condition[];
   /** Says what the body looks like, see {@link NewEndpoint}; null if events are sent as they are. */
   readonly template: unknown;
   /** The headers that every request to it carries in addition. Nobody can read their values again. */
@@ -219,6 +242,15 @@ export function readEventType(fields: Fields): EventType {
   return { name: fields.text("name"), description: fields.text("description"), example: fields.value("example") };
 }
 
+function readCondition(fields: Fields): Condition {
+  return {
+    field: fields.text("field"),
+    operator: fields.oneOf("operator", "EQUALS", "NOT_EQUALS", "CONTAINS", "STARTS_WITH", "GREATER_THAN", "AT_LEAST",
+      "LESS_THAN", "AT_MOST", "EXISTS", "MISSING"),
+    values: fields.texts("values"),
+  };
+}
+
 export function readEndpoint(fields: Fields): Endpoint {
   const health = fields.object("health");
   return {
@@ -226,8 +258,9 @@ export function readEndpoint(fields: Fields): Endpoint {
     url: fields.text("url"),
     description: fields.text("description"),
     eventTypes: fields.texts("eventTypes"),
+    // an older server knows neither these nor the headers
+    conditions: fields.value("conditions") === null ? [] : fields.objects("conditions").map(readCondition),
     template: fields.value("template"),
-    // an older server does not know them
     headerNames: fields.value("headerNames") === null ? [] : fields.texts("headerNames"),
     status: fields.oneOf("status", "ACTIVE", "PAUSED", "DISABLED"),
     statusReason: fields.optionalText("statusReason"),

@@ -284,8 +284,31 @@ that are still waiting, and an event with ten endpoints is stored once. **Price:
 is not stored. If the template has changed since, the page of the delivery says so. A template that fails is not the fault of
 the receiver: the attempt is recorded, but the circuit breaker does not count it.
 
-**Price of the small language:** "send only orders over 100 euros" or "write this date differently" is impossible. If many
-people ask for it, functions such as `{{ data.date | date }}` can be added without changing existing templates.
+**Price of the small language:** "write this date differently" is impossible. If many people ask for it, functions such as
+`{{ data.date | date }}` can be added without changing existing templates.
+
+### Conditions decide before there is a delivery
+
+An endpoint can ask for events with a certain content. This is checked when the message arrives, in the transaction that
+stores it, and an event that does not fit never becomes a delivery. The other way would be a delivery with the state
+"skipped". It would answer the question why something has not come, but with a condition such as "only from Poland" most rows
+in the largest table would say that nothing happened, and the queue would have to step over them. So the page answers the
+question in another way: it checks the last ten events of the consumer with the conditions as they are now, also while
+somebody changes them. **Price:** there is no record of what an event has missed because of conditions that have changed since.
+
+PostgreSQL could do the comparison itself, with `jsonb` and its path language. Then the text of a customer would be a program
+for the database, and the preview would need the same rules a second time. In Java one class decides for real events and for
+the preview, and it uses the paths of the templates, so people learn them once.
+
+Whoever sends the event waits for this check, and a strange condition of one customer must not be a reason to refuse it. So
+an endpoint can have 20 conditions with 50 values each, and one check may make 200,000 comparisons. If that is not enough, the
+event is sent: one too many is better than one that is lost. On the computer of the author, two conditions for an order take
+0.004 ms, and the worst event of 256 KB that could be built took 8 ms. Reading a number is slower than comparing a text, so it
+happens once for every value and counts as more than one comparison.
+
+**Price of the simple form:** all conditions have to be true, and there is no "or" between two fields. A list of lines is
+something that everybody can read and a form can show. Brackets are not. Two endpoints with the same URL do the same, except
+that an event that fits both arrives twice.
 
 ### Headers of an endpoint can be written and not read
 
@@ -645,6 +668,7 @@ stored nowhere as text.
 ## Known limits
 
 - The order of messages is only guaranteed if they have the same ordering key.
+- Conditions of an endpoint can only be connected with "and". Nobody can see later which events they have kept back.
 - An endpoint has one template for all its events, without conditions, loops and functions. What an older attempt has sent
   is not stored.
 - Requests are always `POST` with JSON. An endpoint can have headers of its own, but no other method and no client certificate.

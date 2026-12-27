@@ -348,6 +348,22 @@ test("an endpoint can have headers of its own", async () => {
     '{"url":"https://example.com","headers":{"Authorization":"Bearer a"}}', '{"headers":{"X-Key":"b","Authorization":null}}']);
 });
 
+test("an endpoint can choose events by their content", async () => {
+  const conditions = [{ field: "data.total", operator: "BETWEEN", values: ["1", "2"] }];
+  server.answer(201, created()).answer(200, { ...created().endpoint, conditions });
+
+  const { endpoint } = await client.createEndpoint("shop-1", { ...ENDPOINT, conditions: [
+    { field: "data.country", operator: "EQUALS", values: ["PL", "DE"] }, { field: "data.vat", operator: "MISSING" }] });
+  const changed = await client.updateEndpoint("shop-1", ID, { conditions: [] });
+
+  // an older server does not know them, and a newer one knows more
+  assert.deepEqual(endpoint.conditions, []);
+  assert.deepEqual(changed.conditions, [{ field: "data.total", operator: "UNKNOWN", values: ["1", "2"] }]);
+  assert.deepEqual(server.requests.map(({ body }) => body), [
+    '{"url":"https://example.com","conditions":[{"field":"data.country","operator":"EQUALS","values":["PL","DE"]},{"field":"data.vat","operator":"MISSING"}]}',
+    '{"conditions":[]}']);
+});
+
 test("says when something else answers", async () => {
   for (const answer of ["<html>Welcome</html>", "null", "[]", '{"key":"shop-1"}', '{"key":1,"name":"","createdAt":""}',
     '{"key":"shop-1","name":"Shop","createdAt":"yesterday"}']) {

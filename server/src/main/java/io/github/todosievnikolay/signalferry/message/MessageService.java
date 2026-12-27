@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.message;
 
+import io.github.todosievnikolay.signalferry.condition.Conditions;
 import io.github.todosievnikolay.signalferry.config.Hashing;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.consumer.Consumer;
@@ -118,7 +119,7 @@ public class MessageService {
         if (!insert(id, tenantId, consumer.id(), eventType, false, payload, orderingKey, idempotencyKey, requestHash)) {
             return replay(consumer, idempotencyKey, keyDecides ? null : requestHash);
         }
-        int deliveries = queue(tenantId, id, orderingKey, matchingEndpoints(consumer.id(), eventType)).size();
+        int deliveries = queue(tenantId, id, orderingKey, matchingEndpoints(consumer.id(), eventType, payload)).size();
         usage.count(tenantId, allowed);
         return new Accepted(id, deliveries, false);
     }
@@ -133,14 +134,14 @@ public class MessageService {
     public void sendNotice(UUID tenantId, UUID consumerId, NoticeType type, JsonNode data) {
         UUID id = Ids.next();
         insert(id, tenantId, consumerId, type.event(), false, data, null, null, Hashing.sha256(type.event()));
-        queue(tenantId, id, null, matchingEndpoints(consumerId, type.event()));
+        queue(tenantId, id, null, matchingEndpoints(consumerId, type.event(), data));
     }
 
     public record TestEvent(UUID messageId, UUID deliveryId) {
     }
 
     /**
-     * Sends a test to one endpoint only, whatever its event types are, so a new URL can be tried out.
+     * Sends a test to one endpoint only, whatever its event types and conditions are, so a new URL can be tried out.
      *
      * @param example the event whose example is sent; null for a short message of the type {@link #TEST_EVENT}
      */
@@ -218,9 +219,11 @@ public class MessageService {
     }
 
     /** The share lock keeps an endpoint from being deleted between this query and the insert. */
-    private List<UUID> matchingEndpoints(UUID consumerId, String eventType) {
+    private List<UUID> matchingEndpoints(UUID consumerId, String eventType, JsonNode payload) {
+        record Candidate(UUID id, @Nullable String conditions) {
+        }
         return jdbc.sql("""
-                        select e.id from endpoint e
+                        select e.id, e.conditions from endpoint e
                         where e.consumer_id = :consumerId and e.status <> 'DISABLED'
                           and (cardinality(e.event_types) = 0 or exists (
                               select 1 from unnest(e.event_types) as filter
@@ -228,7 +231,10 @@ public class MessageService {
                                  or (right(filter, 2) = '.*' and starts_with(:eventType, left(filter, -1)))))
                         for key share""")
                 .param("consumerId", consumerId).param("eventType", eventType)
-                .query(UUID.class).list();
+                .query((rs, row) -> new Candidate(rs.getObject("id", UUID.class), rs.getString("conditions"))).list().stream()
+                .filter(endpoint -> endpoint.conditions() == null
+                        || Conditions.of(Conditions.fromJson(json, endpoint.conditions())).check(payload).sent())
+                .map(Candidate::id).toList();
     }
 
     /**

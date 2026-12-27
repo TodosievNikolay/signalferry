@@ -8,13 +8,15 @@ import java.util.UUID;
  * A URL to which a consumer gets webhooks.
  *
  * @param eventTypes   empty means every event; {@code invoice.*} means every event that starts with {@code invoice.}
+ * @param conditions   what the content of an event has to look like; empty if it does not matter
  * @param template     JSON text that says what the body looks like, see {@link Changes#template}; null if events are sent
  *                     as they are
  * @param headerNames  the headers that every request to it carries in addition; nobody can read their values again
  * @param statusReason why SignalFerry has disabled the endpoint, otherwise null
  */
-public record Endpoint(UUID id, String url, String description, List<String> eventTypes, String template,
-        List<String> headerNames, Status status, String statusReason, Health health, Instant createdAt, Instant updatedAt) {
+public record Endpoint(UUID id, String url, String description, List<String> eventTypes,
+        List<Condition> conditions, String template, List<String> headerNames, Status status,
+        String statusReason, Health health, Instant createdAt, Instant updatedAt) {
 
     public enum Status {
         ACTIVE,
@@ -73,6 +75,14 @@ public record Endpoint(UUID id, String url, String description, List<String> eve
         }
 
         /**
+         * Chooses events by their content too: only those are sent for which every condition is true. This replaces the
+         * whole list; an empty one means that the content does not matter.
+         */
+        public Changes conditions(List<Condition> conditions) {
+            return with(fields.raw("conditions", "[" + String.join(",", conditions.stream().map(Condition::json).toList()) + "]"));
+        }
+
+        /**
          * For a receiver that expects something else than the usual event. A template is the JSON that it gets, with
          * placeholders in its texts: {@code {"text": "Order {{ data.id }} is paid"}}.
          *
@@ -127,8 +137,8 @@ public record Endpoint(UUID id, String url, String description, List<String> eve
     static Endpoint read(Json.Fields fields) {
         Json.Fields health = fields.object("health");
         return new Endpoint(fields.id("id"), fields.text("url"), fields.text("description"), fields.texts("eventTypes"),
-                fields.json("template"), fields.texts("headerNames"),
-                fields.oneOf("status", Status.class, Status.UNKNOWN), fields.text("statusReason"),
+                fields.objects("conditions").stream().map(Condition::read).toList(), fields.json("template"),
+                fields.texts("headerNames"), fields.oneOf("status", Status.class, Status.UNKNOWN), fields.text("statusReason"),
                 new Health(health.number("consecutiveFailures"), health.time("failingSince"),
                         health.time("circuitOpenUntil")),
                 fields.time("createdAt"), fields.time("updatedAt"));

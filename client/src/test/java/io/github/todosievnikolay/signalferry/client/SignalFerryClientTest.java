@@ -290,6 +290,24 @@ class SignalFerryClientTest {
     }
 
     @Test
+    void anEndpointCanChooseEventsByTheirContent() {
+        server.answer(201, CREATED.formatted(ID, "ACTIVE")).answer(200, "{\"id\":\"" + ID + "\",\"health\":{\"consecutiveFailures\":0},"
+                + "\"conditions\":[{\"field\":\"data.total\",\"operator\":\"BETWEEN\",\"values\":[\"1\",\"2\"]}]}");
+
+        Endpoint.Created created = client.createEndpoint("shop-1", Endpoint.at("https://example.com").conditions(List.of(
+                Condition.of("data.country", Condition.Operator.EQUALS, "PL", "\"DE\""), Condition.of("data.vat", Condition.Operator.MISSING))));
+        Endpoint changed = client.updateEndpoint("shop-1", ID, Endpoint.change().conditions(List.of()));
+
+        assertThat(created.endpoint().conditions()).as("an older server does not know them").isEmpty();
+        assertThat(changed.conditions()).as("a newer server knows more")
+                .containsExactly(Condition.of("data.total", Condition.Operator.UNKNOWN, "1", "2"));
+        assertThat(server.requests).extracting(FakeServer.Received::body).containsExactly(
+                "{\"url\":\"https://example.com\",\"conditions\":[{\"field\":\"data.country\",\"operator\":\"EQUALS\",\"values\":[\"PL\",\"\\\"DE\\\"\"]},"
+                        + "{\"field\":\"data.vat\",\"operator\":\"MISSING\",\"values\":[]}]}",
+                "{\"conditions\":[]}");
+    }
+
+    @Test
     void secretsAndPayloadsStayOutOfLogs() {
         server.answer(201, CREATED.formatted(ID, "ACTIVE"));
 

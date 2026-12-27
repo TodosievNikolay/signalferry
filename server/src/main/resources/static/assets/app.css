@@ -187,6 +187,16 @@ legend { padding: 0; font-weight: 500; }
 .terms dt { color: inherit; }
 .terms + p { margin-top: 18px; }
 
+/* one condition in a line */
+.condition { display: grid; grid-template-columns: minmax(0, 5fr) auto minmax(0, 4fr) auto; gap: 8px; align-items: center; margin-top: 10px; }
+.condition .button { min-height: 38px; }
+.condition:has(:is([value=EXISTS], [value=MISSING]):checked) [name=values] { visibility: hidden; }
+#condition-error { min-height: 21px; margin-top: 6px; }
+#tried-results { margin-top: 10px; }
+/* the columns must not move while somebody is typing */
+#tried-results table { table-layout: fixed; }
+.under { display: block; font-size: 13px; overflow-wrap: anywhere; }
+
 /* the log of changes */
 .log td p { margin: 0; overflow-wrap: anywhere; }
 .log td p + p { margin-top: 3px; }
@@ -308,6 +318,9 @@ summary { cursor: pointer; }
     .log td:last-child { display: block; padding: 3px 0 0; }
     .facts > div { grid-template-columns: 1fr; gap: 0; }
     .terms { gap: 12px; }
+    .condition { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+    .condition [name=field] { grid-column: 1 / -1; }
+    .condition select { grid-column: 1 / -1; }
     .code { flex-direction: column; align-items: stretch; }
     .code .button { align-self: start; }
 }

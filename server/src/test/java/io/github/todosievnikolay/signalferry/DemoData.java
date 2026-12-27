@@ -6,6 +6,8 @@ import io.github.todosievnikolay.signalferry.activity.Action;
 import io.github.todosievnikolay.signalferry.activity.Actor;
 import io.github.todosievnikolay.signalferry.activity.Difference;
 import io.github.todosievnikolay.signalferry.config.Ids;
+import io.github.todosievnikolay.signalferry.condition.Condition;
+import io.github.todosievnikolay.signalferry.condition.Operator;
 import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.endpoint.Endpoint;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointService;
@@ -93,6 +95,8 @@ final class DemoData {
                   "booked_at": "{{ timestamp }}",
                   "key": "{{ id }}"
                 }"""));
+        endpoints.update(tenant, "shop-31", bikes.id(), EndpointService.Changes.toConditions(
+                List.of(new Condition("data.currency", Operator.EQUALS, List.of("EUR", "PLN")))));
         endpoints.update(tenant, "shop-31", bikes.id(), EndpointService.Changes.toHeader("Authorization", "Bearer demo"));
 
         context.getBean(TransactionTemplate.class).executeWithoutResult(status -> {

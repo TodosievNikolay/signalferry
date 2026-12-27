@@ -3,6 +3,7 @@ package io.github.todosievnikolay.signalferry.dashboard;
 import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.delivery.Delivery;
 import io.github.todosievnikolay.signalferry.endpoint.EndpointStatus;
+import io.github.todosievnikolay.signalferry.message.EventTypes;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
 import java.sql.ResultSet;
@@ -284,6 +285,30 @@ class DashboardQueries {
                 .param("endpointId", endpointId)
                 .query((rs, row) -> new SentEvent(rs.getObject("id", UUID.class), rs.getString("event_type"), rs.getString("body")))
                 .optional();
+    }
+
+    record PastEvent(UUID messageId, String eventType, Instant createdAt, String body) {
+    }
+
+    /**
+     * The last real events for a consumer, also those that no endpoint has got; newest first.
+     *
+     * @param eventTypes of an endpoint; the events that it does not want are left out
+     */
+    List<PastEvent> latestEvents(UUID consumerId, List<String> eventTypes, int limit) {
+        record Head(UUID id, String eventType, boolean test) {
+        }
+        // the bodies can be large, so only those that are needed are read
+        UUID[] ids = jdbc.sql("""
+                        select id, event_type, test from message where consumer_id = :consumerId order by id desc limit 200""")
+                .param("consumerId", consumerId)
+                .query((rs, row) -> new Head(rs.getObject("id", UUID.class), rs.getString("event_type"), rs.getBoolean("test")))
+                .list().stream().filter(head -> !head.test() && EventTypes.matches(eventTypes, head.eventType()))
+                .limit(limit).map(Head::id).toArray(UUID[]::new);
+        return jdbc.sql("select id, event_type, created_at, body from message where id = any(:ids) order by id desc")
+                .param("ids", new SqlArrayValue("uuid", (Object[]) ids))
+                .query((rs, row) -> new PastEvent(rs.getObject("id", UUID.class), rs.getString("event_type"),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(), rs.getString("body"))).list();
     }
 
     /** @param changedAt null if there has never been a template */

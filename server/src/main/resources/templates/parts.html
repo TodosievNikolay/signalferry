@@ -61,7 +61,7 @@
             <td><span th:replace="~{:: state(${row.state().flag()}, ${row.state().label()})}"></span></td>
             <td class="endpoint"><a th:href="@{${scope.endpoint(consumerKey, row.endpoint().id())}}" th:text="${row.endpoint().url()}" th:title="${row.endpoint().url()}">https://example.com</a>
                 <span class="soft" th:text="${row.endpoint().description()}"></span></td>
-            <td class="wide" th:text="${row.endpoint().eventTypes().isEmpty() ? 'all' : #strings.listJoin(row.endpoint().eventTypes(), ', ')}">order.*</td>
+            <td class="wide"><th:block th:text="${row.endpoint().eventTypes().isEmpty() ? 'all' : #strings.listJoin(row.endpoint().eventTypes(), ', ')}">order.*</th:block><span class="soft" th:unless="${row.endpoint().conditions().isEmpty()}" th:text="|, with ${@ui.plural(row.endpoint().conditions().size(), 'condition', 'conditions')}|">, with 1 condition</span></td>
             <td class="number" th:text="${@ui.count(row.counts().delivered())}">1</td>
             <td class="number" th:text="${@ui.count(row.counts().open())}">0</td>
             <td class="number" th:text="${@ui.count(row.counts().failed())}">0</td>

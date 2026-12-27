@@ -25,6 +25,17 @@ await ferry.send("shop-42", { eventType: "order.created", payload: order, key: "
 **Does the order matter?** Give events that belong together the same `orderingKey`, for example `order-17`. An endpoint gets
 the next one only when it has accepted the one before.
 
+**Does the receiver want only some events?** With `conditions` it gets those with the right content:
+
+```ts
+await ferry.updateEndpoint("shop-42", endpoint.id, {
+  conditions: [{ field: "data.total", operator: "GREATER_THAN", values: ["100"] }],
+});
+```
+
+[All operators](https://github.com/TodosievNikolay/signalferry#only-events-with-the-right-content). They replace the ones
+before, and `conditions: []` removes them.
+
 **Does the receiver expect another body?** With a `template` it gets that instead of the usual event:
 
 ```ts

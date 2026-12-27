@@ -131,6 +131,14 @@ class ClientIT {
         assertThat(second.template()).isEqualTo(template);
         ferry.deleteEndpoint("shop-1", second.id());
 
+        List<Condition> conditions = List.of(Condition.of("data.country", Condition.Operator.EQUALS, "PL", "DE"),
+                Condition.of("data.total", Condition.Operator.AT_LEAST, "100"));
+        assertThat(changed.conditions()).isEmpty();
+        assertThat(ferry.updateEndpoint("shop-1", id, Endpoint.change().conditions(conditions)).conditions()).isEqualTo(conditions);
+        assertThat(ferry.updateEndpoint("shop-1", id, Endpoint.change().conditions(List.of())).conditions()).isEmpty();
+        assertRefused(400, () -> ferry.updateEndpoint("shop-1", id,
+                Endpoint.change().conditions(List.of(Condition.of("country", Condition.Operator.EXISTS)))));
+
         assertThat(ferry.updateEndpoint("shop-1", id, Endpoint.change().header("X-Key", "k").header("X-Shop", "1")).headerNames())
                 .containsExactly("X-Key", "X-Shop");
         assertThat(ferry.updateEndpoint("shop-1", id, Endpoint.change().withoutHeader("X-Shop")).headerNames()).containsExactly("X-Key");

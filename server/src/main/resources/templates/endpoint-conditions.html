@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Conditions', 'consumers', ~{::article})}">
+<body>
+<article th:with="path=@{${scope.conditions(consumer.key(), endpoint.id())}},back=@{${scope.endpoint(consumer.key(), endpoint.id())}}">
+    <p class="crumbs" th:replace="~{parts :: crumbs(${consumer.key()})}"></p>
+    <h1>Conditions</h1>
+    <p class="text">For receivers that want to have only some events, for example orders from one country. An event is sent to
+        <a class="url" th:href="${back}" th:text="${endpoint.url()}">https://example.com</a> if everything here is true for its content.</p>
+
+    <!-- app.js brings the parts with data-fresh up to date while somebody is typing -->
+    <form class="stack" method="post" th:action="${path}" th:attr="data-preview=|${path}/preview|">
+        <!-- the first button of a form is the one that the Enter key presses -->
+        <button class="hidden" type="submit" tabindex="-1" aria-hidden="true">Save</button>
+        <datalist id="fields"><option th:each="field : ${fields}" th:value="${field}"></option></datalist>
+        <div data-rows>
+            <div class="condition" role="group" aria-label="Condition" th:each="row, i : ${rows}">
+                <input name="field" class="code-text" aria-label="Field" list="fields" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="data.country"
+                       aria-describedby="condition-error condition-hint" th:value="${row.field()}" th:autofocus="${i.first and row.field().isEmpty()}">
+                <select name="operator" aria-label="Comparison"><option th:each="operator : ${operators}" th:value="${operator.name()}" th:text="${operator.words()}" th:selected="${operator == row.operator()}">is</option></select>
+                <input name="values" aria-label="Value" maxlength="5000" autocomplete="off" spellcheck="false" placeholder="PL, DE" aria-describedby="condition-error condition-hint" th:value="${row.values()}">
+                <button class="button quiet small" type="submit" name="remove" th:value="${i.index}" th:attr="formaction=|${path}/preview|" aria-label="Remove this condition">Remove</button>
+            </div>
+        </div>
+        <div id="condition-error" role="status" data-fresh><p class="error" th:if="${error != null}" th:text="${error}"></p></div>
+        <p class="hint" id="condition-hint">With several values, one of them is enough: <code>PL, DE</code>. Without conditions every event is sent.</p>
+        <div class="actions"><button class="button" type="submit">Save</button>
+            <button class="button quiet" type="submit" name="add" value="" th:attr="formaction=|${path}/preview|">Add a condition</button>
+            <button class="button quiet" type="submit" data-by-hand th:attr="formaction=|${path}/preview|">Preview</button>
+            <a class="button quiet" th:href="${back}">Cancel</a></div>
+
+        <p class="soft" th:if="${samples.isEmpty()}">There has not been an event for this endpoint yet. As soon as there is one, this page shows whether it would be sent.</p>
+        <div class="sides" th:unless="${samples.isEmpty()}">
+            <div>
+                <h2>What would be sent</h2>
+                <div id="tried-results" data-fresh>
+                    <p class="soft" th:if="${results == null}">Nothing yet, because there is a mistake in the conditions.</p>
+                    <div class="table" th:unless="${results == null}"><table>
+                        <thead><tr><th scope="col">Event</th><th scope="col">Result</th></tr></thead>
+                        <tbody><tr th:each="result : ${results}">
+                            <td><span class="code-text" th:text="${result.sample().eventType()}">order.created</span>
+                                <span class="soft under"><th:block th:if="${result.sample().createdAt() != null}"><time th:replace="~{parts :: moment(${result.sample().createdAt()})}"></time></th:block><th:block th:if="${result.sample().createdAt() == null}">Example</th:block></span></td>
+                            <td><span th:replace="~{parts :: state(${result.flag()}, ${result.sent() ? 'Sent' : 'Not sent'})}"></span>
+                                <span class="soft under" th:unless="${result.sent()}" th:text="${result.reason()}">data.country is FR</span></td>
+                        </tr></tbody>
+                    </table></div>
+                </div>
+            </div>
+            <div class="stack">
+                <label>What is in <select name="event"><option th:each="option : ${samples}" th:value="${option.key()}" th:selected="${option.key() == sample.key()}"
+                        th:attr="data-event=${option.eventType()},data-created=${option.createdAt()}" th:text="${option.createdAt() == null ? 'Example of ' + option.eventType() : option.eventType() + ', ' + @ui.utc(option.createdAt())}">order.created</option></select></label>
+                <div id="tried-event" data-fresh><pre tabindex="0" aria-label="The event"><code th:text="${@ui.pretty(sample.body())}">{}</code></pre></div>
+            </div>
+        </div>
+    </form>
+
+    <section>
+        <h2>How to write them</h2>
+        <dl class="facts terms">
+            <div><dt><code>data.customer.country</code></dt><dd>A value inside of another one. If a name contains spaces or dots, write <code>data.'first name'</code>.</dd></div>
+            <div><dt><code>data.items.*.sku</code></dt><dd>Something from every element of a list. It is enough if one of them fits.</dd></div>
+            <div><dt><code>PL, DE</code></dt><dd>One of these values. If a value contains a comma, put it in quotation marks: <code>"Nowak, Anna"</code>. Large and small letters are not the same.</dd></div>
+            <div><dt>is not</dt><dd>None of these values is there. This is also true if the field is missing.</dd></div>
+            <div><dt>is greater than, is at least …</dt><dd>For numbers, also for those that are sent as a text such as <code>"49.90"</code>.</dd></div>
+        </dl>
+        <p class="text">What is not sent now is not sent later either, even if you change the conditions. Test events are always sent.</p>
+    </section>
+</article>
+</body>
+</html>
