@@ -26,6 +26,7 @@ jobs:
         run: |
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y -qq postgresql-client-18
+      - run: scripts/fetch-maven.sh
       - run: sh mvnw -B -ntp verify
 
   typescript:
