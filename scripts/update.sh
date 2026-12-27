@@ -49,6 +49,12 @@ if [ -n "$running" ] && [ "$running" != "$new" ]; then
 fi
 docker tag "$image:$commit" "$image:latest"
 docker rmi "$image:$commit" > /dev/null
+# A start that ends before it has begun. It brings Docker, Java and the program from the disk into the memory while the old
+# version still answers. And if the new one cannot start on this computer at all, nothing has been stopped yet.
+if [ "$running" != "$new" ] && ! docker compose run --rm --no-deps -T signalferry --rehearsal < /dev/null > /dev/null; then
+    echo "The new version cannot start here, so the one before keeps running." >&2
+    exit 1
+fi
 # requests only wait while SignalFerry is away; without its database it would answer them with errors
 if docker compose --dry-run up -d --no-build postgres 2>&1 | grep -q Recreate; then
     docker compose stop signalferry

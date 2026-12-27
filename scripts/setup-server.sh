@@ -32,6 +32,13 @@ if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)" -lt 3000 ]; 
         swapon /swapfile
         echo "/swapfile none swap sw 0 0" >> /etc/fstab
     fi
+    # Whoever needs a page of a file gets its neighbours as well. From a disk that seems to turn, like all of Azure, Linux
+    # takes 4 MB at once, and here they push out what others need. 128 KB are the usual value for all other disks.
+    # A program that is running already keeps the old value for its files until it starts again.
+    echo 'ACTION=="add|change", SUBSYSTEM=="block", ATTR{queue/read_ahead_kb}=="?*", ATTR{queue/read_ahead_kb}="128"' \
+        > /etc/udev/rules.d/90-signalferry.rules
+    udevadm control --reload
+    udevadm trigger --action=change --subsystem-match=block --settle
 fi
 
 echo "1/4 Programs"

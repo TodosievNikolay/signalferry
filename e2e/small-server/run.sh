@@ -39,6 +39,9 @@ disk() {
 for _ in $(seq 60); do server true && break; sleep 2; done
 server 'cloud-init status --wait > /dev/null || true; free -m'
 
+# like the disks of Azure, until the installation changes it
+server "echo 4096 | sudo tee /sys/block/vda/queue/read_ahead_kb"
+
 step "Installing"
 # a file takes the place of GitHub
 git clone -q . "$work/developer"
@@ -47,6 +50,7 @@ publish() { git -C "$work/developer" bundle create -q - HEAD main | server 'cat 
 publish
 server 'sudo git clone -q /tmp/github.bundle /opt/signalferry'
 server 'time sudo /opt/signalferry/scripts/setup-server.sh localhost'
+test "$(server 'cat /sys/block/vda/queue/read_ahead_kb')" = 128
 server 'sudo grep COMPOSE_FILE .env; swapon; sudo docker compose logs signalferry | grep "Dispatcher started"'
 
 step "Letting it send webhooks to this computer, which is not allowed on a real server"

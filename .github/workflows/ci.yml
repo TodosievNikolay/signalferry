@@ -71,6 +71,7 @@ jobs:
       - name: It stops at once
         run: |
           docker compose stop signalferry
+          docker compose logs signalferry | grep "Graceful shutdown complete"
           docker compose logs signalferry | tail -n 1 | grep "QuickExit.*Stopped"
           docker compose start signalferry
           curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8086/actuator/health
