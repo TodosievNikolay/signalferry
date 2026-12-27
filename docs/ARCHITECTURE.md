@@ -510,24 +510,32 @@ so everything that it did to stop had to be read from the disk first, and the ne
 
 So now both need less of it:
 
-- **The old one ends at once.** As soon as the last delivery and the last request are finished, it [ends its
-  process](../server/src/main/java/io/github/todosievnikolay/signalferry/QuickExit.java). Spring would take everything
-  apart, although nobody needs that, and would touch twice as much memory for it.
+- **The old one stops only what matters.** That is the dispatcher and the web server. Then it [ends its
+  process](../server/src/main/java/io/github/todosievnikolay/signalferry/QuickExit.java). Spring would look through all
+  its objects before that and take everything apart after it, and most of them would have to come from the disk.
 - **The new one has practised.** The build [runs the program once](../scripts/train.sh), and Java writes down which
   classes it has loaded and linked (an "AOT cache"). A start without a slow disk takes 2.4 seconds instead of 4.9. Java
   can use this file as it is only if it always lies at the same address in the memory. Otherwise it changes all of it at
   every start, which costs 35 MB.
+- **There is a rehearsal.** Before the old one is asked to stop, [the update](../scripts/update.sh) starts the new one
+  and lets it end at once. After that Docker, Java and the cache are in the memory, while the old one still answers. It
+  also shows whether the new one can start here at all.
 - **On a small server, only the first of the two compilers of Java works.** That saves another 50 MB. Under the load of
   the test the webhooks are as fast as before.
+- **On a small server, less is read at once.** Linux takes the disks of Azure for old ones that turn, and reads 4 MB
+  when a program needs a single page. That pushes out what others need. [The
+  installation](../scripts/setup-server.sh) sets the usual 128 KB, and this alone halved the waiting.
 
-[A test](../e2e/small-server/run.sh) updates a server with 840 MB of memory and a disk with 500 operations per second,
-like the one of the real server, while messages keep coming. The longest answer took 17 to 27 seconds before and 11 to
-13 now.
+[A test](../e2e/small-server/run.sh) updates a server with 840 MB of memory and a disk like the one of the real server,
+with 500 operations per second, while messages keep coming. With the first version of all this, the longest answer took
+20 to 29 seconds in three runs. Now it took 9 to 17 seconds in eight runs, in half of them less than 10. So it is still possible
+that an event of GitHub gets lost when it arrives at the beginning of an update.
 
 The obvious solution was tried first: start the new version beside the old one and stop the old one when nobody uses it
 any more. With 1 GB of memory it made everything worse. Two servers do not fit, so both were read from the disk again
 and again, and requests waited for up to three minutes. Even with everything above it did not get better than one after
-the other.
+the other. A smaller step was tried as well: the new one starts Java, waits until the old one has closed its door, and only
+then goes on. It was 2 seconds faster, but both need the same port and the same name for a while, and that was not worth it.
 
 **Price:** the file adds 110 MB to the image. The fixed address is a little less protection against attacks that need a
 mistake in Java itself, and until Java 17 it was the normal case. And the option for it is one that a new version of

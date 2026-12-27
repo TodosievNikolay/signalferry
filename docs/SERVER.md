@@ -152,7 +152,7 @@ tests have succeeded. If it is not there yet, the script says so and changes not
 It also fetches repairs for PostgreSQL and Caddy, which nobody else does: Ubuntu's own updates do not reach into containers.
 So run it once a month as well, even if you do not need anything new from SignalFerry. The main versions stay the same.
 
-While the new version starts, requests wait: usually for some seconds, on a server with 1 GB of memory for 10 to 20.
+While the new version starts, requests wait: usually for some seconds, on a server with 1 GB of memory for about 10, rarely up to 20.
 Very rarely, one that could happen twice gets a `502` instead, for example a message without an `Idempotency-Key`. If there is
 a new Caddy, which is the case about once a month, nobody gets in for about a second while it starts.
 

@@ -84,7 +84,7 @@ server 'sudo tee -a docker-compose.ci.yml' <<'END'
     image: localhost:5000/signalferry
 END
 update() {
-    # with the slow disk below the longest answer takes 11 to 13 s
+    # with the slow disk below the longest answer takes 9 to 17 s
     PATIENCE=30 node $here/load.mjs "$1" "$2" 5 500 &
     load=$!
     # what Azure gives a small disk. With the fast one of the CI nobody noticed that a real server needed 35 s
