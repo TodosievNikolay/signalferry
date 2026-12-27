@@ -95,7 +95,7 @@ class DeliveryQueue {
                 from picked where d.id = picked.id
                 returning d.id, d.message_id, d.endpoint_id, d.ordering_key, d.attempt_count, d.round_attempts
             )
-            select c.*, m.body, e.url, e.template, e.consumer_id,
+            select c.*, m.body, e.url, e.template, e.headers, e.consumer_id,
                    array(select s.ciphertext from endpoint_secret s
                          where s.endpoint_id = c.endpoint_id and (s.expires_at is null or s.expires_at > now())
                          order by s.created_at desc) as secrets
@@ -139,8 +139,8 @@ class DeliveryQueue {
                 .param("leaseMs", dispatcher.lease().toMillis())
                 .query((rs, row) -> new ClaimedDelivery(rs.getObject("id", UUID.class), leaseId,
                         rs.getObject("message_id", UUID.class), rs.getObject("endpoint_id", UUID.class), line(rs),
-                        rs.getString("url"), rs.getString("body"), rs.getString("template"), secrets(rs),
-                        rs.getInt("attempt_count"), rs.getInt("round_attempts")))
+                        rs.getString("url"), rs.getString("body"), rs.getString("template"),
+                        rs.getBytes("headers"), secrets(rs), rs.getInt("attempt_count"), rs.getInt("round_attempts")))
                 .list();
     }
 

@@ -41,6 +41,8 @@ export interface Endpoint {
   readonly eventTypes: readonly string[];
   /** Says what the body looks like, see {@link NewEndpoint}; null if events are sent as they are. */
   readonly template: unknown;
+  /** The headers that every request to it carries in addition. Nobody can read their values again. */
+  readonly headerNames: readonly string[];
   readonly status: EndpointStatus;
   /** Why SignalFerry has disabled the endpoint, otherwise null. */
   readonly statusReason: string | null;
@@ -225,6 +227,8 @@ export function readEndpoint(fields: Fields): Endpoint {
     description: fields.text("description"),
     eventTypes: fields.texts("eventTypes"),
     template: fields.value("template"),
+    // an older server does not know them
+    headerNames: fields.value("headerNames") === null ? [] : fields.texts("headerNames"),
     status: fields.oneOf("status", "ACTIVE", "PAUSED", "DISABLED"),
     statusReason: fields.optionalText("statusReason"),
     health: {

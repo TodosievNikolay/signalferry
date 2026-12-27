@@ -37,6 +37,9 @@ await ferry.createEndpoint("shop-42", {
 [All placeholders](https://github.com/TodosievNikolay/signalferry#a-body-of-your-own). `updateEndpoint` with
 `template: null` removes it.
 
+**Does the receiver want to see a key?** With `headers: { Authorization: "Bearer …" }` every request carries it. Nobody can
+read the value again. `updateEndpoint` with `headers: { Authorization: null }` removes it and leaves the others.
+
 **The key belongs to the event.** With the same key a message is delivered only once, so your application can send it again
 after a crash. Without one, the library makes up a random key, which protects only the repetitions within one call.
 

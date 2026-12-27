@@ -10,10 +10,11 @@ import java.util.UUID;
  * @param eventTypes   empty means every event; {@code invoice.*} means every event that starts with {@code invoice.}
  * @param template     JSON text that says what the body looks like, see {@link Changes#template}; null if events are sent
  *                     as they are
+ * @param headerNames  the headers that every request to it carries in addition; nobody can read their values again
  * @param statusReason why SignalFerry has disabled the endpoint, otherwise null
  */
 public record Endpoint(UUID id, String url, String description, List<String> eventTypes, String template,
-        Status status, String statusReason, Health health, Instant createdAt, Instant updatedAt) {
+        List<String> headerNames, Status status, String statusReason, Health health, Instant createdAt, Instant updatedAt) {
 
     public enum Status {
         ACTIVE,
@@ -46,22 +47,29 @@ public record Endpoint(UUID id, String url, String description, List<String> eve
     public static final class Changes {
 
         private final Json.Writer fields;
+        private final Json.Writer headers;
 
-        private Changes(Json.Writer fields) {
+        private Changes(Json.Writer fields, Json.Writer headers) {
             this.fields = fields;
+            this.headers = headers;
         }
 
+        private Changes with(Json.Writer fields) {
+            return new Changes(fields, headers);
+        }
+
+        /** Headers do not move to another URL: give their values again, or remove them. */
         public Changes url(String url) {
-            return new Changes(fields.with("url", url));
+            return with(fields.with("url", url));
         }
 
         public Changes description(String description) {
-            return new Changes(fields.with("description", description));
+            return with(fields.with("description", description));
         }
 
         /** Replaces the whole list; an empty one means every event. */
         public Changes eventTypes(List<String> eventTypes) {
-            return new Changes(fields.with("eventTypes", eventTypes));
+            return with(fields.with("eventTypes", eventTypes));
         }
 
         /**
@@ -71,38 +79,56 @@ public record Endpoint(UUID id, String url, String description, List<String> eve
          * @throws IllegalArgumentException if it is not JSON
          */
         public Changes template(String template) {
-            return new Changes(fields.raw("template", Json.check(template, "the template")));
+            return with(fields.raw("template", Json.check(template, "the template")));
         }
 
         /** Sends events as they are again. */
         public Changes withoutTemplate() {
-            return new Changes(fields.raw("template", "null"));
+            return with(fields.raw("template", "null"));
+        }
+
+        /**
+         * Adds or replaces a header that every request carries, for example the key that the receiver wants to see:
+         * {@code header("Authorization", "Bearer …")}. The others stay.
+         */
+        public Changes header(String name, String value) {
+            return new Changes(fields, headers.with(name, value));
+        }
+
+        public Changes withoutHeader(String name) {
+            return new Changes(fields, headers.raw(name, "null"));
         }
 
         String json() {
-            return fields.toString();
+            return (headers.fields().isEmpty() ? fields : fields.raw("headers", headers.toString())).toString();
         }
     }
 
     /** For example {@code Endpoint.change().url("https://example.com/new")}. */
     public static Changes change() {
-        return new Changes(Json.writer());
+        return new Changes(Json.writer(), Json.writer());
+    }
+
+    /** For a new endpoint, for example {@code Endpoint.at("https://example.com").eventTypes(List.of("order.*"))}. */
+    public static Changes at(String url) {
+        return change().url(url);
     }
 
     /** New messages wait until the endpoint is active again. */
     public static Changes pause() {
-        return new Changes(Json.writer().with("status", "PAUSED"));
+        return change().with(Json.writer().with("status", "PAUSED"));
     }
 
     /** Also for an endpoint that SignalFerry has disabled. */
     public static Changes activate() {
-        return new Changes(Json.writer().with("status", "ACTIVE"));
+        return change().with(Json.writer().with("status", "ACTIVE"));
     }
 
     static Endpoint read(Json.Fields fields) {
         Json.Fields health = fields.object("health");
         return new Endpoint(fields.id("id"), fields.text("url"), fields.text("description"), fields.texts("eventTypes"),
-                fields.json("template"), fields.oneOf("status", Status.class, Status.UNKNOWN), fields.text("statusReason"),
+                fields.json("template"), fields.texts("headerNames"),
+                fields.oneOf("status", Status.class, Status.UNKNOWN), fields.text("statusReason"),
                 new Health(health.number("consecutiveFailures"), health.time("failingSince"),
                         health.time("circuitOpenUntil")),
                 fields.time("createdAt"), fields.time("updatedAt"));

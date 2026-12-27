@@ -192,9 +192,9 @@ Limits that you have set for one tenant come before those of its plan.
 
 ### Replacing the master key
 
-The master key encrypts signing secrets, waiting emails and the secrets of second factors. You can replace it while
-everything keeps running. Create a new one with `openssl rand -base64 32` and restart your nodes one after the other with
-these settings. Finish each step on all nodes before the next one:
+The master key encrypts signing secrets, the headers of endpoints, waiting emails and the secrets of second factors. You can
+replace it while everything keeps running. Create a new one with `openssl rand -base64 32` and restart your nodes one after
+the other with these settings. Finish each step on all nodes before the next one:
 
 | Step | `SIGNALFERRY_MASTER_KEY` | `SIGNALFERRY_OTHER_MASTER_KEYS` | |
 |---|---|---|---|
@@ -421,9 +421,31 @@ curl -s -X PATCH localhost:8086/v1/consumers/shop-42/endpoints/$ENDPOINT -H "Aut
 - **Tests look like real events** unless the template contains `{{ test }}`.
 - The signature covers the body that is really sent. `verifyWebhook` of the TypeScript library also reads the event, so there
   the template has to keep `type` and `timestamp`.
-- The templates for Slack and Discord follow their documentation, but nobody has tried them with a real channel yet. Both have
-  limits for the length of a message, and SignalFerry does not shorten anything.
+- The template for Discord works with a real channel. The one for Slack follows the documentation, but nobody has tried it yet.
+  Both have limits for the length of a message, and SignalFerry does not shorten anything.
 - Several nodes? Update all of them before you save the first template. Older versions send the usual body.
+
+### Headers of your own
+
+Some receivers do not check signatures. They want to see a key, for example in the header `Authorization`. Give the endpoint
+this header, and every request carries it. Together with a template, SignalFerry can call most APIs that accept JSON with
+`POST`.
+
+```bash
+# a value adds or replaces a header, null removes it, and the others stay
+curl -s -X PATCH localhost:8086/v1/consumers/shop-42/endpoints/$ENDPOINT -H "Authorization: Bearer $KEY" \
+     -H 'Content-Type: application/json' -d '{"headers": {"Authorization": "Bearer 7d5f1c", "X-Shop": "42"}}'
+```
+
+The page of the endpoint has a form for this, also in the portal.
+
+- **The values are secrets.** They are encrypted, and nobody can read them again, not even you: the API and the pages show only
+  the names, in `headerNames`. If a receiver repeats a value in its answer, the log has `…` in its place.
+- **They belong to one URL.** With a new URL, the API wants their values again, and the form removes them. Otherwise somebody
+  who may change the URL could send them to a server of their own and read them there.
+- An endpoint can have 10 of them with up to 2,000 characters each. The headers of the signature, of the connection and of the
+  body, such as `Host` and `Content-Type`, cannot be changed.
+- Several nodes? Update all of them before you save the first header. Older versions send the request without it.
 
 ## Webhooks from GitHub, Stripe and others
 

@@ -13,6 +13,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -53,6 +57,8 @@ class WebhookSender {
     /** A short answer is read to the end, so that the connection can be used again. */
     private static final int MAX_READ_BYTES = 16 * 1024;
     private static final int SNIPPET_CHARS = 1000;
+    /** Shorter words are no secrets, for example the word Bearer. */
+    private static final int MIN_SECRET_CHARS = 8;
 
     private final CloseableHttpClient client;
     private final Duration totalTimeout;
@@ -96,8 +102,13 @@ class WebhookSender {
         this.deadlines.setRemoveOnCancelPolicy(true);
     }
 
-    AttemptResult send(String url, Map<String, String> headers, byte[] body) {
+    /**
+     * @param chosen  the headers that somebody has chosen for this endpoint. Their values do not get into the result
+     * @param headers ours, which count if a name is in both
+     */
+    AttemptResult send(String url, Map<String, String> chosen, Map<String, String> headers, byte[] body) {
         HttpPost request = new HttpPost(URI.create(url));
+        chosen.forEach(request::setHeader);
         headers.forEach(request::setHeader);
         request.setEntity(new ByteArrayEntity(body, ContentType.APPLICATION_JSON));
 
@@ -114,7 +125,7 @@ class WebhookSender {
         Outcome outcome;
         String error = null;
         try {
-            response = execute(request);
+            response = execute(request, chosen.values());
             outcome = response.isSuccess() ? Outcome.DELIVERED : Outcome.REJECTED;
             error = response.isSuccess() ? null : "the receiver answered " + response.status();
         } catch (GuardedDnsResolver.AddressBlockedException e) {
@@ -139,7 +150,7 @@ class WebhookSender {
         }
     }
 
-    private Response execute(HttpPost request) throws IOException {
+    private Response execute(HttpPost request, Collection<String> secrets) throws IOException {
         // executeOpen, because the variant with a handler would read the answer to its end, however long it is
         ClassicHttpResponse response = client.executeOpen(null, request, null);
         try {
@@ -153,7 +164,7 @@ class WebhookSender {
                     request.cancel();
                 }
             }
-            return new Response(response.getCode(), snippet(start), retryAfter(response));
+            return new Response(response.getCode(), snippet(start, secrets), retryAfter(response));
         } finally {
             closeQuietly(response);
         }
@@ -171,10 +182,23 @@ class WebhookSender {
         }
     }
 
-    private static String snippet(byte[] bytes) {
+    private static String snippet(byte[] bytes, Collection<String> secrets) {
         // PostgreSQL cannot store the NUL character
-        String text = new String(bytes, StandardCharsets.UTF_8).replace("\0", "");
+        String text = hide(secrets, new String(bytes, StandardCharsets.UTF_8).replace("\0", ""));
         return text.length() <= SNIPPET_CHARS ? text : text.substring(0, SNIPPET_CHARS);
+    }
+
+    /** Servers for tests like to answer with the request, and everybody who may look at deliveries can read the answer. */
+    private static String hide(Collection<String> secrets, String text) {
+        List<String> words = secrets.stream().flatMap(secret -> Arrays.stream(secret.split(" ")))
+                .filter(word -> word.length() >= MIN_SECRET_CHARS)
+                // one of them can be a part of another
+                .sorted(Comparator.comparingInt(String::length).reversed()).toList();
+        for (String word : words) {
+            // some JSON libraries write a slash like this
+            text = text.replace(word, "…").replace(word.replace("/", "\\/"), "…");
+        }
+        return text;
     }
 
     /** The header holds a number of seconds or a date. */
@@ -196,7 +220,7 @@ class WebhookSender {
 
     private static String describe(IOException e) {
         String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-        return snippet(message.getBytes(StandardCharsets.UTF_8));
+        return snippet(message.getBytes(StandardCharsets.UTF_8), List.of());
     }
 
     @PreDestroy

@@ -127,6 +127,8 @@ class ActivityIT {
             Map.entry("POST {scope}/endpoints/{id}/edit", Set.of(Action.ENDPOINT_CHANGED)),
             Map.entry("POST {scope}/endpoints/{id}/template", Set.of(Action.ENDPOINT_CHANGED)),
             Map.entry("POST {scope}/endpoints/{id}/template/preview", ONLY_LOOKS),
+            Map.entry("POST {scope}/endpoints/{id}/headers", Set.of(Action.ENDPOINT_CHANGED)),
+            Map.entry("POST {scope}/endpoints/{id}/headers/remove", Set.of(Action.ENDPOINT_CHANGED)),
             Map.entry("POST {scope}/endpoints/{id}/test", ONLY_LOOKS),
             Map.entry("POST {scope}/endpoints/{id}/activate", Set.of(Action.ENDPOINT_ACTIVATED)),
             Map.entry("POST {scope}/endpoints/{id}/pause", Set.of(Action.ENDPOINT_PAUSED)),
@@ -208,6 +210,10 @@ class ActivityIT {
             browser.submit(endpoint + "/template", endpoint + "/template", "template", "{\"text\":\"{{ type }}\"}");
             browser.submit(endpoint + "/template", endpoint + "/template", "template", "{\"text\":\"{{ id }}\"}");
             browser.submit(endpoint + "/template", endpoint + "/template", "template", "");
+            browser.submit(endpoint + "/headers", endpoint + "/headers", "name", "X-Key", "value", "a");
+            browser.submit(endpoint + "/headers", endpoint + "/headers", "name", "X-Key", "value", "b");
+            browser.submit(endpoint + "/headers", endpoint + "/headers", "name", "X-Key", "value", "b");
+            browser.submit(endpoint + "/headers", endpoint + "/headers/remove", "name", "X-Key");
             browser.submit(endpoint, endpoint + "/pause");
             browser.submit(endpoint, endpoint + "/pause");
             browser.submit(endpoint, endpoint + "/activate");
@@ -217,7 +223,9 @@ class ActivityIT {
         })).containsExactly(
                 "ENDPOINT_CHANGED " + URL + "?v=2 | URL: " + URL + " → " + URL + "?v=2; events: every → order.*; description: none → “Till”",
                 "ENDPOINT_CHANGED " + URL + "?v=2 | template added", "ENDPOINT_CHANGED " + URL + "?v=2 | template changed",
-                "ENDPOINT_CHANGED " + URL + "?v=2 | template removed", "ENDPOINT_PAUSED " + URL + "?v=2 | ",
+                "ENDPOINT_CHANGED " + URL + "?v=2 | template removed", "ENDPOINT_CHANGED " + URL + "?v=2 | headers: none → X-Key",
+                "ENDPOINT_CHANGED " + URL + "?v=2 | new value of X-Key", "ENDPOINT_CHANGED " + URL + "?v=2 | headers: X-Key → none",
+                "ENDPOINT_PAUSED " + URL + "?v=2 | ",
                 "ENDPOINT_ACTIVATED " + URL + "?v=2 | ", "SECRET_REPLACED " + URL + "?v=2 | the old one worked for another 24 hours");
 
         jdbc.sql("update delivery set status = 'FAILED', completed_at = now() where endpoint_id = :id").param("id", id).update();
@@ -387,6 +395,8 @@ class ActivityIT {
         String path = "/v1/consumers/shop/endpoints/" + endpoint.id();
         String renewed = api.post(path + "/rotate-secret", "{}").json().get("secret").asString();
         api.patch(path, "{\"template\":\"{\\\"token\\\":\\\"xoxb-very-secret\\\"}\"}");
+        api.patch(path, "{\"headers\":{\"X-Key\":\"first-value\"}}");
+        api.patch(path, "{\"headers\":{\"X-Key\":\"second-value\"}}");
         String key = api.post("/v1/api-keys", "{\"name\":\"another\"}").json().get("key").asString();
         String join = browser.submit("/app/team", "/app/team/invitations", "email", "a@example.com", "role", "VIEWER").find("/join/([\\w-]+)");
         String portal = browser.submit("/app/consumers/shop", "/app/consumers/shop/portal-link", "hours", "1").find("/portal/open/([\\w-]+)");
@@ -394,8 +404,8 @@ class ActivityIT {
         String everything = jdbc.sql("select string_agg(activity::text, ' ') from activity where tenant_id = :id")
                 .param("id", owner.tenantId()).query(String.class).single();
 
-        assertThat(everything).contains("template added", "SECRET_REPLACED", "MEMBER_INVITED", "PORTAL_LINK_CREATED")
-                .doesNotContain(endpoint.secret(), renewed, key, join, portal, "xoxb-very-secret");
+        assertThat(everything).contains("template added", "new value of X-Key", "SECRET_REPLACED", "MEMBER_INVITED", "PORTAL_LINK_CREATED")
+                .doesNotContain(endpoint.secret(), renewed, key, join, portal, "xoxb-very-secret", "first-value", "second-value");
     }
 
     @Test

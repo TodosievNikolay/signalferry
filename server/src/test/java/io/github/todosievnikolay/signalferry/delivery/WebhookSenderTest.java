@@ -3,6 +3,7 @@ package io.github.todosievnikolay.signalferry.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.sun.net.httpserver.Headers;
 import io.github.todosievnikolay.signalferry.endpoint.AddressGuard;
 import io.github.todosievnikolay.signalferry.support.Receiver;
 import io.github.todosievnikolay.signalferry.support.TestProperties;
@@ -18,6 +19,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -52,7 +54,7 @@ class WebhookSenderTest {
             exchange.getResponseBody().write("ok".getBytes());
         });
 
-        AttemptResult result = sender.send(receiver.url(), Map.of("webhook-id", "m1"), BODY);
+        AttemptResult result = sender.send(receiver.url(), Map.of(), Map.of("webhook-id", "m1"), BODY);
 
         assertThat(result.outcome()).isEqualTo(Outcome.DELIVERED);
         assertThat(result.statusCode()).isEqualTo(200);
@@ -63,12 +65,44 @@ class WebhookSenderTest {
         });
     }
 
+    @Test
+    void chosenHeadersComeAlongButOursCount() {
+        List<Headers> received = new CopyOnWriteArrayList<>();
+        receiver.behave((exchange, number) -> {
+            received.add(exchange.getRequestHeaders());
+            exchange.sendResponseHeaders(200, -1);
+        });
+
+        sender.send(receiver.url(), Map.of("X-Key", "k", "Webhook-Id", "forged"), Map.of("webhook-id", "m1"), BODY);
+
+        assertThat(received).singleElement().satisfies(headers -> {
+            assertThat(headers.get("X-Key")).containsExactly("k");
+            assertThat(headers.get("webhook-id")).containsExactly("m1");
+        });
+    }
+
+    @Test
+    void anAnswerThatRepeatsTheHeadersIsKeptWithoutThem() {
+        String longKey = "k/".repeat(900);
+        Map<String, String> chosen = Map.of("Authorization", "Bearer " + longKey, "X-Part", "k/".repeat(5), "X-Shop", "42");
+        receiver.behave((exchange, number) -> {
+            // the limit for the log is in the middle of the key
+            byte[] answer = ("Bearer 42 " + "k/".repeat(5) + " " + longKey.replace("/", "\\/") + "!").getBytes();
+            exchange.sendResponseHeaders(400, answer.length);
+            exchange.getResponseBody().write(answer);
+        });
+
+        AttemptResult result = sender.send(receiver.url(), chosen, Map.of(), BODY);
+
+        assertThat(result.responseSnippet()).as("short words are no secrets").isEqualTo("Bearer 42 … …!");
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {400, 404, 410, 500, 503})
     void everyOtherStatusIsAFailureAndIsNotRetriedHere(int status) {
         receiver.behave(Receiver.status(status));
 
-        AttemptResult result = sender.send(receiver.url(), Map.of(), BODY);
+        AttemptResult result = sender.send(receiver.url(), Map.of(), Map.of(), BODY);
 
         assertThat(result.outcome()).isEqualTo(Outcome.REJECTED);
         assertThat(result.statusCode()).isEqualTo(status);
@@ -84,7 +118,7 @@ class WebhookSenderTest {
             exchange.sendResponseHeaders(status, -1);
         });
 
-        assertThat(sender.send(receiver.url(), Map.of(), BODY).outcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(sender.send(receiver.url(), Map.of(), Map.of(), BODY).outcome()).isEqualTo(Outcome.REJECTED);
         assertThat(receiver.requests()).hasSize(1);
     }
 
@@ -92,7 +126,7 @@ class WebhookSenderTest {
     void aSilentReceiverHitsTheTimeout() {
         receiver.behave((exchange, number) -> Thread.sleep(3000));
 
-        assertTimeout(sender.send(receiver.url(), Map.of(), BODY));
+        assertTimeout(sender.send(receiver.url(), Map.of(), Map.of(), BODY));
     }
 
     @Test
@@ -106,7 +140,7 @@ class WebhookSenderTest {
             }
         });
 
-        assertTimeout(sender.send(receiver.url(), Map.of(), BODY));
+        assertTimeout(sender.send(receiver.url(), Map.of(), Map.of(), BODY));
     }
 
     @Test
@@ -119,7 +153,7 @@ class WebhookSenderTest {
             }
         });
 
-        AttemptResult result = sender.send(receiver.url(), Map.of(), BODY);
+        AttemptResult result = sender.send(receiver.url(), Map.of(), Map.of(), BODY);
 
         assertThat(result.outcome()).isEqualTo(Outcome.DELIVERED);
         assertThat(result.responseSnippet()).hasSize(1000);
@@ -133,7 +167,7 @@ class WebhookSenderTest {
             exchange.getResponseBody().write(new byte[] {'a', 0, 'b'});
         });
 
-        assertThat(sender.send(receiver.url(), Map.of(), BODY).responseSnippet()).isEqualTo("ab");
+        assertThat(sender.send(receiver.url(), Map.of(), Map.of(), BODY).responseSnippet()).isEqualTo("ab");
     }
 
     @Test
@@ -143,7 +177,7 @@ class WebhookSenderTest {
             port = socket.getLocalPort();
         }
 
-        AttemptResult result = sender.send("http://127.0.0.1:" + port, Map.of(), BODY);
+        AttemptResult result = sender.send("http://127.0.0.1:" + port, Map.of(), Map.of(), BODY);
 
         assertThat(result.outcome()).isIn(Outcome.CONNECTION_FAILED, Outcome.TIMEOUT);
         assertThat(result.statusCode()).isNull();
@@ -153,9 +187,9 @@ class WebhookSenderTest {
     void aKeptAliveConnectionThatTheReceiverClosesIsReplacedAtOnce() throws Exception {
         // the first connection answers one request and breaks during the second one
         try (RawReceiver raw = new RawReceiver(connection -> connection == 1 ? 1 : 100)) {
-            assertThat(sender.send(raw.url(), Map.of(), BODY).outcome()).isEqualTo(Outcome.DELIVERED);
+            assertThat(sender.send(raw.url(), Map.of(), Map.of(), BODY).outcome()).isEqualTo(Outcome.DELIVERED);
 
-            assertThat(sender.send(raw.url(), Map.of(), BODY).outcome()).isEqualTo(Outcome.DELIVERED);
+            assertThat(sender.send(raw.url(), Map.of(), Map.of(), BODY).outcome()).isEqualTo(Outcome.DELIVERED);
 
             assertThat(raw.connections.get()).isEqualTo(2);
             assertThat(raw.requests.get()).isEqualTo(3);
@@ -174,11 +208,11 @@ class WebhookSenderTest {
                     }
                     return connection <= open ? 1 : 100;
                 })) {
-            List<Callable<AttemptResult>> calls = Collections.nCopies(open, () -> sender.send(raw.url(), Map.of(), BODY));
+            List<Callable<AttemptResult>> calls = Collections.nCopies(open, () -> sender.send(raw.url(), Map.of(), Map.of(), BODY));
             assertThat(senders.invokeAll(calls)).extracting(call -> call.get().outcome()).containsOnly(Outcome.DELIVERED);
 
             // now every connection in the pool is dead
-            assertThat(sender.send(raw.url(), Map.of(), BODY).outcome()).isEqualTo(Outcome.DELIVERED);
+            assertThat(sender.send(raw.url(), Map.of(), Map.of(), BODY).outcome()).isEqualTo(Outcome.DELIVERED);
             assertThat(raw.connections.get()).isEqualTo(open + 1);
         }
     }
@@ -194,7 +228,7 @@ class WebhookSenderTest {
     @Test
     void aNewConnectionThatBreaksIsARealFailure() throws Exception {
         try (RawReceiver raw = new RawReceiver(connection -> 0)) {
-            assertThat(sender.send(raw.url(), Map.of(), BODY).outcome()).isEqualTo(Outcome.CONNECTION_FAILED);
+            assertThat(sender.send(raw.url(), Map.of(), Map.of(), BODY).outcome()).isEqualTo(Outcome.CONNECTION_FAILED);
 
             assertThat(raw.requests.get()).isEqualTo(1);
         }
@@ -266,7 +300,7 @@ class WebhookSenderTest {
             exchange.sendResponseHeaders(503, -1);
         });
 
-        assertThat(sender.send(receiver.url(), Map.of(), BODY).retryAfter()).isGreaterThan(Duration.ofSeconds(6));
+        assertThat(sender.send(receiver.url(), Map.of(), Map.of(), BODY).retryAfter()).isGreaterThan(Duration.ofSeconds(6));
     }
 
     @Test
@@ -276,7 +310,7 @@ class WebhookSenderTest {
             exchange.sendResponseHeaders(503, -1);
         });
 
-        assertThat(sender.send(receiver.url(), Map.of(), BODY).retryAfter()).isNull();
+        assertThat(sender.send(receiver.url(), Map.of(), Map.of(), BODY).retryAfter()).isNull();
     }
 
     /** The last two are other spellings of 127.0.0.1 that a check of the URL text would miss. */
@@ -286,7 +320,7 @@ class WebhookSenderTest {
         sender.close();
         sender = sender(false, SystemDefaultDnsResolver.INSTANCE);
 
-        AttemptResult result = sender.send("http://" + host + ":" + receiver.port() + "/hook", Map.of(), BODY);
+        AttemptResult result = sender.send("http://" + host + ":" + receiver.port() + "/hook", Map.of(), Map.of(), BODY);
 
         assertThat(result.outcome()).isEqualTo(Outcome.ADDRESS_BLOCKED);
         assertThat(receiver.requests()).isEmpty();
@@ -297,7 +331,7 @@ class WebhookSenderTest {
         sender.close();
         sender = sender(false, resolver(host -> "127.0.0.1"));
 
-        AttemptResult result = sender.send("http://innocent.example:" + receiver.port() + "/hook", Map.of(), BODY);
+        AttemptResult result = sender.send("http://innocent.example:" + receiver.port() + "/hook", Map.of(), Map.of(), BODY);
 
         assertThat(result.outcome()).isEqualTo(Outcome.ADDRESS_BLOCKED);
         assertThat(result.error()).doesNotContain("127.0.0.1");

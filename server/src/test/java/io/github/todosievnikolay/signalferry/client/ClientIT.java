@@ -131,6 +131,15 @@ class ClientIT {
         assertThat(second.template()).isEqualTo(template);
         ferry.deleteEndpoint("shop-1", second.id());
 
+        assertThat(ferry.updateEndpoint("shop-1", id, Endpoint.change().header("X-Key", "k").header("X-Shop", "1")).headerNames())
+                .containsExactly("X-Key", "X-Shop");
+        assertThat(ferry.updateEndpoint("shop-1", id, Endpoint.change().withoutHeader("X-Shop")).headerNames()).containsExactly("X-Key");
+        assertRefused(400, () -> ferry.updateEndpoint("shop-1", id, Endpoint.change().header("Host", "example.com")));
+        Endpoint third = ferry.createEndpoint("shop-1", Endpoint.at(receiver.url()).eventTypes(List.of("never")).header("X-Key", "k")).endpoint();
+        assertThat(third.headerNames()).containsExactly("X-Key");
+        assertThat(third.description()).isEmpty();
+        ferry.deleteEndpoint("shop-1", third.id());
+
         String secret = ferry.rotateSecret("shop-1", id, 0);
         assertThat(awaitDelivery(ferry.sendTest("shop-1", id)).delivery().eventType()).isEqualTo("signalferry.test");
         Receiver.Request request = receiver.requests().getFirst();

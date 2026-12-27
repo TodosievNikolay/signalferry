@@ -287,6 +287,26 @@ the receiver: the attempt is recorded, but the circuit breaker does not count it
 **Price of the small language:** "send only orders over 100 euros" or "write this date differently" is impossible. If many
 people ask for it, functions such as `{{ data.date | date }}` can be added without changing existing templates.
 
+### Headers of an endpoint can be written and not read
+
+Many receivers want a key in a header, and this key opens somebody else's system. So its value goes only one way: it is
+encrypted like a signing secret, the API and the pages know only the names, and whoever wants to change one header does not
+need the values of the others.
+
+Hiding a value is worth little if it can be sent somewhere else. Everybody who may edit an endpoint could enter the URL of an
+own server and read the headers there. Therefore headers do not move to a new URL: the API refuses the change until every
+value is given again or removed, and the form removes them after it has said so. A comparison of the host alone is not enough,
+because on services such as hooks of automation tools every customer has another path on the same host. **Price:** after a
+small correction of the URL, somebody has to find the key again.
+
+The log of a delivery keeps the beginning of the answer, and servers for tests like to answer with the whole request. The
+values are taken out before the answer is cut and stored. This finds them as they were sent and with escaped slashes, but not
+in every form that a receiver could give them.
+
+A few names are refused: those of the signature, because a receiver must be able to trust them, and those of the connection and
+the body. A value has no line breaks, so nobody can smuggle in another header. All headers of an endpoint are one encrypted
+value in its row, which the claim of a delivery reads anyway.
+
 ### Sessions are in PostgreSQL
 
 Any node can answer any request, and a restart signs nobody out. Ending the sessions of a removed member or after a new
@@ -563,6 +583,7 @@ stored nowhere as text.
 - API keys are random and only their SHA-256 is stored. Give each application its own with the rights it needs.
 - Signing secrets are encrypted with AES-256-GCM. The endpoint id is part of the authenticated data, so a ciphertext
   copied to another endpoint cannot be read.
+- The headers of an endpoint are encrypted in the same way. They are never shown again and do not follow to a new URL.
 - The secrets of senders are encrypted in the same way. Without the right signature a webhook of somebody else is not parsed.
 - Templates are written by strangers. They can read nothing but the event and its id, and their work is limited.
 - Every query of the API and the dashboard contains the tenant id. Objects of others answer `404`, not `403`.
@@ -580,13 +601,14 @@ stored nowhere as text.
 - The order of messages is only guaranteed if they have the same ordering key.
 - An endpoint has one template for all its events, without conditions, loops and functions. What an older attempt has sent
   is not stored.
+- Requests are always `POST` with JSON. An endpoint can have headers of its own, but no other method and no client certificate.
 - From the webhooks of others only the body is passed on, not the headers. They can have 256 KB, while GitHub sends up to 25 MB.
 - Two senders need two sources. The page of a source shows only what happened last, no matter which of them it was.
 - Nobody pays automatically: the operator changes plans by hand, and messages over a soft limit are only counted.
 - A new master key comes too late for somebody who has the old one and a copy of the database. Then the signing secrets
-  have to be replaced as well, one endpoint after the other.
+  and the headers of endpoints have to be replaced as well, one endpoint after the other.
 - If the master key is lost, everything it has encrypted is lost. The server starts again only after these rows have been
-  deleted, and every endpoint needs a new signing secret.
+  deleted, and every endpoint needs a new signing secret and its headers again.
 - Restoring a backup brings back API keys that were revoked after it was made.
 - Members cannot change their email address yet.
 - An email that the mail server accepted and could not deliver later is not noticed: bounces are not read.

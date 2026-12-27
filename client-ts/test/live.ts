@@ -136,6 +136,9 @@ test("manages endpoints", async () => {
   assert.deepEqual((await ferry.updateEndpoint("shop-1", id, { description: "third" })).template, template);
   assert.equal((await ferry.updateEndpoint("shop-1", id, { template: null })).template, null);
   await refused(400, ferry.updateEndpoint("shop-1", id, { template: "{{ order.id }}" }));
+  assert.deepEqual((await ferry.updateEndpoint("shop-1", id, { headers: { "X-Key": "k", "X-Shop": "1" } })).headerNames, ["X-Key", "X-Shop"]);
+  assert.deepEqual((await ferry.updateEndpoint("shop-1", id, { headers: { "X-Shop": null } })).headerNames, ["X-Key"]);
+  await refused(400, ferry.updateEndpoint("shop-1", id, { headers: { Host: "example.com" } }));
   const second = await ferry.createEndpoint("shop-1", { url, eventTypes: ["never"], template });
   assert.deepEqual(second.endpoint.template, template);
   await ferry.deleteEndpoint("shop-1", second.endpoint.id);

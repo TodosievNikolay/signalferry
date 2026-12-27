@@ -296,7 +296,8 @@ final class Json {
         }
 
         private List<?> list(String name) {
-            return cast(values.get(name), List.class);
+            List<?> list = cast(values.get(name), List.class);
+            return list == null ? List.of() : list;
         }
 
         private static <T> T cast(Object value, Class<T> type) {

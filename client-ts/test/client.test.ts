@@ -335,6 +335,19 @@ test("changes only what is mentioned", async () => {
   assert.equal(server.requests[0]!.body, '{"eventTypes":[],"status":"ACTIVE"}');
 });
 
+test("an endpoint can have headers of its own", async () => {
+  server.answer(201, created()).answer(200, { ...created().endpoint, headerNames: ["X-Key"] });
+
+  const { endpoint } = await client.createEndpoint("shop-1", { ...ENDPOINT, headers: { Authorization: "Bearer a" } });
+  const changed = await client.updateEndpoint("shop-1", ID, { headers: { "X-Key": "b", Authorization: null } });
+
+  // an older server does not know them
+  assert.deepEqual(endpoint.headerNames, []);
+  assert.deepEqual(changed.headerNames, ["X-Key"]);
+  assert.deepEqual(server.requests.map(({ body }) => body), [
+    '{"url":"https://example.com","headers":{"Authorization":"Bearer a"}}', '{"headers":{"X-Key":"b","Authorization":null}}']);
+});
+
 test("says when something else answers", async () => {
   for (const answer of ["<html>Welcome</html>", "null", "[]", '{"key":"shop-1"}', '{"key":1,"name":"","createdAt":""}',
     '{"key":"shop-1","name":"Shop","createdAt":"yesterday"}']) {

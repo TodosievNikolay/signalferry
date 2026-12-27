@@ -75,16 +75,24 @@ export interface NewEndpoint {
    * texts, for example `{ text: "Order {{ data.id }} is paid" }`.
    */
   template?: object | string;
+  /**
+   * What every request carries in addition, for example the key that the receiver wants to see:
+   * `{ Authorization: "Bearer …" }`.
+   */
+  headers?: Readonly<Record<string, string>>;
 }
 
 /** Everything that is not mentioned stays as it is. */
 export interface EndpointChanges {
+  /** Headers do not move to another URL: give their values again, or null. */
   url?: string;
   description?: string;
   /** Replaces the whole list; an empty one means every event. */
   eventTypes?: readonly string[];
   /** See {@link NewEndpoint}. With null, events are sent as they are again. */
   template?: object | string | null;
+  /** The ones that change: a value adds or replaces a header, null removes it. */
+  headers?: Readonly<Record<string, string | null>>;
   /** `PAUSED`: new messages wait. `ACTIVE` also works for an endpoint that SignalFerry has disabled. */
   status?: "ACTIVE" | "PAUSED";
 }
@@ -234,9 +242,9 @@ export class SignalFerryClient {
   }
 
   async createEndpoint(consumer: string, endpoint: NewEndpoint): Promise<CreatedEndpoint> {
-    const { url, description, eventTypes, template } = endpoint;
+    const { url, description, eventTypes, template, headers } = endpoint;
     return this.#call({ method: "POST", path: `${consumerPath(consumer)}/endpoints`, repeatable: false },
-      readCreatedEndpoint, { url, description, eventTypes, template });
+      readCreatedEndpoint, { url, description, eventTypes, template, headers });
   }
 
   async endpoint(consumer: string, id: string): Promise<Endpoint> {
@@ -248,9 +256,9 @@ export class SignalFerryClient {
   }
 
   async updateEndpoint(consumer: string, id: string, changes: EndpointChanges): Promise<Endpoint> {
-    const { url, description, eventTypes, template, status } = changes;
+    const { url, description, eventTypes, template, headers, status } = changes;
     return this.#call({ method: "PATCH", path: endpointPath(consumer, id), repeatable: true }, readEndpoint,
-      { url, description, eventTypes, template, status });
+      { url, description, eventTypes, template, headers, status });
   }
 
   async deleteEndpoint(consumer: string, id: string): Promise<void> {

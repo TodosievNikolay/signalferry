@@ -210,11 +210,13 @@ public final class SignalFerryClient {
     /** @param template what the receiver gets instead of the usual event, see {@link Endpoint.Changes#template}; or null */
     public Endpoint.Created createEndpoint(String consumer, String url, String description, List<String> eventTypes,
             String template) {
-        Json.Writer body = Json.writer().with("url", url).with("description", description).with("eventTypes", eventTypes);
-        if (template != null) {
-            body = body.raw("template", Json.check(template, "the template"));
-        }
-        return call("POST", consumerPath(consumer) + "/endpoints", body.toString(), false, fields ->
+        Endpoint.Changes endpoint = Endpoint.at(url).description(description).eventTypes(eventTypes);
+        return createEndpoint(consumer, template == null ? endpoint : endpoint.template(template));
+    }
+
+    /** @param endpoint begins with {@link Endpoint#at}; what is not mentioned is empty at first */
+    public Endpoint.Created createEndpoint(String consumer, Endpoint.Changes endpoint) {
+        return call("POST", consumerPath(consumer) + "/endpoints", endpoint.json(), false, fields ->
                 new Endpoint.Created(Endpoint.read(fields.object("endpoint")), fields.text("secret")));
     }
 

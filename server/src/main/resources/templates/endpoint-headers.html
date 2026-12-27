@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Headers', 'consumers', ~{::article})}">
+<body>
+<article class="narrow" th:with="path=@{${scope.headers(consumer.key(), endpoint.id())}},back=@{${scope.endpoint(consumer.key(), endpoint.id())}}">
+    <p class="crumbs" th:replace="~{parts :: crumbs(${consumer.key()})}"></p>
+    <h1>Headers</h1>
+    <p>For receivers that want to see a key of their own, for example in the header <span class="code-text">Authorization</span>. Every webhook to
+        <a class="url" th:href="${back}" th:text="${endpoint.url()}">https://example.com</a> carries these headers in addition to the signature.</p>
+
+    <p class="soft" th:if="${endpoint.headerNames().isEmpty()}">None yet.</p>
+    <div class="table" th:unless="${endpoint.headerNames().isEmpty()}"><table>
+        <thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col"><span class="hidden">Remove</span></th></tr></thead>
+        <tbody><tr th:each="header : ${endpoint.headerNames()}">
+            <td class="code-text" th:text="${header}">Authorization</td>
+            <td class="soft">Encrypted</td>
+            <td><form th:action="|${path}/remove|" method="post"><input type="hidden" name="name" th:value="${header}">
+                <button class="button quiet small" type="submit" th:attr="aria-label=|Remove ${header}|">Remove</button></form></td>
+        </tr></tbody>
+    </table></div>
+
+    <section>
+        <h2>Add or replace</h2>
+        <form class="stack" method="post" th:action="${path}">
+            <label>Name <input name="name" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="Authorization" th:value="${name}"></label>
+            <!-- not a password field, because browsers put the password of the dashboard into those -->
+            <label>Value <input name="value" required th:maxlength="${maxLength}" autocomplete="off" spellcheck="false" placeholder="Bearer …" th:value="${value}"
+                   th:aria-describedby="${error != null ? 'header-error header-hint' : 'header-hint'}"></label>
+            <p th:replace="~{parts :: error('header-error', ${error})}"></p>
+            <p class="hint" id="header-hint">Nobody can see the value again, so keep it somewhere else too. With the name of a header that exists, you replace its value.</p>
+            <div class="actions"><button class="button" type="submit">Save header</button>
+                <a class="button quiet" th:href="${back}">Back</a></div>
+        </form>
+    </section>
+    <p class="soft">The headers belong to this URL. If somebody changes it, they are removed, so that they never reach another server. Redirects are not followed either.</p>
+</article>
+</body>
+</html>

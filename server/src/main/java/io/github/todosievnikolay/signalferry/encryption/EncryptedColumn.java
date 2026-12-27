@@ -7,7 +7,9 @@ enum EncryptedColumn {
     EMAILS("mail", "id", "id", "body"),
     SECOND_FACTORS("second_factor", "member_id", "member_id", "secret"),
     /** Null as long as nobody has typed it in. */
-    SECRETS_OF_SENDERS("source", "id", "id", "secret");
+    SECRETS_OF_SENDERS("source", "id", "id", "secret"),
+    /** Null for an endpoint without headers of its own. */
+    HEADERS_OF_ENDPOINTS("endpoint", "id", "id", "headers");
 
     private final String table;
     private final String id;

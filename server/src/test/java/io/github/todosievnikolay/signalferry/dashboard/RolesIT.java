@@ -126,7 +126,7 @@ class RolesIT {
         }
         assertThat(viewer.get(delivery).text()).contains("total");
         for (String form : List.of("/app/new-consumer", "/app/consumers/shop/endpoints/new", "/app/consumers/shop/sources/new", endpoint + "/edit",
-                "/app/events/new", "/app/events/order.paid/edit")) {
+                endpoint + "/headers", endpoint + "/template", "/app/events/new", "/app/events/order.paid/edit")) {
             Page page = viewer.get(form);
             assertThat(page.status()).as(form).isEqualTo(403);
             assertThat(page.text()).contains("Not with your role", "only editors and owners");

@@ -19,6 +19,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -56,20 +57,25 @@ class EndpointController {
      *                    all events if this is missing or empty
      * @param template    what the body looks like, for receivers with a format of their own: JSON with placeholders such as
      *                    <code>{{ data.id }}</code>; without it, the receiver gets the event as it is
+     * @param headers     what every request carries in addition, for example the key that the receiver wants to see; the values
+     *                    are encrypted and never shown again
      */
     record CreateEndpointRequest(
             @Schema(example = "https://shop.example.com/webhooks") @NotBlank String url,
             @Nullable @Size(max = 500) @Pattern(regexp = "[^\\x00]*") String description,
             @Nullable @Size(max = 100) List<@NotNull @Size(max = EventTypes.MAX_LENGTH)
                     @Pattern(regexp = EventTypes.FILTER_PATTERN) String> eventTypes,
-            @Nullable JsonNode template) {
+            @Nullable JsonNode template,
+            @Schema(example = "{\"Authorization\": \"Bearer 7d5f1c\"}") @Nullable Map<String, @Nullable String> headers) {
     }
 
     /**
-     * @param url         where webhooks go to from now on; this also ends the break that SignalFerry makes after many failures
+     * @param url         where webhooks go to from now on; this also ends the break that SignalFerry makes after many failures.
+     *                    Headers do not move to a new URL by themselves: give their values again, or null
      * @param description a note for you and your customer
      * @param eventTypes  an empty list means all events
      * @param template    null removes it: the receiver gets the events as they are again
+     * @param headers     the ones that change: a value adds or replaces a header, null removes it
      * @param status      PAUSED: new events wait until it is ACTIVE again, but not longer than you keep messages; you cannot
      *                    set DISABLED
      */
@@ -78,7 +84,9 @@ class EndpointController {
             @Nullable @Size(max = 500) @Pattern(regexp = "[^\\x00]*") String description,
             @Nullable @Size(max = 100) List<@NotNull @Size(max = EventTypes.MAX_LENGTH)
                     @Pattern(regexp = EventTypes.FILTER_PATTERN) String> eventTypes,
-            @Nullable JsonNode template, @Nullable EndpointStatus status) {
+            @Nullable JsonNode template,
+            @Schema(example = "{\"Authorization\": \"Bearer 7d5f1c\"}") @Nullable Map<String, @Nullable String> headers,
+            @Nullable EndpointStatus status) {
     }
 
     /** @param overlapHours how long the old secret keeps working; 24 if it is missing, and 0 stops it at once */
@@ -104,7 +112,12 @@ class EndpointController {
         return endpoints.create(caller.tenantId(), consumer, request.url(),
                 request.description() == null ? "" : request.description(),
                 request.eventTypes() == null ? List.of() : request.eventTypes(),
-                isNull(request.template()) ? null : json.writeValueAsString(request.template()), Integer.MAX_VALUE);
+                isNull(request.template()) ? null : json.writeValueAsString(request.template()), orNone(request.headers()),
+                Integer.MAX_VALUE);
+    }
+
+    private static Map<String, @Nullable String> orNone(@Nullable Map<String, @Nullable String> headers) {
+        return headers == null ? Map.of() : headers;
     }
 
     private static boolean isNull(@Nullable JsonNode value) {
@@ -152,7 +165,8 @@ class EndpointController {
         }
         return endpoints.update(caller.tenantId(), consumer, id, new EndpointService.Changes(
                 request.url(), request.description(), request.eventTypes(), request.template() == null ? null
-                        : isNull(request.template()) ? "" : json.writeValueAsString(request.template()), request.status()));
+                        : isNull(request.template()) ? "" : json.writeValueAsString(request.template()),
+                orNone(request.headers()), request.status()));
     }
 
     /**

@@ -49,6 +49,10 @@ public record Scope(UUID tenantId, @Nullable String consumer, @Nullable PortalUs
         return endpoint(consumerKey, id) + "/template";
     }
 
+    public String headers(String consumerKey, UUID id) {
+        return endpoint(consumerKey, id) + "/headers";
+    }
+
     /** Only in the dashboard. */
     public String source(String consumerKey, UUID id) {
         return home(consumerKey) + "/sources/" + id;

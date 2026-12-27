@@ -85,6 +85,7 @@ class MasterKeyRotationIT {
         Api.CreatedEndpoint endpoint = api.createEndpoint("shop", "https://example.com/hooks");
         String second = Api.expect(200, api.post("/v1/consumers/shop/endpoints/" + endpoint.id() + "/rotate-secret", "{}"))
                 .json().get("secret").asString();
+        Api.expect(200, api.patch("/v1/consumers/shop/endpoints/" + endpoint.id(), "{\"headers\":{\"X-Key\":\"k\"}}"));
         Member member = accounts.signUp("Acme", UUID.randomUUID() + "@example.com", Browser.PASSWORD);
         String key = secondFactors.start(member, Browser.PASSWORD).key().replace(" ", "");
         UUID mail = mail(encryption, "hello");
@@ -95,7 +96,7 @@ class MasterKeyRotationIT {
         // this one has no secret yet
         Api.expect(201, api.post("/v1/consumers/shop/sources", "{\"name\":\"stripe\",\"sender\":\"STRIPE\"}"));
         MasterKeyRotation node = node(NEW, OLD);
-        assertThat(node.status().waiting()).isGreaterThanOrEqualTo(6);
+        assertThat(node.status().waiting()).isGreaterThanOrEqualTo(7);
 
         node.replaceOtherKeys();
 
@@ -111,6 +112,8 @@ class MasterKeyRotationIT {
         assertThat(newKey.decrypt(secret, member.id())).hasSize(key.length() * 5 / 8);
         byte[] ofSender = jdbc.sql("select secret from source where id = :id").param("id", sourceId).query(byte[].class).single();
         assertThat(newKey.decrypt(ofSender, sourceId)).asString().isEqualTo(source.get("secret").asString());
+        byte[] headers = jdbc.sql("select headers from endpoint where id = :id").param("id", endpoint.id()).query(byte[].class).single();
+        assertThat(newKey.decrypt(headers, endpoint.id())).asString().isEqualTo("{\"X-Key\":\"k\"}");
         assertThat(newKey.decrypt(body(mail), mail)).asString().isEqualTo("hello");
         assertThat(newKey.decrypt(body(older), older)).asString().isEqualTo("older");
         // nothing needs the old key any more

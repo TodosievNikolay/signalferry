@@ -1,5 +1,6 @@
 package io.github.todosievnikolay.signalferry.delivery;
 
+import io.github.todosievnikolay.signalferry.endpoint.EndpointHeaders;
 import io.github.todosievnikolay.signalferry.endpoint.SecretCipher;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
 import io.github.todosievnikolay.signalferry.signature.WebhookSignature;
@@ -27,15 +28,17 @@ class DeliveryWorker {
     private final DeliveryQueue queue;
     private final WebhookSender sender;
     private final SecretCipher cipher;
+    private final EndpointHeaders chosenHeaders;
     private final RetryPolicy retries;
     private final MeterRegistry metrics;
     private final JsonMapper json;
 
-    DeliveryWorker(DeliveryQueue queue, WebhookSender sender, SecretCipher cipher, RetryPolicy retries,
-            MeterRegistry metrics, JsonMapper json) {
+    DeliveryWorker(DeliveryQueue queue, WebhookSender sender, SecretCipher cipher, EndpointHeaders chosenHeaders,
+            RetryPolicy retries, MeterRegistry metrics, JsonMapper json) {
         this.queue = queue;
         this.sender = sender;
         this.cipher = cipher;
+        this.chosenHeaders = chosenHeaders;
         this.retries = retries;
         this.metrics = metrics;
         this.json = json;
@@ -58,7 +61,8 @@ class DeliveryWorker {
         Instant startedAt = Instant.now();
         try {
             byte[] body = body(delivery).getBytes(StandardCharsets.UTF_8);
-            return sender.send(delivery.url(), headers(delivery, startedAt, body), body);
+            return sender.send(delivery.url(), chosenHeaders.decrypt(delivery.encryptedHeaders(), delivery.endpointId()),
+                    headers(delivery, startedAt, body), body);
         } catch (TemplateException e) {
             return nothingSent(Outcome.TEMPLATE_FAILED, e.getMessage(), startedAt);
         } catch (RuntimeException e) {

@@ -138,7 +138,7 @@ class PortalIT {
                 assertThat(customer.get(fill(path, endpoint, delivery)).status()).isEqualTo(404));
         assertThat(actions).filteredOn(path -> path.contains("{id}")).allSatisfy(path ->
                 assertThat(customer.submit("/portal", fill(path, endpoint, delivery), "hours", "24", "url", URL, "description", "",
-                        "eventTypes", "", "template", "{}").status()).isEqualTo(404));
+                        "eventTypes", "", "template", "{}", "name", "X-Key", "value", "a").status()).isEqualTo(404));
         for (String path : List.of("/portal", "/portal/deliveries", "/portal/deliveries?consumer=shop-2",
                 "/portal/deliveries?endpoint=" + endpoint, "/portal/deliveries?status=PENDING&consumer=shop-2")) {
             assertThat(customer.get(path).text()).as(path).doesNotContain("private.event", URL, "shop-2", "Second shop");

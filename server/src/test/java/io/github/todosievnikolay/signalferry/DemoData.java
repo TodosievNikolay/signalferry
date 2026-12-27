@@ -93,6 +93,7 @@ final class DemoData {
                   "booked_at": "{{ timestamp }}",
                   "key": "{{ id }}"
                 }"""));
+        endpoints.update(tenant, "shop-31", bikes.id(), EndpointService.Changes.toHeader("Authorization", "Bearer demo"));
 
         context.getBean(TransactionTemplate.class).executeWithoutResult(status -> {
             Instant now = Instant.now();

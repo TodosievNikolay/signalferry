@@ -12,13 +12,14 @@ import org.jspecify.annotations.Nullable;
  *
  * @param eventTypes   empty means every event; {@code invoice.*} means every event that starts with {@code invoice.}
  * @param template     JSON that says what the body looks like; null if events are sent as they are
+ * @param headerNames  the headers that every request to it carries in addition; their values are secrets and never shown
  * @param status       PAUSED: switched off by you or your customer, new events wait; DISABLED: switched off by SignalFerry
  *                     because the receiver is gone, new events are not sent to it, not even later
  * @param statusReason why SignalFerry has switched it off
  */
 public record Endpoint(UUID id, String url, String description, List<String> eventTypes,
-        @Schema(types = "object") @JsonRawValue @Nullable String template, EndpointStatus status,
-        @Nullable String statusReason, Health health, Instant createdAt, Instant updatedAt) {
+        @Schema(types = "object") @JsonRawValue @Nullable String template, List<String> headerNames,
+        EndpointStatus status, @Nullable String statusReason, Health health, Instant createdAt, Instant updatedAt) {
 
     /**
      * How the receiver has answered lately.

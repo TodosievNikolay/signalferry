@@ -149,7 +149,7 @@ class EndpointPages {
                     ? Starter.of(url.strip()).orElse(null) : null;
             try {
                 EndpointService.NewEndpoint created = endpoints.create(scope.tenantId(), scope.requiredConsumer(), url.strip(),
-                        description.strip(), form.types(), starter == null ? null : starter.forNotices(json),
+                        description.strip(), form.types(), starter == null ? null : starter.forNotices(json), Map.of(),
                         scope.portal() ? portal.endpoints() : Integer.MAX_VALUE);
                 if (starter != null) {
                     // a chat does not check signatures, so nobody needs the secret
@@ -207,9 +207,15 @@ class EndpointPages {
             try {
                 // an unchanged URL is no fresh start, so the failure counters must stay
                 String newUrl = url.strip().equals(endpoint.url()) ? null : url.strip();
+                // the form has said that they do not move to another server
+                Map<String, @Nullable String> headers = new HashMap<>();
+                if (newUrl != null) {
+                    endpoint.headerNames().forEach(name -> headers.put(name, null));
+                }
                 endpoints.update(scope.tenantId(), scope.requiredConsumer(), id,
-                        new EndpointService.Changes(newUrl, description.strip(), form.types(), null, null));
-                redirect.addFlashAttribute("notice", "Changes saved.");
+                        new EndpointService.Changes(newUrl, description.strip(), form.types(), null, headers, null));
+                redirect.addFlashAttribute("notice", headers.isEmpty() ? "Changes saved."
+                        : "Changes saved. If the new server wants to see headers too, add them again.");
                 return "redirect:" + endpoint(scope, id);
             } catch (InvalidRequestException e) {
                 errors.put("url", sentence(e.getMessage()));

@@ -272,6 +272,24 @@ class SignalFerryClientTest {
     }
 
     @Test
+    void anEndpointCanHaveHeadersOfItsOwn() {
+        server.answer(201, CREATED.formatted(ID, "ACTIVE")).answer(200, "{\"id\":\"" + ID + "\",\"headerNames\":[\"X-Key\"],"
+                + "\"health\":{\"consecutiveFailures\":0}}");
+
+        Endpoint.Created created = client.createEndpoint("shop-1", Endpoint.at("https://example.com")
+                .header("Authorization", "Bearer \"a\"").eventTypes(List.of("order.*")));
+        Endpoint changed = client.updateEndpoint("shop-1", ID, Endpoint.change().header("X-Key", "b").withoutHeader("Authorization"));
+
+        assertThat(created.endpoint().headerNames()).as("an older server does not know them").isEmpty();
+        assertThat(changed.headerNames()).containsExactly("X-Key");
+        assertThat(server.requests).extracting(FakeServer.Received::body).containsExactly(
+                "{\"url\":\"https://example.com\",\"eventTypes\":[\"order.*\"],\"headers\":{\"Authorization\":\"Bearer \\\"a\\\"\"}}",
+                "{\"headers\":{\"X-Key\":\"b\",\"Authorization\":null}}");
+        assertThat(Endpoint.pause().json()).isEqualTo("{\"status\":\"PAUSED\"}");
+        assertThat(Endpoint.change().header("X-Key", "very-secret").toString()).doesNotContain("very-secret");
+    }
+
+    @Test
     void secretsAndPayloadsStayOutOfLogs() {
         server.answer(201, CREATED.formatted(ID, "ACTIVE"));
 

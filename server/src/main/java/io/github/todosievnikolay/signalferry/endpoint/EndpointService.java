@@ -9,14 +9,22 @@ import io.github.todosievnikolay.signalferry.consumer.ConsumerService;
 import io.github.todosievnikolay.signalferry.signature.SigningSecret;
 import io.github.todosievnikolay.signalferry.template.BodyTemplate;
 import io.github.todosievnikolay.signalferry.tenant.LimitService;
+import io.github.todosievnikolay.signalferry.web.InvalidRequestException;
 import io.github.todosievnikolay.signalferry.web.NotFoundException;
 import io.github.todosievnikolay.signalferry.web.Page;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,23 +38,25 @@ import tools.jackson.databind.json.JsonMapper;
 public class EndpointService {
 
     private static final String COLUMNS = """
-            e.id, e.url, e.description, e.event_types, e.template, e.status, e.status_reason, e.consecutive_failures,
-            e.failing_since, e.circuit_open_until, e.created_at, e.updated_at""";
+            e.id, e.url, e.description, e.event_types, e.template, e.header_names, e.status, e.status_reason,
+            e.consecutive_failures, e.failing_since, e.circuit_open_until, e.created_at, e.updated_at""";
 
     private final JdbcClient jdbc;
     private final ConsumerService consumers;
     private final TargetUrlPolicy urlPolicy;
     private final SecretCipher cipher;
+    private final EndpointHeaders headers;
     private final LimitService limits;
     private final ActivityLog log;
     private final JsonMapper json;
 
     EndpointService(JdbcClient jdbc, ConsumerService consumers, TargetUrlPolicy urlPolicy, SecretCipher cipher,
-            LimitService limits, JsonMapper json, ActivityLog log) {
+            EndpointHeaders headers, LimitService limits, JsonMapper json, ActivityLog log) {
         this.jdbc = jdbc;
         this.consumers = consumers;
         this.urlPolicy = urlPolicy;
         this.cipher = cipher;
+        this.headers = headers;
         this.limits = limits;
         this.json = json;
         this.log = log;
@@ -60,22 +70,28 @@ public class EndpointService {
      * Null fields stay as they are.
      *
      * @param template an empty one means that events are sent as they are again
+     * @param headers  only the ones that change, see {@link EndpointHeaders#merge}
      */
     public record Changes(@Nullable String url, @Nullable String description, @Nullable List<String> eventTypes,
-            @Nullable String template, @Nullable EndpointStatus status) {
+            @Nullable String template, Map<String, @Nullable String> headers, @Nullable EndpointStatus status) {
 
         public static Changes to(EndpointStatus status) {
-            return new Changes(null, null, null, null, status);
+            return new Changes(null, null, null, null, Map.of(), status);
         }
 
         public static Changes toTemplate(String template) {
-            return new Changes(null, null, null, template, null);
+            return new Changes(null, null, null, template, Map.of(), null);
+        }
+
+        /** @param value null removes the header */
+        public static Changes toHeader(String name, @Nullable String value) {
+            return new Changes(null, null, null, null, Collections.singletonMap(name, value), null);
         }
     }
 
     @Transactional
     public NewEndpoint create(UUID tenantId, String consumerKey, String url, String description, List<String> eventTypes) {
-        return create(tenantId, consumerKey, url, description, eventTypes, null, Integer.MAX_VALUE);
+        return create(tenantId, consumerKey, url, description, eventTypes, null, Map.of(), Integer.MAX_VALUE);
     }
 
     /**
@@ -84,11 +100,12 @@ public class EndpointService {
      */
     @Transactional
     public NewEndpoint create(UUID tenantId, String consumerKey, String url, String description, List<String> eventTypes,
-            @Nullable String template, int limitOfConsumer) {
+            @Nullable String template, Map<String, @Nullable String> chosenHeaders, int limitOfConsumer) {
         urlPolicy.check(url);
         if (template != null) {
             BodyTemplate.parse(json, template);
         }
+        Map<String, String> firstHeaders = EndpointHeaders.merge(Map.of(), chosenHeaders);
         Consumer consumer = consumers.get(tenantId, consumerKey);
         checkLimits(tenantId, consumer.id(), limitOfConsumer);
         UUID id = Ids.next();
@@ -101,6 +118,7 @@ public class EndpointService {
                 .param("url", url).param("description", description).param("eventTypes", textArray(eventTypes))
                 .param("template", template)
                 .update();
+        save(firstHeaders, id);
         String secret = addSecret(id);
         log.add(tenantId, Action.ENDPOINT_CREATED, consumerKey, id, url, "");
         return new NewEndpoint(get(tenantId, consumerKey, id), secret);
@@ -162,6 +180,7 @@ public class EndpointService {
             BodyTemplate.parse(json, changes.template());
         }
         Endpoint before = lock(tenantId, consumerKey, id);
+        List<String> newValues = changeHeaders(before, changes);
         jdbc.sql("""
                         update endpoint set
                             url = coalesce(:url::text, url),
@@ -188,11 +207,45 @@ public class EndpointService {
                             where id = :id""").param("id", id).update();
         }
         Endpoint after = get(tenantId, consumerKey, id);
-        log(tenantId, consumerKey, before, after);
+        log(tenantId, consumerKey, before, after, newValues);
         return after;
     }
 
-    private void log(UUID tenantId, String consumerKey, Endpoint before, Endpoint after) {
+    /**
+     * Whoever may change the URL cannot see the headers. With a server of their own as the new URL they could, if the
+     * headers went there as well.
+     *
+     * @return the names of the headers that stay and have another value now
+     */
+    private List<String> changeHeaders(Endpoint before, Changes changes) {
+        if (changes.url() != null && !changes.url().equals(before.url())) {
+            Set<String> given = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            given.addAll(changes.headers().keySet());
+            List<String> missing = before.headerNames().stream().filter(name -> !given.contains(name)).toList();
+            if (!missing.isEmpty()) {
+                throw new InvalidRequestException("the headers of an endpoint do not move to a new URL by themselves; give the "
+                        + "value again, or null to remove it: " + String.join(", ", missing));
+            }
+        }
+        if (changes.headers().isEmpty()) {
+            return List.of();
+        }
+        Optional<byte[]> encrypted = jdbc.sql("select headers from endpoint where id = :id").param("id", before.id())
+                .query((rs, row) -> Optional.ofNullable(rs.getBytes("headers"))).single();
+        Map<String, String> old = headers.decrypt(encrypted.orElse(null), before.id());
+        SortedMap<String, String> merged = EndpointHeaders.merge(old, changes.headers());
+        save(merged, before.id());
+        return old.entrySet().stream().filter(header -> merged.containsKey(header.getKey())
+                && !header.getValue().equals(merged.get(header.getKey()))).map(Map.Entry::getKey).toList();
+    }
+
+    private void save(Map<String, String> all, UUID endpointId) {
+        jdbc.sql("update endpoint set header_names = :names, headers = :headers where id = :id")
+                .param("names", textArray(List.copyOf(all.keySet())))
+                .param("headers", headers.encrypt(all, endpointId), Types.BINARY).param("id", endpointId).update();
+    }
+
+    private void log(UUID tenantId, String consumerKey, Endpoint before, Endpoint after, List<String> newValues) {
         if (before.status() != after.status()) {
             log.add(tenantId, after.status() == EndpointStatus.ACTIVE ? Action.ENDPOINT_ACTIVATED : Action.ENDPOINT_PAUSED,
                     consumerKey, after.id(), after.url(), "");
@@ -201,7 +254,9 @@ public class EndpointService {
                 .compare("events", events(before), events(after))
                 .compare("description", quoted(before.description()), quoted(after.description()))
                 .mention(after.template() == null ? "template removed" : before.template() == null ? "template added"
-                        : "template changed", before.template(), after.template());
+                        : "template changed", before.template(), after.template())
+                .compare("headers", names(before), names(after));
+        newValues.forEach(name -> difference.mention("new value of " + name, false, true));
         if (!difference.isEmpty()) {
             log.add(tenantId, Action.ENDPOINT_CHANGED, consumerKey, after.id(), after.url(), difference.toString());
         }
@@ -209,6 +264,10 @@ public class EndpointService {
 
     private static String events(Endpoint endpoint) {
         return endpoint.eventTypes().isEmpty() ? "every" : String.join(", ", endpoint.eventTypes());
+    }
+
+    private static @Nullable String names(Endpoint endpoint) {
+        return endpoint.headerNames().isEmpty() ? null : String.join(", ", endpoint.headerNames());
     }
 
     private static @Nullable String quoted(String text) {
@@ -263,6 +322,7 @@ public class EndpointService {
     private static Endpoint map(ResultSet rs, int row) throws SQLException {
         return new Endpoint(rs.getObject("id", UUID.class), rs.getString("url"), rs.getString("description"),
                 List.of((String[]) rs.getArray("event_types").getArray()), rs.getString("template"),
+                List.of((String[]) rs.getArray("header_names").getArray()),
                 EndpointStatus.valueOf(rs.getString("status")), rs.getString("status_reason"),
                 new Endpoint.Health(rs.getInt("consecutive_failures"), instant(rs, "failing_since"),
                         instant(rs, "circuit_open_until")),
