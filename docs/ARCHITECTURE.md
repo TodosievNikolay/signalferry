@@ -490,8 +490,8 @@ So the CI builds the image once, after all tests, and a server fetches it. The t
 [update.sh](../scripts/update.sh) asks for the one that it is about to take from Git. So the settings (`Caddyfile`, Compose)
 always belong to the program, and a change with a failed test cannot get to a server, because there is no image of it.
 
-The build stage runs on the processor of the CI and the second stage runs nothing at all, so the image for ARM needs no
-emulation.
+The program is built and [trained](#an-update-has-to-be-quick-on-a-slow-disk) on the processor of the CI, and the last stage
+runs nothing at all, so the image for ARM needs no emulation. It has to do without the training.
 
 The same script fetches the newest PostgreSQL and Caddy of the same main version, because Docker never does that by itself for an
 image that it already has. The order matters. SignalFerry goes first and comes back last, since Caddy lets requests wait while
@@ -500,6 +500,38 @@ waits any more: its connections do not survive.
 
 **Price:** a change is ready for the servers about 10 minutes later. And they trust two places instead of one: the source and
 what the CI has made out of it.
+
+### An update has to be quick on a slow disk
+
+While the old version stops and the new one starts, Caddy lets requests wait. On the real server with 1 GB of memory
+that once took 35 seconds. This is not harmless: GitHub gives up after 10 seconds and does not send the event again. The
+CPU was not the reason. The download of the new version and the backup had pushed most of the old one out of the memory,
+so everything that it did to stop had to be read from the disk first, and the new one came from the same disk.
+
+So now both need less of it:
+
+- **The old one ends at once.** As soon as the last delivery and the last request are finished, it [ends its
+  process](../server/src/main/java/io/github/todosievnikolay/signalferry/QuickExit.java). Spring would take everything
+  apart, although nobody needs that, and would touch twice as much memory for it.
+- **The new one has practised.** The build [runs the program once](../scripts/train.sh), and Java writes down which
+  classes it has loaded and linked (an "AOT cache"). A start without a slow disk takes 2.4 seconds instead of 4.9. Java
+  can use this file as it is only if it always lies at the same address in the memory. Otherwise it changes all of it at
+  every start, which costs 35 MB.
+- **On a small server, only the first of the two compilers of Java works.** That saves another 50 MB. Under the load of
+  the test the webhooks are as fast as before.
+
+[A test](../e2e/small-server/run.sh) updates a server with 840 MB of memory and a disk with 500 operations per second,
+like the one of the real server, while messages keep coming. The longest answer took 17 to 27 seconds before and 11 to
+13 now.
+
+The obvious solution was tried first: start the new version beside the old one and stop the old one when nobody uses it
+any more. With 1 GB of memory it made everything worse. Two servers do not fit, so both were read from the disk again
+and again, and requests waited for up to three minutes. Even with everything above it did not get better than one after
+the other.
+
+**Price:** the file adds 110 MB to the image. The fixed address is a little less protection against attacks that need a
+mistake in Java itself, and until Java 17 it was the normal case. And the option for it is one that a new version of
+Java may drop.
 
 ### The TypeScript library uses only what every platform has
 

@@ -63,6 +63,17 @@ jobs:
         run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8086/actuator/health
       - name: The dashboard shows its login page
         run: curl -fsS http://localhost:8086/login | grep 'name="password"'
+      - name: Java uses what it has learned in the training
+        run: |
+          docker compose exec -T signalferry cat java.options | grep AOTCache
+          # it only complains and starts without it, which takes twice as long
+          if docker compose logs signalferry | grep -F "[aot]"; then exit 1; fi
+      - name: It stops at once
+        run: |
+          docker compose stop signalferry
+          docker compose logs signalferry | tail -n 1 | grep "QuickExit.*Stopped"
+          docker compose start signalferry
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8086/actuator/health
       - name: A backup survives the loss of the database
         run: |
           token=$(grep '^SIGNALFERRY_ADMIN_TOKEN=' .env | cut -d= -f2-)
@@ -242,6 +253,8 @@ jobs:
           wait $!
           awk '$1 != 200 || $3 > 1' answers.txt
           test "$(cut -d' ' -f1 answers.txt | sort -u | grep -v 000)" = 200
+          # GitHub does not wait longer for the answer to a webhook
+          awk '$3 > 10 { exit 1 }' answers.txt
           test "$(git rev-parse HEAD)" = "$new"
           for service in signalferry postgres caddy; do test "$(running version $service)" = new; done
           curl -kfsS https://localhost/login | grep 'name="password"'

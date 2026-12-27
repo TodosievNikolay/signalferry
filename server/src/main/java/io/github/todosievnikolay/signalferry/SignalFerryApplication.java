@@ -11,6 +11,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class SignalFerryApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(SignalFerryApplication.class, args);
+        SpringApplication application = new SpringApplication(SignalFerryApplication.class);
+        // only here, because a test must not end the whole process
+        application.addInitializers(QuickExit::addTo);
+        application.run(args);
     }
 }

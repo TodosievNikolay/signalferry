@@ -6,9 +6,11 @@ services:
 
   signalferry:
     environment:
-      # if the memory for objects is ever used up, Docker starts the server again, and unfinished deliveries are repeated
+      # If the memory for objects is ever used up, Docker starts the server again, and unfinished deliveries are repeated.
+      # The last option: only the first of the two compilers, which saves 50 MB and is as fast here, because the disk is slower.
       JAVA_TOOL_OPTIONS: >-
         -Xmx192m -XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:ReservedCodeCacheSize=64m -XX:+ExitOnOutOfMemoryError
+        -XX:TieredStopAtLevel=1
       MALLOC_ARENA_MAX: 2
       # messages can have 256 KB, so fewer of them at the same time
       DB_POOL_SIZE: 8
