@@ -146,7 +146,7 @@ class MailSenderIT {
                 defaults.dispatcher(), defaults.retry(), defaults.circuit(), defaults.limits(), defaults.plans(),
                 defaults.plansContact(), defaults.cleanUp(),
                 new SignalFerryProperties.Mail("localhost", SERVER.port(), "user", "not-a-real-password", Security.STARTTLS,
-                        "hooks@signalferry.test", Duration.ofSeconds(2)), defaults.warnings()));
+                        "hooks@signalferry.test", Duration.ofSeconds(2)), defaults.warnings(), defaults.notices()));
         int before = SERVER.commands().size();
 
         assertThatThrownBy(() -> client.send(UUID.randomUUID(), recipient, "Hello", "text"))

@@ -19,6 +19,7 @@
 
     <section>
         <h2>What you hear about</h2>
+        <p class="soft">Endpoints often break together, for example when many customers share a provider. So news about them is collected: one notice names them all, and the next one comes after ten minutes at the earliest.</p>
         <ul class="events">
             <li th:each="type : ${types}">
                 <h3 class="code-text" th:text="${type.name()}">signalferry.endpoint.failing</h3>

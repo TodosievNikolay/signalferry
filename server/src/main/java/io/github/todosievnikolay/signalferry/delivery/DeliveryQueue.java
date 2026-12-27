@@ -6,7 +6,6 @@ import io.github.todosievnikolay.signalferry.config.Ids;
 import io.github.todosievnikolay.signalferry.config.SignalFerryProperties;
 import io.github.todosievnikolay.signalferry.message.DeliveryLines;
 import io.github.todosievnikolay.signalferry.message.DeliveryLines.Line;
-import io.github.todosievnikolay.signalferry.notice.EndpointNotices;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -107,17 +106,14 @@ class DeliveryQueue {
     private final DeliveryLines lines;
     private final SignalFerryProperties.Dispatcher dispatcher;
     private final ActivityLog log;
-    private final EndpointNotices notices;
     private final SignalFerryProperties.Circuit circuit;
 
-    DeliveryQueue(JdbcClient jdbc, DeliveryLines lines, SignalFerryProperties properties, ActivityLog log,
-            EndpointNotices notices) {
+    DeliveryQueue(JdbcClient jdbc, DeliveryLines lines, SignalFerryProperties properties, ActivityLog log) {
         this.jdbc = jdbc;
         this.lines = lines;
         this.dispatcher = properties.dispatcher();
         this.circuit = properties.circuit();
         this.log = log;
-        this.notices = notices;
     }
 
     /**
@@ -208,15 +204,15 @@ class DeliveryQueue {
         }
         if (result.delivered()) {
             // The condition skips the write for healthy endpoints, which is nearly always the case. Somebody can have reset
-            // the counter by hand, and then only this success shows that the endpoint works again.
+            // the counter by hand, and then only this success shows that the endpoint works again. EndpointNotices tells the
+            // news. An answer that comes after the endpoint was switched off does not switch it on, so that stays the news.
             jdbc.sql("""
                             update endpoint
                             set consecutive_failures = 0, failing_since = null, circuit_open_until = null, reported = null,
-                                noticed = null
-                            where id = :id and (consecutive_failures > 0 or noticed is not null)
-                            returning old.noticed is not null""").param("id", endpointId)
-                    .query(Boolean.class).optional().filter(noticed -> noticed)
-                    .ifPresent(noticed -> notices.worksAgain(endpointId));
+                                news = case when status = 'DISABLED' then news when noticed is not null then 'RECOVERED' end
+                            where id = :id and (consecutive_failures > 0 or status <> 'DISABLED'
+                                and (news = 'DISABLED' or noticed is not null and news is null))""")
+                    .param("id", endpointId).update();
             return;
         }
         if (result.gone()) {
@@ -242,8 +238,9 @@ class DeliveryQueue {
 
     /** @param failingFor nothing happens if it has not been failing for this long */
     private void switchOff(UUID endpointId, String reason, Duration failingFor) {
-        List<UUID> switchedOff = jdbc.sql("""
-                        update endpoint e set status = 'DISABLED', updated_at = now(), status_reason = :reason
+        jdbc.sql("""
+                        update endpoint e
+                        set status = 'DISABLED', updated_at = now(), status_reason = :reason, news = 'DISABLED'
                         from consumer c
                         where e.id = :id and c.id = e.consumer_id and e.status = 'ACTIVE'
                           and coalesce(e.failing_since, now()) <= now() - :failingForMs * interval '1 millisecond'
@@ -254,7 +251,6 @@ class DeliveryQueue {
                             endpointId, rs.getString("url"), reason);
                     return endpointId;
                 }).list();
-        switchedOff.forEach(notices::switchedOff);
     }
 
     /** @param oldestAgeSeconds how long the oldest due delivery has been waiting: the best single sign of trouble */

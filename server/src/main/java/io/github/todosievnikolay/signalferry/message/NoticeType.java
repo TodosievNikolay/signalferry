@@ -4,40 +4,60 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * What SignalFerry itself tells a tenant, as messages of its consumer for notices. Every notice has a sentence for people in
- * {@code text} and a page of the dashboard in {@code link}; the other fields are for programs.
+ * What SignalFerry itself tells a tenant, as messages of its consumer for notices. Every notice has a text for people in
+ * {@code text} and a page of the dashboard in {@code link}; the other fields are for programs. One notice can be about many
+ * endpoints, see EndpointNotices.
  */
 public enum NoticeType {
 
     ENDPOINT_FAILING("signalferry.endpoint.failing",
-            "An endpoint has been failing for a day. SignalFerry goes on trying, but later it switches the endpoint off.", """
+            "Endpoints have been failing for a day. SignalFerry goes on trying, but later it switches them off.", """
             {
-              "text": "The endpoint of Harbour Coffee (shop-42) at example.com keeps failing. If nothing changes, it is switched off after 4 February, 09:28 UTC.",
-              "link": "https://signalferry.example.com/app/consumers/shop-42/endpoints/019c12f7-3a5e-7000-8000-4d1f0a6b2c3d",
-              "consumer": "shop-42",
-              "endpointId": "019c12f7-3a5e-7000-8000-4d1f0a6b2c3d",
-              "url": "https://example.com/hooks",
-              "failingSince": "2026-01-30T09:28:40Z",
-              "disabledAfter": "2026-02-04T09:28:40Z"
+              "text": "2 endpoints at example.com keep failing. If nothing changes, the first of them is switched off after 4 February, 09:28 UTC.\\n- Harbour Coffee (shop-42)\\n- Kettle & Co (shop-23)",
+              "link": "https://signalferry.example.com/app/problems",
+              "endpoints": [
+                {
+                  "consumer": "shop-42",
+                  "endpointId": "019c12f7-3a5e-7000-8000-4d1f0a6b2c3d",
+                  "url": "https://example.com/hooks/42",
+                  "failingSince": "2026-01-30T09:28:40Z",
+                  "disabledAfter": "2026-02-04T09:28:40Z"
+                },
+                {
+                  "consumer": "shop-23",
+                  "endpointId": "019c12f7-41b2-7000-8000-9a7c5e3d1f08",
+                  "url": "https://example.com/hooks/23",
+                  "failingSince": "2026-01-30T09:31:05Z",
+                  "disabledAfter": "2026-02-04T09:31:05Z"
+                }
+              ]
             }"""),
     ENDPOINT_DISABLED("signalferry.endpoint.disabled",
-            "SignalFerry has switched an endpoint off. New events are not kept for it until somebody activates it again.", """
+            "SignalFerry has switched endpoints off. New events are not kept for them until somebody activates them again.", """
             {
               "text": "The endpoint of Harbour Coffee (shop-42) at example.com was switched off because the receiver answered 410 Gone. New events are not kept for it until somebody activates it again.",
               "link": "https://signalferry.example.com/app/consumers/shop-42/endpoints/019c12f7-3a5e-7000-8000-4d1f0a6b2c3d",
-              "consumer": "shop-42",
-              "endpointId": "019c12f7-3a5e-7000-8000-4d1f0a6b2c3d",
-              "url": "https://example.com/hooks",
-              "reason": "the receiver answered 410 Gone"
+              "endpoints": [
+                {
+                  "consumer": "shop-42",
+                  "endpointId": "019c12f7-3a5e-7000-8000-4d1f0a6b2c3d",
+                  "url": "https://example.com/hooks/42",
+                  "reason": "the receiver answered 410 Gone"
+                }
+              ]
             }"""),
     ENDPOINT_RECOVERED("signalferry.endpoint.recovered",
-            "An endpoint works again, after one of the two notices above.", """
+            "Endpoints work again, after one of the two notices above.", """
             {
               "text": "The endpoint of Harbour Coffee (shop-42) at example.com works again.",
               "link": "https://signalferry.example.com/app/consumers/shop-42/endpoints/019c12f7-3a5e-7000-8000-4d1f0a6b2c3d",
-              "consumer": "shop-42",
-              "endpointId": "019c12f7-3a5e-7000-8000-4d1f0a6b2c3d",
-              "url": "https://example.com/hooks"
+              "endpoints": [
+                {
+                  "consumer": "shop-42",
+                  "endpointId": "019c12f7-3a5e-7000-8000-4d1f0a6b2c3d",
+                  "url": "https://example.com/hooks/42"
+                }
+              ]
             }"""),
     USAGE_HIGH("signalferry.usage.high", "80% of the messages of this month are used up.", """
             {

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** What a team hears about the endpoints of its customers. The test plays the scheduler, the deliveries are real. */
+/**
+ * What a team hears about the endpoints of its customers, with the default pause of ten minutes between two notices. The test
+ * plays the scheduler, the deliveries are real.
+ */
 @ServerTest
 class NoticesIT {
 
@@ -84,6 +88,25 @@ class NoticesIT {
         return JSON.readTree(messages().get(0).get("body").toString()).get("data");
     }
 
+    private String text() {
+        return latest().get("text").asString();
+    }
+
+    private List<String> endpointsOf(JsonNode data) {
+        return StreamSupport.stream(data.get("endpoints").spliterator(), false).map(endpoint -> endpoint.get("endpointId").asString()).toList();
+    }
+
+    private void tenMinutesLater() {
+        jdbc.sql("update consumer set noticed_at = noticed_at - interval '10 minutes'").update();
+        endpointNotices.send();
+    }
+
+    /** @param news what is waiting to be told, empty for nothing */
+    private void awaitNews(UUID endpoint, String news) {
+        await().until(() -> jdbc.sql("select coalesce(news, '') from endpoint where id = :id").param("id", endpoint)
+                .query(String.class).single().equals(news));
+    }
+
     private void failingSince(UUID endpoint, String since) {
         jdbc.sql("update endpoint set consecutive_failures = 9, failing_since = now() - :since::interval where id = :id")
                 .param("since", since).param("id", endpoint).update();
@@ -107,7 +130,7 @@ class NoticesIT {
         assertThat(expect(200, api.get("/v1/notices")).json().get("consumer").asString()).isEqualTo(team);
         turnOnWithEndpoint();
         failingSince(api.createEndpoint("shop-42", "https://example.com/down").id(), "2 days");
-        endpointNotices.keepsFailing();
+        endpointNotices.send();
         assertThat(notices()).containsExactly(FAILING);
         assertThat(expect(200, api.get("/v1/consumers/signalferry-notices/messages")).json().get("data")).isEmpty();
 
@@ -116,7 +139,7 @@ class NoticesIT {
         expect(404, api.get("/v1/consumers/" + team));
         turnOnWithEndpoint();
         assertThat(team).isNotEqualTo(first);
-        endpointNotices.keepsFailing();
+        endpointNotices.send();
         assertThat(notices()).as("the new channel has not heard it yet").containsExactly(FAILING);
     }
 
@@ -128,6 +151,8 @@ class NoticesIT {
             UUID endpoint = api.createEndpoint("shop-42", customer.url()).id();
 
             api.send("shop-42", "order.created", "{}");
+            awaitNews(endpoint, "DISABLED");
+            endpointNotices.send();
 
             await().until(() -> channel.requests().size() == 1);
             Receiver.Request request = channel.requests().getFirst();
@@ -138,21 +163,25 @@ class NoticesIT {
                     .put("text", "The endpoint of Harbour Coffee (shop-42) at 127.0.0.1:" + customer.port() + " was switched off because the receiver "
                             + "answered 410 Gone. New events are not kept for it until somebody activates it again.")
                     .put("link", "http://localhost:8086/app/consumers/shop-42/endpoints/" + endpoint)
-                    .put("consumer", "shop-42").put("endpointId", endpoint.toString()).put("url", customer.url())
-                    .put("reason", "the receiver answered 410 Gone"));
+                    .set("endpoints", JSON.createArrayNode().add(JSON.createObjectNode()
+                            .put("consumer", "shop-42").put("endpointId", endpoint.toString()).put("url", customer.url())
+                            .put("reason", "the receiver answered 410 Gone"))));
 
             // that somebody has activated it does not prove that it works
             customer.behave(Receiver.status(200));
             activate(endpoint);
-            endpointNotices.keepsFailing();
+            tenMinutesLater();
             assertThat(notices()).containsExactly(DISABLED);
             api.send("shop-42", "order.created", "{}");
+            awaitNews(endpoint, "RECOVERED");
+            tenMinutesLater();
             await().until(() -> channel.requests().size() == 2);
             api.send("shop-42", "order.created", "{}");
             await().until(() -> customer.requests().size() == 3);
+            tenMinutesLater();
 
             assertThat(notices()).containsExactly(DISABLED, RECOVERED);
-            assertThat(latest().get("text").asString()).isEqualTo("The endpoint of Harbour Coffee (shop-42) at 127.0.0.1:" + customer.port() + " works again.");
+            assertThat(text()).isEqualTo("The endpoint of Harbour Coffee (shop-42) at 127.0.0.1:" + customer.port() + " works again.");
         }
     }
 
@@ -162,30 +191,134 @@ class NoticesIT {
             turnOnWithEndpoint();
             UUID endpoint = api.createEndpoint("shop-42", customer.url()).id();
             failingSince(endpoint, "23 hours");
-            endpointNotices.keepsFailing();
+            endpointNotices.send();
             assertThat(notices()).isEmpty();
 
             failingSince(endpoint, "25 hours");
-            endpointNotices.keepsFailing();
-            endpointNotices.keepsFailing();
+            endpointNotices.send();
+            tenMinutesLater();
             assertThat(notices()).containsExactly(FAILING);
-            assertThat(latest().get("text").asString()).contains(" keeps failing. If nothing changes, it is switched off after ").endsWith(" UTC.");
-            assertThat(latest().get("disabledAfter").asString()).isGreaterThan(latest().get("failingSince").asString());
+            assertThat(text()).contains(" keeps failing. If nothing changes, it is switched off after ").endsWith(" UTC.");
+            JsonNode failing = latest().get("endpoints").get(0);
+            assertThat(failing.get("disabledAfter").asString()).isGreaterThan(failing.get("failingSince").asString());
 
             api.send("shop-42", "order.created", "{}");
-            await().until(() -> notices().size() == 2);
+            awaitNews(endpoint, "RECOVERED");
+            tenMinutesLater();
             failingSince(endpoint, "25 hours");
-            endpointNotices.keepsFailing();
+            tenMinutesLater();
             assertThat(notices()).containsExactly(FAILING, RECOVERED, FAILING);
 
             // switched off, activated by somebody, and broken again: that is another outage
             customer.behave(Receiver.status(410));
             api.send("shop-42", "order.created", "{}");
-            await().until(() -> notices().size() == 4);
+            awaitNews(endpoint, "DISABLED");
+            tenMinutesLater();
             activate(endpoint);
             failingSince(endpoint, "25 hours");
-            endpointNotices.keepsFailing();
+            tenMinutesLater();
             assertThat(notices()).containsExactly(FAILING, RECOVERED, FAILING, DISABLED, FAILING);
+        }
+    }
+
+    @Test
+    void anOutageThatCustomersShareIsOneNotice() {
+        turnOnWithEndpoint();
+        expect(200, api.put("/v1/consumers/shop-7", "{\"name\":\"Kettle\"}"));
+        api.createConsumer("shop-9");
+        UUID coffee = api.createEndpoint("shop-42", "https://hooks.example.com/a").id();
+        UUID second = api.createEndpoint("shop-42", "https://hooks.example.com/b").id();
+        UUID kettle = api.createEndpoint("shop-7", "https://hooks.example.com/c").id();
+        failingSince(coffee, "25 hours");
+        failingSince(second, "24 hours");
+        failingSince(kettle, "26 hours");
+
+        endpointNotices.send();
+
+        assertThat(notices()).containsExactly(FAILING);
+        assertThat(text()).matches("3 endpoints at hooks\\.example\\.com keep failing\\. If nothing changes, the first of them is switched off after .+ UTC\\.\n"
+                + "- Kettle \\(shop-7\\)\n- Harbour Coffee \\(shop-42\\) \\(2 endpoints\\)");
+        assertThat(latest().get("link").asString()).isEqualTo("http://localhost:8086/app/problems");
+        assertThat(endpointsOf(latest())).containsExactly(kettle.toString(), coffee.toString(), second.toString());
+
+        // what follows within ten minutes waits, and then it is one notice as well
+        UUID late = api.createEndpoint("shop-9", "https://other.example.com/").id();
+        failingSince(late, "25 hours");
+        endpointNotices.send();
+        UUID later = api.createEndpoint("shop-7", "https://hooks.example.com/d").id();
+        failingSince(later, "24 hours");
+        endpointNotices.send();
+        assertThat(notices()).hasSize(1);
+        tenMinutesLater();
+        assertThat(notices()).containsExactly(FAILING, FAILING);
+        assertThat(text()).startsWith("2 endpoints keep failing.").endsWith("\n- shop-9 at other.example.com\n- Kettle (shop-7) at hooks.example.com");
+        assertThat(endpointsOf(latest())).containsExactly(late.toString(), later.toString());
+    }
+
+    @Test
+    void differentNewsAreDifferentNotices() {
+        try (Receiver customer = new Receiver()) {
+            turnOnWithEndpoint();
+            List<UUID> endpoints = IntStream.range(0, 3).mapToObj(i -> api.createEndpoint("shop-42", customer.url() + i).id()).toList();
+            endpoints.forEach(endpoint -> failingSince(endpoint, "2 days"));
+            endpointNotices.send();
+
+            customer.behave((exchange, number) -> exchange.sendResponseHeaders(exchange.getRequestURI().getPath().endsWith("2") ? 200 : 410, -1));
+            api.send("shop-42", "order.created", "{}");
+            awaitNews(endpoints.get(0), "DISABLED");
+            awaitNews(endpoints.get(1), "DISABLED");
+            awaitNews(endpoints.get(2), "RECOVERED");
+            tenMinutesLater();
+
+            assertThat(notices()).containsExactly(FAILING, DISABLED, RECOVERED);
+            assertThat(endpointsOf(latest())).containsExactly(endpoints.get(2).toString());
+            JsonNode disabled = JSON.readTree(messages().get(1).get("body").toString()).get("data");
+            assertThat(disabled.get("text").asString()).isEqualTo("2 endpoints at 127.0.0.1:" + customer.port() + " were switched off. New events are not kept for "
+                    + "them until somebody activates them again.\n- Harbour Coffee (shop-42): the receiver answered 410 Gone (2 endpoints)");
+            assertThat(endpointsOf(disabled)).containsExactlyInAnyOrder(endpoints.get(0).toString(), endpoints.get(1).toString());
+        }
+    }
+
+    @Test
+    void whatIsNotTrueAnyMoreIsNotTold() {
+        try (Receiver customer = new Receiver().behave(Receiver.status(410))) {
+            turnOnWithEndpoint();
+            UUID endpoint = api.createEndpoint("shop-42", customer.url()).id();
+            api.send("shop-42", "order.created", "{}");
+            awaitNews(endpoint, "DISABLED");
+            // somebody is faster than the notice
+            customer.behave(Receiver.status(200));
+            activate(endpoint);
+            endpointNotices.send();
+            api.send("shop-42", "order.created", "{}");
+            awaitNews(endpoint, "");
+            endpointNotices.send();
+            assertThat(notices()).isEmpty();
+            assertThat(jdbc.sql("select noticed_at is null from consumer where tenant_id = :id and notices").param("id", tenant)
+                    .query(Boolean.class).single()).as("the next news does not have to wait").isTrue();
+        }
+    }
+
+    @Test
+    void aSuccessThatComesTooLateDoesNotHideThatTheEndpointIsOff() {
+        turnOnWithEndpoint();
+        try (Receiver customer = new Receiver()) {
+            UUID endpoint = api.createEndpoint("shop-42", customer.url()).id();
+            // while this request is on its way, the answer to another one switches the endpoint off
+            customer.behave((exchange, number) -> {
+                jdbc.sql("""
+                                update endpoint set status = 'DISABLED', status_reason = 'the receiver answered 410 Gone',
+                                                    news = 'DISABLED', consecutive_failures = 1 where id = :id""").param("id", endpoint).update();
+                exchange.sendResponseHeaders(200, -1);
+            });
+            api.send("shop-42", "order.created", "{}");
+            await().until(() -> jdbc.sql("select consecutive_failures = 0 and status = 'DISABLED' from endpoint where id = :id")
+                    .param("id", endpoint).query(Boolean.class).single());
+
+            endpointNotices.send();
+            tenMinutesLater();
+
+            assertThat(notices()).containsExactly(DISABLED);
         }
     }
 
@@ -197,30 +330,30 @@ class NoticesIT {
             await().until(() -> expect(200, api.get("/v1/consumers/shop-42/endpoints/" + old)).text().contains("DISABLED"));
             UUID failing = api.createEndpoint("shop-42", "https://example.com/down").id();
             failingSince(failing, "2 days");
-            endpointNotices.keepsFailing();
+            endpointNotices.send();
             assertThat(jdbc.sql("select count(*) from endpoint where tenant_id = :id and noticed is not null").param("id", tenant)
                     .query(Integer.class).single()).isZero();
 
             turnOn();
-            endpointNotices.keepsFailing();
+            endpointNotices.send();
             assertThat(notices()).as("nobody would get it yet").isEmpty();
 
             turnOnWithEndpoint();
-            endpointNotices.keepsFailing();
+            endpointNotices.send();
 
             assertThat(notices()).containsExactly(FAILING);
-            assertThat(latest().get("endpointId").asString()).isEqualTo(failing.toString());
+            assertThat(endpointsOf(latest())).containsExactly(failing.toString());
         }
     }
 
     @Test
-    void oneNodeIsEnoughForMoreThanABatchAndTwoSayNothingTwice() throws Exception {
+    void aHugeOutageIsSomeNoticesAndTwoNodesSayNothingTwice() throws Exception {
         turnOnWithEndpoint();
         for (int i = 0; i < 130; i++) {
             failingSince(api.createEndpoint("shop-42", "https://example.com/" + i).id(), "2 days");
         }
         Callable<Void> node = () -> {
-            endpointNotices.keepsFailing();
+            endpointNotices.send();
             return null;
         };
         try (var nodes = Executors.newFixedThreadPool(2)) {
@@ -228,11 +361,11 @@ class NoticesIT {
                 result.get();
             }
         }
-        endpointNotices.keepsFailing();
+        tenMinutesLater();
 
-        List<String> endpoints = jdbc.sql("""
-                        select body::json #>> '{data,endpointId}' from message where tenant_id = :id and event_type = :type""")
-                .param("id", tenant).param("type", FAILING).query(String.class).list();
+        assertThat(notices()).containsExactly(FAILING, FAILING);
+        List<String> endpoints = StreamSupport.stream(messages().spliterator(), false)
+                .flatMap(message -> endpointsOf(JSON.readTree(message.get("body").toString()).get("data")).stream()).toList();
         assertThat(endpoints).hasSize(130).doesNotHaveDuplicates();
     }
 
@@ -244,12 +377,15 @@ class NoticesIT {
             UUID broken = api.createEndpoint(team, bad.url()).id();
             failingSince(api.createEndpoint("shop-42", "https://example.com/down").id(), "2 days");
 
-            endpointNotices.keepsFailing();
+            endpointNotices.send();
+            awaitNews(broken, "DISABLED");
+            tenMinutesLater();
+            tenMinutesLater();
 
             // the second one says that the endpoint for notices itself was switched off
             await().until(() -> good.requests().size() == 2);
             assertThat(notices()).containsExactly(FAILING, DISABLED);
-            assertThat(latest().get("endpointId").asString()).isEqualTo(broken.toString());
+            assertThat(endpointsOf(latest())).containsExactly(broken.toString());
             assertThat(bad.requests()).hasSize(1);
         }
     }
@@ -263,7 +399,7 @@ class NoticesIT {
         stranger.createEndpoint(strangers, "http://127.0.0.1:1/");
         failingSince(api.createEndpoint("shop-42", "https://example.com/down").id(), "2 days");
 
-        endpointNotices.keepsFailing();
+        endpointNotices.send();
 
         assertThat(notices()).containsExactly(FAILING);
         assertThat(expect(200, stranger.get("/v1/consumers/" + strangers + "/messages")).json().get("data")).isEmpty();
@@ -277,10 +413,30 @@ class NoticesIT {
         String url = "https://hooks.example.com/T0/" + "secret".repeat(300);
         failingSince(api.createEndpoint("shop-42", url).id(), "2 days");
 
-        endpointNotices.keepsFailing();
+        endpointNotices.send();
 
-        assertThat(latest().get("text").asString()).startsWith("The endpoint of Harbour Coffee (shop-42) at hooks.example.com keeps failing.").doesNotContain("secret");
-        assertThat(latest().get("url").asString()).isEqualTo(url);
+        assertThat(text()).startsWith("The endpoint of Harbour Coffee (shop-42) at hooks.example.com keeps failing.").doesNotContain("secret");
+        assertThat(latest().get("endpoints").get(0).get("url").asString()).isEqualTo(url);
+    }
+
+    @Test
+    void aChatGetsAListThatIsNotTooLongForIt() {
+        turnOnWithEndpoint();
+        for (int i = 10; i < 25; i++) {
+            api.createConsumer("shop-" + i);
+            failingSince(api.createEndpoint("shop-" + i, "https://example.com/").id(), i + " days");
+        }
+        endpointNotices.send();
+        assertThat(text().lines().skip(1)).startsWith("- shop-24", "- shop-23").hasSize(11).endsWith("- shop-15", "and 5 more");
+        assertThat(latest().get("endpoints")).hasSize(15);
+
+        String key = "k".repeat(98);
+        for (int i = 10; i < 20; i++) {
+            expect(200, api.put("/v1/consumers/" + key + i, "{\"name\":\"" + "n".repeat(200) + "\"}"));
+            failingSince(api.createEndpoint(key + i, "https://" + ("h".repeat(60) + ".").repeat(3) + i + ".example.com/").id(), "2 days");
+        }
+        tenMinutesLater();
+        assertThat(text()).startsWith("10 endpoints keep failing.").containsPattern("\nand [5-9] more$").hasSizeLessThan(1500);
     }
 
     @Test
@@ -331,9 +487,10 @@ class NoticesIT {
 
             // the fields of the real ones, in the same order
             failingSince(api.createEndpoint("shop-42", "https://example.com/down").id(), "2 days");
-            endpointNotices.keepsFailing();
-            assertThat(latest().propertyNames()).containsExactlyElementsOf(
-                    JSON.readTree(catalogue.listFor(tenant, consumers.get(tenant, team)).getFirst().example()).propertyNames());
+            endpointNotices.send();
+            JsonNode example = JSON.readTree(catalogue.listFor(tenant, consumers.get(tenant, team)).getFirst().example());
+            assertThat(latest().propertyNames()).containsExactlyElementsOf(example.propertyNames());
+            assertThat(latest().get("endpoints").get(0).propertyNames()).containsExactlyElementsOf(example.get("endpoints").get(0).propertyNames());
         }
         String customer = "/v1/consumers/shop-42/endpoints/" + api.createEndpoint("shop-42", "https://example.com/hook").id() + "/test";
         expect(400, api.post(customer, "{\"eventType\":\"" + FAILING + "\"}"));

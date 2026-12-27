@@ -41,10 +41,11 @@ class NoticeController {
 
     /**
      * Turn notices on. SignalFerry creates a consumer for them, which stands for your own team. Add an endpoint to it, and there
-     * you hear when an endpoint of a customer keeps failing ({@code signalferry.endpoint.failing}), is switched off
-     * ({@code signalferry.endpoint.disabled}) or works again ({@code signalferry.endpoint.recovered}), and when 80% or all messages
-     * of the month are used up ({@code signalferry.usage.high}, {@code signalferry.usage.used_up}). Every notice has a sentence for
-     * people in {@code text} and a page of the dashboard in {@code link}. Repeating the call changes nothing.
+     * you hear when endpoints of customers keep failing ({@code signalferry.endpoint.failing}), are switched off
+     * ({@code signalferry.endpoint.disabled}) or work again ({@code signalferry.endpoint.recovered}), and when 80% or all messages
+     * of the month are used up ({@code signalferry.usage.high}, {@code signalferry.usage.used_up}). Every notice has a text for
+     * people in {@code text} and a page of the dashboard in {@code link}. A notice about endpoints lists all of them in
+     * {@code endpoints}, and the next one comes after ten minutes at the earliest. Repeating the call changes nothing.
      */
     @PutMapping
     @NeedsRight(KeyRight.MANAGE)

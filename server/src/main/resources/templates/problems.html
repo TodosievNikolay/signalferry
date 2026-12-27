@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('Endpoints with problems', 'overview', ~{::article})}">
+<body>
+<article>
+    <h1>Endpoints with problems</h1>
+    <p th:unless="${troubles.isEmpty()}">These endpoints are switched off, or their last webhook did not arrive. A failing one is tried again by itself; one that is switched off waits until somebody activates it.</p>
+    <p class="soft" th:if="${troubles.isEmpty()}">None. Every active endpoint answered its last webhook.</p>
+    <th:block th:unless="${troubles.isEmpty()}"><th:block th:replace="~{parts :: troubles(${troubles})}"></th:block></th:block>
+    <p class="soft" th:if="${moreTroubles}">These are the first <th:block th:text="${troubles.size()}">200</th:block>. The others show up as soon as some of these work again.</p>
+    <p class="soft"><a th:href="@{/app/notices}">Get notices</a> in Slack, Discord or with a webhook when an endpoint breaks.</p>
+</article>
+</body>
+</html>

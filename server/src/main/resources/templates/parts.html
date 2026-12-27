@@ -69,6 +69,23 @@
     </table></div>
 </th:block>
 
+<th:block th:fragment="troubles(rows)">
+    <div class="table"><table>
+        <thead><tr><th scope="col">State</th><th scope="col">Endpoint</th><th scope="col">What happens</th></tr></thead>
+        <tbody><tr th:each="row : ${rows}">
+            <td><span th:replace="~{:: state(${row.state().flag()}, ${row.state().label()})}"></span></td>
+            <td class="endpoint"><a th:href="@{/app/consumers/{c}/endpoints/{id}(c=${row.consumerKey()},id=${row.id()})}" th:text="${row.url()}" th:title="${row.url()}">https://example.com</a>
+                <span class="soft" th:text="${row.consumerKey()}">shop-42</span></td>
+            <td th:switch="${row.state().name()}">
+                <th:block th:case="'DISABLED'" th:text="|Switched off because ${row.reason()}.|"></th:block>
+                <th:block th:case="'RESTING'"><span th:text="|${@ui.plural(row.consecutiveFailures(), 'failure', 'failures')} in a row.|"></span>
+                    Next try after <time th:replace="~{:: moment(${row.circuitOpenUntil()})}"></time></th:block>
+                <th:block th:case="*"><span th:text="|${@ui.plural(row.consecutiveFailures(), 'failure', 'failures')} in a row|"></span><th:block th:if="${row.failingSince() != null}">
+                    since <time th:replace="~{:: moment(${row.failingSince()})}"></time></th:block></th:block>
+            </td></tr></tbody>
+    </table></div>
+</th:block>
+
 <nav th:fragment="pager(next, first, path)" class="pager" aria-label="Pages" th:if="${next != null or !first}">
     <a class="button quiet" th:unless="${first}" th:href="${path}">Newest</a>
     <a class="button quiet" th:if="${next != null}" rel="next"

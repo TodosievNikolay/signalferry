@@ -83,7 +83,7 @@ class DashboardIT {
         List<String> pages = List.of("/app", "/app?range=WEEK", "/app/consumers", "/app/consumers?search=sho",
                 "/app/new-consumer", "/app/consumers/shop", "/app/consumers/shop/endpoints/new", endpointPath(endpoint),
                 endpointPath(endpoint) + "/edit", "/app/deliveries", "/app/deliveries?status=PENDING&consumer=shop&endpoint="
-                + endpoint.id(), deliveryPath(message), "/app/keys", "/app/team", "/app/account", "/app/account/second-factor");
+                + endpoint.id(), deliveryPath(message), "/app/keys", "/app/team", "/app/account", "/app/account/second-factor", "/app/problems");
 
         assertThat(pages).allSatisfy(path -> {
             Page page = browser.get(path);
@@ -428,6 +428,26 @@ class DashboardIT {
                 + "answered 410 Gone.", URL).doesNotContain("https://example.com/fine");
         assertThat(browser.get(endpointPath(resting)).text()).contains("Try again now");
         assertThat(browser.get(endpointPath(disabled)).text()).contains("Activate").doesNotContain("Send test event");
+    }
+
+    @Test
+    void anotherPageListsAllEndpointsWithProblems() {
+        api.createConsumer("shop");
+        List<String> urls = IntStream.range(0, 7).mapToObj(i -> URL + "/" + i).toList();
+        urls.forEach(url -> api.createEndpoint("shop", url));
+        api.createEndpoint("shop", URL + "/fine", "other");
+        api.send("shop", "order.created", "{}");
+        assertThat(browser.get("/app/problems").text()).contains("None. Every active endpoint").doesNotContain(URL, "switched off, or");
+        String fail = "update endpoint set consecutive_failures = 9, failing_since = now() where tenant_id = :id and url like :url";
+        jdbc.sql(fail).param("id", member.tenantId()).param("url", URL + "/_").update();
+
+        String overview = browser.get("/app").text();
+        assertThat(urls.stream().filter(overview::contains)).hasSize(6);
+        assertThat(overview).contains("href=\"/app/problems\"");
+        assertThat(browser.get("/app/problems").text()).contains(urls).contains("9 failures in a row").doesNotContain("/fine", "These are the first");
+
+        jdbc.sql("update endpoint set consecutive_failures = 0, failing_since = null where url = :url").param("url", urls.getFirst()).update();
+        assertThat(browser.get("/app").text()).contains(urls.subList(1, 7)).doesNotContain("href=\"/app/problems\"");
     }
 
     @Test

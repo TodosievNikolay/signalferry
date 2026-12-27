@@ -44,7 +44,7 @@ class PlanSettingsTest {
         SignalFerryProperties twice = new SignalFerryProperties(defaults.adminToken(), defaults.masterKey(), defaults.otherMasterKeys(),
                 defaults.maxRequestSize(), defaults.targets(), defaults.http(), defaults.dispatcher(), defaults.retry(),
                 defaults.circuit(), defaults.limits(), List.of(plan, plan), "plans@example.com", defaults.cleanUp(),
-                defaults.mail(), defaults.warnings());
+                defaults.mail(), defaults.warnings(), defaults.notices());
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             assertThat(factory.getValidator().validate(twice)).extracting(ConstraintViolation::getMessage)
                     .containsExactly("every plan needs an id of its own");

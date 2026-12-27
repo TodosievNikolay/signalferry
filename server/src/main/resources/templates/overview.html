@@ -69,22 +69,10 @@
 
     <section>
         <div class="heading"><h2>Endpoints with problems</h2>
-            <a th:href="@{/app/notices}">Get notices</a></div>
+            <a th:if="${moreTroubles}" th:href="@{/app/problems}">All endpoints with problems</a>
+            <a th:unless="${moreTroubles}" th:href="@{/app/notices}">Get notices</a></div>
         <p class="soft" th:if="${troubles.isEmpty()}">None. Every active endpoint answered its last webhook.</p>
-        <div class="table" th:unless="${troubles.isEmpty()}"><table>
-            <thead><tr><th scope="col">State</th><th scope="col">Endpoint</th><th scope="col">What happens</th></tr></thead>
-            <tbody><tr th:each="row : ${troubles}">
-                <td><span th:replace="~{parts :: state(${row.state().flag()}, ${row.state().label()})}"></span></td>
-                <td class="endpoint"><a th:href="@{/app/consumers/{c}/endpoints/{id}(c=${row.consumerKey()},id=${row.id()})}" th:text="${row.url()}" th:title="${row.url()}">https://example.com</a>
-                    <span class="soft" th:text="${row.consumerKey()}">shop-42</span></td>
-                <td th:switch="${row.state().name()}">
-                    <th:block th:case="'DISABLED'" th:text="|Switched off because ${row.reason()}.|"></th:block>
-                    <th:block th:case="'RESTING'"><span th:text="|${@ui.plural(row.consecutiveFailures(), 'failure', 'failures')} in a row.|"></span>
-                        Next try after <time th:replace="~{parts :: moment(${row.circuitOpenUntil()})}"></time></th:block>
-                    <th:block th:case="*"><span th:text="|${@ui.plural(row.consecutiveFailures(), 'failure', 'failures')} in a row|"></span><th:block th:if="${row.failingSince() != null}">
-                        since <time th:replace="~{parts :: moment(${row.failingSince()})}"></time></th:block></th:block>
-                </td></tr></tbody>
-        </table></div>
+        <th:block th:unless="${troubles.isEmpty()}"><th:block th:replace="~{parts :: troubles(${troubles})}"></th:block></th:block>
     </section>
 
     <section>

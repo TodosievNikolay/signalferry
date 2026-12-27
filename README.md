@@ -158,13 +158,31 @@ enough, and the notices arrive as readable text.
 
 | Event | |
 |---|---|
-| `signalferry.endpoint.failing` | An endpoint has been failing for a day |
-| `signalferry.endpoint.disabled` | SignalFerry has switched it off |
-| `signalferry.endpoint.recovered` | It works again |
+| `signalferry.endpoint.failing` | Endpoints have been failing for a day |
+| `signalferry.endpoint.disabled` | SignalFerry has switched them off |
+| `signalferry.endpoint.recovered` | They work again |
 | `signalferry.usage.high`, `signalferry.usage.used_up` | 80% or all messages of the month are used up |
 
-In `data` every notice has a sentence in `text` and a page of the dashboard in `link`, next to fields for programs such as
-`consumer`, `endpointId` and `url`. Notices are signed and repeated like your own events and do not count as messages.
+Endpoints often break together, for example when many customers share a provider. So the news is collected: one notice names
+all of them, and the next one comes after ten minutes at the earliest.
+
+```json
+{
+  "type": "signalferry.endpoint.disabled",
+  "timestamp": "2026-02-04T09:30:12Z",
+  "data": {
+    "text": "2 endpoints at hooks.example.com were switched off. New events are not kept for them until …",
+    "link": "https://signalferry.example.com/app/problems",
+    "endpoints": [
+      { "consumer": "shop-42", "endpointId": "019c12f7-…", "url": "https://hooks.example.com/42", "reason": "the receiver answered 410 Gone" },
+      { "consumer": "shop-23", "endpointId": "019c12f8-…", "url": "https://hooks.example.com/23", "reason": "the receiver answered 410 Gone" }
+    ]
+  }
+}
+```
+
+`text` is for people and `link` leads to a page of the dashboard; the rest is for programs. More than 100 endpoints become
+several notices. Notices are signed and repeated like your own events and do not count as messages.
 
 ### Plans for paying customers
 

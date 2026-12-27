@@ -545,11 +545,17 @@ the name that a customer has chosen as the key. A customer with this name would 
 the address of a channel in Slack is a secret. So there is a call of its own, which needs the right `MANAGE`, and the key ends
 with a random part that nobody can choose.
 
-A notice is stored in the transaction of its reason, so an endpoint that was switched off and the news about it exist together
-or not at all. Only "it has been failing for a day" has no such moment, and a job looks for it every five minutes. The endpoint
-row remembers what was said last. Activating an endpoint by hand does not clear that, because it proves nothing. The next
-success does, and only then the team hears that the endpoint works again. News that the jobs find wait until the team has an
-active endpoint for them, so nothing is lost between turning notices on and adding the address.
+A thousand customers can share one broken provider, and a channel with a thousand messages is worth nothing. So news about
+endpoints is collected: a job looks for it every minute and sends one notice for each kind of news, with all endpoints in it.
+Then the team has ten minutes of peace, and what happens in the meantime comes with the next one. The text names the first ten
+customers, and the host if all endpoints have the same, because that is probably where the reason is. Programs get the complete
+list. Only a list of more than 100 is split, because receivers do not take a body of any size.
+
+What has happened is written into the endpoint row in the transaction where it happens, next to what the team was told last.
+The job takes both and stores the notice in one transaction, so nothing is lost when a node dies, and nothing is told twice.
+Activating an endpoint by hand is no news, because it proves nothing. Only the next success is, and only if the team has heard
+of the problem. News that is not true any more when its time comes is not told at all. It also waits until the team has an
+active endpoint for it, so nothing is lost between turning notices on and adding the address.
 
 Notices are not counted and never refused, because one of them says that all messages of the month are used up. They can
 also be about the endpoint that should bring them. This is no endless loop: every state is told once, and nothing is ever
@@ -558,8 +564,8 @@ said about a single failed delivery.
 The sentence for people names the customer and the host of the endpoint, but not the rest of its address, which can be a
 secret and would be read by everybody in the channel. Programs find the whole address in `url`.
 
-**Price:** there is one notice for every endpoint. If a thousand customers share a broken provider, the team gets one email
-but a thousand notices. For programs this is right, but a channel will be full.
+**Price:** a notice comes up to eleven minutes after its reason, and an outage that begins just before the job runs becomes
+two notices. A program cannot ask for one notice per endpoint, it has to go through the list.
 
 ### Strangers cannot use our emails against somebody
 

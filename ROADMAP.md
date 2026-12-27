@@ -45,7 +45,8 @@ Done:
 - [Headers](README.md#headers-of-your-own) with the key that a receiver wants to see
 - [Sources](README.md#webhooks-from-github-stripe-and-others) that receive the webhooks of GitHub, Stripe and others and pass
   them on
-- [Notices](README.md#notices-for-your-team) about broken endpoints and the usage, as webhooks or in Slack and Discord
+- [Notices](README.md#notices-for-your-team) about broken endpoints and the usage, as webhooks or in Slack and Discord; an
+  outage that many customers share is one notice
 
 Next:
 

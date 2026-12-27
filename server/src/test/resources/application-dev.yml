@@ -20,6 +20,9 @@ signalferry:
   warnings:
     every: 10s
     after: 1m
+  notices:
+    every: 5s
+    pause: 1m
 spring:
   web:
     resources:

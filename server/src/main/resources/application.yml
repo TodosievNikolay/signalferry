@@ -138,3 +138,7 @@ signalferry:
     every: 5m
     after: 1d
     pause: 1h
+  # the same news in a channel or a program of the team; it can come more often, because nobody has to open an email
+  notices:
+    every: 1m
+    pause: 10m

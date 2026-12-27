@@ -29,6 +29,7 @@ public final class TestProperties {
                 new SignalFerryProperties.CleanUp(Duration.ofMinutes(10), 500, 365),
                 new SignalFerryProperties.Mail(null, 587, null, null, SignalFerryProperties.Mail.Security.STARTTLS, null,
                         Duration.ofSeconds(2)),
-                new SignalFerryProperties.Warnings(Duration.ofMinutes(5), Duration.ofDays(1), Duration.ofHours(1)));
+                new SignalFerryProperties.Warnings(Duration.ofMinutes(5), Duration.ofDays(1), Duration.ofHours(1)),
+                new SignalFerryProperties.Notices(Duration.ofMinutes(1), Duration.ofMinutes(10)));
     }
 }

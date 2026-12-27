@@ -41,7 +41,8 @@ public record SignalFerryProperties(
         @Nullable String plansContact,
         @NotNull @Valid CleanUp cleanUp,
         @NotNull @Valid Mail mail,
-        @NotNull @Valid Warnings warnings) {
+        @NotNull @Valid Warnings warnings,
+        @NotNull @Valid Notices notices) {
 
     /**
      * Which URLs endpoints may use. Both switches exist for local development only.
@@ -173,6 +174,15 @@ public record SignalFerryProperties(
      * @param pause the shortest time between two emails to one tenant; meanwhile news are collected
      */
     public record Warnings(@NotNull Duration every, @NotNull Duration after, @NotNull Duration pause) {
+    }
+
+    /**
+     * Notices about endpoints with problems. From when on an endpoint is worth one is the same as for the emails.
+     *
+     * @param every how often it looks for news
+     * @param pause the shortest time between the notices to one tenant; meanwhile news is collected
+     */
+    public record Notices(@NotNull Duration every, @NotNull Duration pause) {
     }
 
     /** Otherwise a second node could claim a delivery while the first one is still sending it. */

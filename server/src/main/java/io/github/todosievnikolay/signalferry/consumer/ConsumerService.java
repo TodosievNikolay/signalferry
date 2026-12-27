@@ -92,8 +92,10 @@ public class ConsumerService {
                 .param("id", Ids.next()).param("tenantId", tenantId).param("key", NOTICES + HexFormat.of().formatHex(random))
                 .param("name", "Notices of SignalFerry").query(MAPPER).optional();
         created.ifPresent(consumer -> {
-            // what an earlier consumer for notices was told counts no more
-            jdbc.sql("update endpoint set noticed = null where tenant_id = :id and noticed is not null").param("id", tenantId).update();
+            // what an earlier consumer for notices was told counts no more, and what happened before is no news
+            jdbc.sql("""
+                            update endpoint set noticed = null, news = null
+                            where tenant_id = :id and (noticed is not null or news is not null)""").param("id", tenantId).update();
             log.add(tenantId, Action.NOTICES_ON, consumer.key(), consumer.id(), consumer.key(), "");
         });
         return created.or(() -> forNotices(tenantId)).orElseThrow();

@@ -64,7 +64,7 @@ class NoticePagesIT {
                 "Example of signalferry.endpoint.failing").doesNotContain("does not understand");
         String template = HtmlUtils.htmlUnescape(team.get(endpoint + "/template").text());
         assertThat(template).contains("{{ data.text ?? data.message }}\\n{{ data.link }}",
-                "The endpoint of Harbour Coffee (shop-42) at example.com keeps failing.");
+                "2 endpoints at example.com keep failing.", "\\n- Harbour Coffee (shop-42)\\n- Kettle & Co (shop-23)\\nhttps://signalferry.example.com/app/problems");
         assertThat(team.get(PAGE).text()).contains("https://discord.com/api/webhooks/1/x").doesNotContain("Nowhere yet.");
 
         // even the short test is a text that Discord accepts
